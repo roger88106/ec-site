@@ -39,7 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 認証と認可の統合テスト
  *
- * <p>token は {@link TestTokens} がテストの鍵で署名したもので、本番と同じ検証（署名・issuer・audience・有効期限、店舗 API は subject も）と、
+ * <p>token は {@link TestTokens} がテストの鍵で署名したもので、本番と同じ検証（署名・issuer・audience・有効期限・subject）と、
  * {@code admin.yaml} の {@code x-required-permission} による判定を通す。
  *
  * <p>管理 API のリクエストには既定で管理者の token が付く（{@link TestSecurityConfig}）ので、token なしは {@link TestTokens#none()} で表す。
@@ -186,6 +186,38 @@ class AuthorizationTest {
             // 操作と確認：「ログインが必要」
             mockMvc.perform(get(TAX_CATEGORIES).with(token.bearer()))
                     .andExpect(status().isUnauthorized())
+                    .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));
+        }
+
+        @Test
+        @DisplayName("AC-649-2 税区分の一覧は、全ての権限を持つ運営者でも、subject のない token で 401")
+        void rejectsAdministratorTokenWithoutSubject() throws Exception {
+            // 操作と確認：subject のない管理者の token で税区分の一覧を呼ぶと、「ログインが必要」で、Bearer の token を求める
+            mockMvc.perform(get(TAX_CATEGORIES).with(TestTokens.administrator().withoutSubject().bearer()))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                    .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));
+        }
+
+        @Test
+        @DisplayName("AC-649-2 ログインしていればよい自分の権限の一覧も、subject のない運営者の token で 401")
+        void rejectsOwnPermissionsWithoutSubject() throws Exception {
+            // 操作と確認：subject のない管理者の token で自分の権限の一覧を呼ぶと、「ログインが必要」で、Bearer の token を求める
+            mockMvc.perform(get("/api/admin/me").with(TestTokens.administrator().withoutSubject().bearer()))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                    .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));
+        }
+
+        @Test
+        @DisplayName("AC-649-2 運営者の ID を記録する税区分の登録も、全ての権限を持つ運営者の subject のない token で 401")
+        void rejectsRegistrationWithoutSubject() throws Exception {
+            // 操作と確認：subject のない管理者の token で税区分を登録すると、「ログインが必要」で、Bearer の token を求める
+            mockMvc.perform(post(TAX_CATEGORIES).with(TestTokens.administrator().withoutSubject().bearer())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"name\": \"標準\"}"))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
                     .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));
         }
     }

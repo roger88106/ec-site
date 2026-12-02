@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 認証の設定の単体テスト
  *
- * <p>店舗 API の token の検証のうち、subject（IdP のアカウントの ID）の判定を確認する。
+ * <p>店舗 API と管理 API の token の検証のうち、subject（IdP のアカウントの ID）の判定を確認する。
  * 統合テストの token の補助は subject を UUID でしか作れないので、空の文字列と空白だけの subject はここで確認する。
  */
 class SecurityConfigTest {
@@ -35,14 +35,14 @@ class SecurityConfigTest {
 
     @ParameterizedTest(name = "「{0}」")
     @MethodSource("missingSubjects")
-    @DisplayName("AC-649-1 会員を特定できない subject は、店舗 API の token の検証を通らない")
+    @DisplayName("AC-649-1、AC-649-2 会員や運営者を特定できない subject は、店舗 API と管理 API の token の検証を通らない")
     void rejectsMissingSubject(String name, @Nullable String subject) {
         // 操作と確認：subject があると判定しない
         assertThat(SecurityConfig.hasSubject(subject)).isFalse();
     }
 
     @Test
-    @DisplayName("AC-649-1 値のある subject は、店舗 API の token の検証を通る")
+    @DisplayName("AC-649-1、AC-649-2 値のある subject は、店舗 API と管理 API の token の検証を通る")
     void acceptsSubject() {
         // 操作と確認：IdP のアカウントの ID の形の subject は、subject があると判定する
         assertThat(SecurityConfig.hasSubject("00000000-0000-0000-0000-0000000c0001")).isTrue();

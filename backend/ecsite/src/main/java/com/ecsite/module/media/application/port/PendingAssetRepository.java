@@ -15,7 +15,7 @@ public interface PendingAssetRepository {
     /**
      * 仮のアセットを記録する。
      *
-     * <p>同じアセット ID の仮のアセットがあれば、何も書かない。
+     * <p>同じアセット ID の仮のアセットがあれば、記録しない。
      *
      * @param pendingAsset 仮のアセット
      * @return 記録したら true。同じアセット ID が既にあれば false

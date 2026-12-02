@@ -1,21 +1,29 @@
 package com.ecsite.module.media.infrastructure.persistence;
 
 import com.ecsite.common.model.id.AssetId;
+import com.ecsite.common.persistence.AdvisoryLockSpace;
 import com.ecsite.module.media.application.port.AssetRepository;
 import com.ecsite.module.media.domain.Asset;
 import com.ecsite.module.media.domain.ImageFormat;
+import com.ecsite.support.async.AsyncEvents;
+import com.ecsite.support.async.LockWaits;
 import com.ecsite.support.config.IntegrationTest;
+import org.jooq.DSLContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -23,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * jOOQ のアセットのリポジトリの統合テスト
  *
- * <p>テストごとにロールバックする。
+ * <p>ロックを確認するテスト以外は、テストごとにロールバックする。
  */
 @IntegrationTest
 @Transactional
@@ -42,6 +50,12 @@ class JooqAssetRepositoryTest {
 
     @Autowired
     AssetRepository repository;
+
+    @Autowired
+    DSLContext dsl;
+
+    @Autowired
+    TransactionTemplate transactionTemplate;
 
     // ============================== テスト ==============================
 
@@ -72,6 +86,81 @@ class JooqAssetRepositoryTest {
             // 操作と確認：ID が違っても、保存先のキーが同じなら一意の制約で拒否される
             assertThatThrownBy(() -> repository.insert(new Asset(new AssetId(UUID.randomUUID()), ImageFormat.PNG, first.storageKey(), CREATED_AT)))
                     .isInstanceOf(DuplicateKeyException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("有無の確認")
+    class Exists {
+
+        @Test
+        @DisplayName("記録したアセットは true、記録のないアセット ID は false を返す")
+        void checksExistence() {
+            // 準備：記録したアセット
+            var asset = asset(ImageFormat.PNG);
+            repository.insert(asset);
+
+            // 操作と確認：記録した ID は true、記録のない ID は false
+            assertThat(repository.existsById(asset.id())).isTrue();
+            assertThat(repository.existsById(new AssetId(UUID.randomUUID()))).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("アセット ID のロック")
+    class Lock {
+
+        @Test
+        @Transactional(propagation = Propagation.NOT_SUPPORTED)
+        @DisplayName("同じアセット ID のロックを別のトランザクションが持っていると、そのトランザクションの終わりまで待つ")
+        void waitsForTransactionHoldingSameId() throws Exception {
+            // 準備：テストごとに別のアセット ID
+            var id = new AssetId(UUID.randomUUID());
+            var executor = Executors.newSingleThreadExecutor();
+            try {
+                var other = transactionTemplate.execute(status -> {
+                    // 操作：ロックを持ったまま、別のトランザクションで同じアセット ID のロックを取る
+                    repository.lockById(id);
+                    var future = executor.submit(() -> transactionTemplate.executeWithoutResult(inner -> repository.lockById(id)));
+
+                    // 確認（前提）：別のトランザクションが、ロックを待っている
+                    LockWaits.awaitAdvisoryLockWaiter(dsl, AdvisoryLockSpace.MEDIA_ASSET, id.value());
+                    assertThat(future).isNotDone();
+                    return future;
+                });
+
+                // 確認：コミットの後に、待っていたロックが取れて終わる
+                assertThat(other).isNotNull();
+                other.get(AsyncEvents.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+            } finally {
+                executor.shutdownNow();
+            }
+        }
+
+        @Test
+        @Transactional(propagation = Propagation.NOT_SUPPORTED)
+        @DisplayName("別のアセット ID のロックは、待たずに取れる")
+        void doesNotWaitForOtherId() throws Exception {
+            // 準備：テストごとに別のアセット ID
+            var held = new AssetId(UUID.randomUUID());
+            var other = new AssetId(UUID.randomUUID());
+            var executor = Executors.newSingleThreadExecutor();
+            try {
+                transactionTemplate.executeWithoutResult(status -> {
+                    // 操作：ロックを持ったまま、別のトランザクションで別のアセット ID のロックを取る
+                    repository.lockById(held);
+                    var future = executor.submit(() -> transactionTemplate.executeWithoutResult(inner -> repository.lockById(other)));
+
+                    // 確認：待たずに終わる
+                    try {
+                        future.get(AsyncEvents.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                });
+            } finally {
+                executor.shutdownNow();
+            }
         }
     }
 

@@ -58,11 +58,24 @@ public final class LockWaits {
      * @param memberId 会員 ID
      */
     public static void awaitMemberLockWaiter(DSLContext dsl, UUID memberId) {
+        awaitAdvisoryLockWaiter(dsl, AdvisoryLockSpace.ORDER, memberId);
+    }
+
+    /**
+     * 用途と ID のアドバイザリロック（{@link AdvisoryLocks#lock} と同じキー）を、未取得のまま待つセッションが現れるまで待つ
+     *
+     * <p>用途か ID が違うロックを待つセッションは数えない。
+     *
+     * @param dsl   DSLContext
+     * @param space 用途
+     * @param id    ID
+     */
+    public static void awaitAdvisoryLockWaiter(DSLContext dsl, AdvisoryLockSpace space, UUID id) {
         // 2 つの int のキーは、classid と objid に符号なしで入る（objsubid は 2）
-        var space = Integer.toUnsignedLong(AdvisoryLockSpace.ORDER.key());
-        var hash = Integer.toUnsignedLong(AdvisoryLocks.hash(memberId));
+        var classId = Integer.toUnsignedLong(space.key());
+        var objectId = Integer.toUnsignedLong(AdvisoryLocks.hash(id));
         await().atMost(AsyncEvents.TIMEOUT).until(() -> dsl.fetchExists(dsl.selectOne().from("pg_locks")
                 .where("locktype = 'advisory' and not granted and objsubid = 2 and classid::bigint = ? and objid::bigint = ?",
-                        space, hash)));
+                        classId, objectId)));
     }
 }

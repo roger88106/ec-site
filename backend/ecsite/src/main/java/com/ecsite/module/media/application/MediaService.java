@@ -130,6 +130,8 @@ public class MediaService {
      * 仮のアセットを記録できなければ、配信のバケットに書かない。
      *
      * <p>登録済みのアセットは書き換えない（仮のアセットの記録も、配信のバケットへの書き込みもせず、アセット ID を返す）。
+     * ただし、同じ受付 ID の用意が同時に 2 つ行われると、片方の呼び出し元が登録した後に、もう片方が同じ元の画像から作ったファイルで、
+     * 登録済みの配信のファイルを上書きしうる（配信の結果は変わらない）。
      * 同じアセットの用意・登録・破棄は、アセット ID のロックで直列になる。
      *
      * <p>トランザクションの外で呼ぶ（トランザクションの中から呼ぶと例外）。
@@ -161,17 +163,17 @@ public class MediaService {
             return assetId;
         }
 
-        // WebP への変換 ※外部の呼び出しなので、ロックもトランザクションも持たない
+        // WebP への変換 ※外部サービスの呼び出しなので、ロックもトランザクションも持たない
         var webp = imageConverter.convertToWebp(uploadKey);
 
         // 仮のアセットの記録 ※書いた後にプロセスが停止しても、片付けのジョブがファイルを削除できるように、書く前に確定させる
         var storageKey = transactionTemplate.execute(status -> recordPendingAsset(assetId));
-        // 変換の間に登録されたときは、何も書かない
+        // 変換の間に登録されたときは、記録しない
         if (storageKey == null) {
             return assetId;
         }
 
-        // 配信のバケットへの保存 ※仮のアセットの配信キーへの上書きなので、2 回目以降も同じ結果になる
+        // 配信のバケットへ保存する ※仮のアセットが持つ配信キーに上書きするので、2 回目以降も同じ結果になる
         storage.putPublished(storageKey, webp, ImageFormat.WEBP.contentType());
         return assetId;
     }
@@ -180,9 +182,9 @@ public class MediaService {
      * 用意した画像をアセットとして記録する。
      *
      * <p>仮のアセットを削除してから、仮のアセットの配信のキーでアセットを記録する。呼んだ側の保存が取り消されると、仮のアセットは残る。
-     * 登録済みのアセットを再び登録したときは（仮のアセットが残っていても）、何も変えずに成功とする。
+     * 登録済みのアセットを再び登録したときは（仮のアセットが残っていても）、状態を変えずに成功を返す。
      *
-     * <p>最初にアセット ID のロックを取り、同じアセットの用意と直列にする。ロックは、呼んだ側のトランザクションの終わりまで持つ。
+     * <p>同じアセットの用意・破棄と直列になる。アセット ID のロックは、呼んだ側のトランザクションの終わりまで持つ。
      *
      * <p>呼んだ側のトランザクションに加わる（トランザクションの外から呼ぶと例外）。
      *
@@ -209,15 +211,15 @@ public class MediaService {
     /**
      * 用意した画像を破棄する。
      *
-     * <p>最初に短いトランザクションで、アセット ID のロックを取り、登録済みでなければ仮のアセットを削除する。
+     * <p>登録済みでなければ、仮のアセットを削除する（同じアセットの用意・登録と直列になる短いトランザクションで行う）。
      * 登録済みのとき、仮のアセットがないとき、他の破棄が先に削除したときは、配信のファイルを削除せずに終わる。
      * 仮のアセットを削除できたときだけ、トランザクションの外で配信のファイルを削除する。ロックはファイルの削除の間は持たない。
      *
-     * <p>ファイルを削除できなければ、削除した仮のアセットを同じ内容（配信のキーも用意した時刻も元のまま）で記録し直す
+     * <p>ファイルを削除できなければ、削除した仮のアセットを同じ内容（配信のキーも用意した時刻も元のまま）で再び記録する
      * （保存期間を過ぎたら、片付けのジョブがファイルと共に削除する）。
-     * 同じアセット ID の新しい仮のアセットが既にあって記録し直せないときは、警告のログに元の配信のキーを出す。
+     * 同じアセット ID の新しい仮のアセットが既にあって再び記録できないときは、警告のログに元の配信のキーを出力する。
      *
-     * <p>どこで失敗しても例外を投げず、警告のログに配信のバケットのキーを出す。
+     * <p>どこで失敗しても例外を投げず、警告のログに配信のバケットのキーを出力する。
      * トランザクションの外で呼ぶ（トランザクションの中から呼ぶと例外）。
      *
      * @param assetId 用意した画像のアセット ID
@@ -225,7 +227,7 @@ public class MediaService {
     @Transactional(propagation = Propagation.NEVER)
     public void discardImage(@NonNull AssetId assetId) {
         // 仮のアセットの削除 ※呼んだ側の元の失敗を隠さないため、失敗しても例外を投げない
-        // ※削除に失敗したときのログに配信のキーを出すため、読んだ仮のアセットを控える
+        // ※削除に失敗したときのログに配信のキーを出力するため、読んだ仮のアセットを控える
         var found = new AtomicReference<PendingAsset>();
         Optional<PendingAsset> deleted;
         try {
@@ -241,7 +243,7 @@ public class MediaService {
             return;
         }
 
-        // 配信のファイルの削除 ※外部の呼び出しなので、ロックもトランザクションも持たない
+        // 配信のファイルの削除 ※外部サービスの呼び出しなので、ロックもトランザクションも持たない
         var pending = deleted.get();
         try {
             storage.deletePublished(pending.storageKey());
@@ -337,7 +339,7 @@ public class MediaService {
         // アセット ID のロック ※同じ受付 ID の用意・登録と直列にする
         assetRepository.lockById(assetId);
 
-        // 登録済みなら削除しない ※アセット ID を同じ受付 ID の呼び出しと共有するので、登録済みの画像のファイルを削除しないため
+        // 登録済みなら削除しない ※同じ受付 ID の呼び出しどうしが同じアセット ID を使うので、登録済みの画像のファイルを削除しないため
         if (assetRepository.existsById(assetId)) {
             return Optional.empty();
         }
@@ -355,7 +357,7 @@ public class MediaService {
      * 仮のアセットを削除して返す。読んだ仮のアセットを、削除の前に {@code found} に入れる。
      */
     private Optional<PendingAsset> removePendingAsset(AssetId assetId, AtomicReference<PendingAsset> found) {
-        // 削除する仮のアセットの取得 ※配信のキーを得るのと、ファイルの削除に失敗したときに同じ内容で記録し直すため
+        // 削除する仮のアセットの取得 ※配信のキーを得るのと、ファイルの削除に失敗したときに同じ内容で再び記録するため
         var pending = pendingAssetRepository.findById(assetId);
         if (pending.isEmpty()) {
             return Optional.empty();
@@ -367,13 +369,13 @@ public class MediaService {
     /**
      * アセット ID のロックの中で、仮のアセットを用意し、配信のバケットに書くキーを返す。
      *
-     * <p>登録済みなら、何も記録せず null を返す。
+     * <p>登録済みなら、記録せずに null を返す。
      */
     private @Nullable String recordPendingAsset(AssetId assetId) {
         // アセット ID のロック
         assetRepository.lockById(assetId);
 
-        // 変換の間に登録されたときは、何も書かない
+        // 変換の間に登録されたときは、記録しない
         if (assetRepository.existsById(assetId)) {
             return null;
         }
@@ -392,7 +394,7 @@ public class MediaService {
     }
 
     /**
-     * 削除した仮のアセットを、同じ内容で記録し直す。失敗しても例外を投げない。
+     * 削除した仮のアセットを、同じ内容で再び記録する。失敗しても例外を投げない。
      */
     private void restorePendingAsset(PendingAsset pending) {
         try {

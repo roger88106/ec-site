@@ -1,16 +1,22 @@
 package com.ecsite.module.media.api;
 
+import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.model.id.AssetId;
 import com.ecsite.common.model.id.UploadId;
+import com.ecsite.common.persistence.AdvisoryLockSpace;
+import com.ecsite.common.persistence.AdvisoryLocks;
+import com.ecsite.common.persistence.DbConflict;
 import com.ecsite.module.media.api.model.ImageUpload;
 import com.ecsite.module.media.api.model.PreparedImage;
 import com.ecsite.module.media.application.MediaService;
+import com.ecsite.module.media.application.port.ImageConverter;
 import com.ecsite.module.media.application.port.ObjectStorage;
 import com.ecsite.module.media.application.port.PendingAssetRepository;
 import com.ecsite.module.media.domain.MediaErrorCode;
 import com.ecsite.support.LogCapture;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.async.Concurrently;
+import com.ecsite.support.async.LockWaits;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.config.TestcontainersConfig;
 import com.ecsite.support.data.TestImages;
@@ -47,9 +53,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static com.ecsite.jooq.common.Tables.EVENT_PUBLICATION;
 import static com.ecsite.jooq.media.Tables.ASSET;
@@ -59,12 +67,16 @@ import static com.ecsite.support.async.AsyncEvents.TIMEOUT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 /**
@@ -149,6 +161,14 @@ class MediaApiTest {
      */
     @MockitoSpyBean
     PendingAssetRepository pendingAssets;
+
+    /**
+     * 画像の変換
+     *
+     * <p>変換を呼んだかと、変換の間の状態を確認するため、本物を包む。
+     */
+    @MockitoSpyBean
+    ImageConverter converter;
 
     @Autowired
     MutableClock clock;
@@ -696,9 +716,117 @@ class MediaApiTest {
             assertThat(results.getLast().assetId()).isEqualTo(assetId);
             assertThat(Set.copyOf(storageKeys)).hasSize(1);
             assertThat(pendingCount(assetId)).isEqualTo(1);
+            assertThat(getPublished(storageKeyOf(assetId)).statusCode()).isEqualTo(200);
 
             // 後片付け：配信のファイルを削除する
             media.discardImage(results.getFirst());
+        }
+
+        @Test
+        @DisplayName("1 回目の配信のバケットへの保存が失敗した後に、同じ受付 ID で再び用意すると、配信のファイルを取得でき、仮のアセットは 1 件になる")
+        void preparesAgainAfterPublishingFailed() throws Exception {
+            // 準備：PNG をアップロードし、1 回目の配信のバケットへの保存だけを失敗させ、1 回目の用意を失敗させる
+            var scope = scope();
+            var upload = uploaded(scope, PNG_TYPE, TestImages.png());
+            doThrow(S3Exception.builder().statusCode(404).message("The specified bucket does not exist").build())
+                    .doCallRealMethod().when(storage).putPublished(anyString(), any(), anyString());
+            assertThatThrownBy(() -> media.prepareImage(scope, upload.uploadId())).isInstanceOf(S3Exception.class);
+
+            // 操作：同じ受付 ID で再び用意する
+            var prepared = media.prepareImage(scope, upload.uploadId());
+
+            // 確認：配信のファイルを取得でき、仮のアセットは 1 件
+            assertThat(getPublished(storageKeyOf(prepared.assetId())).statusCode()).isEqualTo(200);
+            assertThat(pendingCount(prepared.assetId())).isEqualTo(1);
+
+            // 後片付け：配信のファイルを削除する
+            media.discardImage(prepared);
+        }
+
+        @Test
+        @DisplayName("BR-650-1 同じ PNG を別の受付 ID で 2 回用意すると、別のアセット ID になる")
+        void preparesSameImageWithDifferentUploadIds() throws Exception {
+            // 準備：同じ PNG を、別々に受け付ける
+            var scope = scope();
+            var first = uploaded(scope, PNG_TYPE, TestImages.png());
+            var second = uploaded(scope, PNG_TYPE, TestImages.png());
+
+            // 操作：それぞれ用意する
+            var firstPrepared = media.prepareImage(scope, first.uploadId());
+            var secondPrepared = media.prepareImage(scope, second.uploadId());
+
+            // 確認：アセット ID が別で、仮のアセットはそれぞれ 1 件
+            assertThat(secondPrepared.assetId()).isNotEqualTo(firstPrepared.assetId());
+            assertThat(pendingCount(firstPrepared.assetId())).isEqualTo(1);
+            assertThat(pendingCount(secondPrepared.assetId())).isEqualTo(1);
+
+            // 後片付け：配信のファイルを削除する
+            media.discardImage(firstPrepared);
+            media.discardImage(secondPrepared);
+        }
+
+        @Test
+        @DisplayName("NFR-650-1 変換と配信のバケットへの保存の間は、そのアセット ID のアドバイザリロックを持たない")
+        void holdsNoLockWhileConvertingAndPublishing() throws Exception {
+            // 準備：PNG をアップロードし、変換と保存の呼び出しの中で、別の接続から同じアセット ID のロックを取れるかを記録する
+            var scope = scope();
+            var upload = uploaded(scope, PNG_TYPE, TestImages.png());
+            var assetId = new AssetId(upload.uploadId().value());
+            var lockAcquirable = new CopyOnWriteArrayList<Boolean>();
+            doAnswer(invocation -> {
+                lockAcquirable.add(lockAcquirableFromAnotherConnection(assetId));
+                return invocation.callRealMethod();
+            }).when(converter).convertToWebp(anyString());
+            doAnswer(invocation -> {
+                lockAcquirable.add(lockAcquirableFromAnotherConnection(assetId));
+                return invocation.callRealMethod();
+            }).when(storage).putPublished(anyString(), any(), anyString());
+
+            // 操作：用意する
+            var prepared = media.prepareImage(scope, upload.uploadId());
+
+            // 確認：変換と保存の両方で、ロックを取れた
+            assertThat(lockAcquirable).containsExactly(true, true);
+
+            // 後片付け：配信のファイルを削除する
+            media.discardImage(prepared);
+        }
+
+        @Test
+        @DisplayName("NFR-650-2 同じアセット ID のロックを別のトランザクションが持っていると、用意はロック待ちの上限の後に、ロック取得の失敗（503 になる競合）で失敗し、何も記録しない")
+        void prepareFailsWhenLockIsHeld() throws Exception {
+            // 準備：PNG をアップロードする
+            var scope = scope();
+            var upload = uploaded(scope, PNG_TYPE, TestImages.png());
+            var assetId = new AssetId(upload.uploadId().value());
+
+            // 操作：別のトランザクションがロックを持つ間に、用意する
+            var failure = failureWhileLockHeld(assetId, () -> media.prepareImage(scope, upload.uploadId()));
+
+            // 確認：ロック取得の失敗（RESOURCE_BUSY）で、仮のアセットを記録せず、配信のバケットに書かない
+            assertResourceBusy(failure);
+            assertThat(pendingExists(assetId)).isFalse();
+            verify(storage, never()).putPublished(anyString(), any(), anyString());
+        }
+
+        @Test
+        @DisplayName("NFR-650-2 同じアセット ID のロックを別のトランザクションが持っていると、登録はロック待ちの上限の後に、ロック取得の失敗（503 になる競合）で失敗し、何も変えない")
+        void registerFailsWhenLockIsHeld() throws Exception {
+            // 準備：PNG を用意する
+            var scope = scope();
+            var prepared = media.prepareImage(scope, uploaded(scope, PNG_TYPE, TestImages.png()).uploadId());
+
+            // 操作：別のトランザクションがロックを持つ間に、登録する
+            var failure = failureWhileLockHeld(prepared.assetId(),
+                    () -> transactionTemplate.executeWithoutResult(status -> media.registerImage(prepared)));
+
+            // 確認：ロック取得の失敗（RESOURCE_BUSY）で、アセットは記録されず、仮のアセットは残る
+            assertResourceBusy(failure);
+            assertThat(dsl.fetchExists(ASSET, ASSET.ID.eq(prepared.assetId().value()))).isFalse();
+            assertThat(pendingExists(prepared.assetId())).isTrue();
+
+            // 後片付け：配信のファイルを削除する
+            media.discardImage(prepared);
         }
 
         @Test
@@ -713,12 +841,15 @@ class MediaApiTest {
             var registeredKey = storageKeyOf(registered.assetId());
             s3.putObject(request -> request.bucket(TestcontainersConfig.PUBLIC_BUCKET).key(registeredKey),
                     RequestBody.fromBytes(marker));
+            clearInvocations(converter, storage);
 
             // 操作：同じ受付 ID で用意する
             var prepared = media.prepareImage(scope, upload.uploadId());
 
-            // 確認：同じアセット ID で、配信のファイルは目印のまま、仮のアセットはない
+            // 確認：同じアセット ID で、変換を呼ばず、配信のファイルは目印のまま、仮のアセットはない
             assertThat(prepared.assetId()).isEqualTo(registered.assetId());
+            verify(converter, never()).convertToWebp(anyString());
+            verify(storage, never()).putPublished(anyString(), any(), anyString());
             assertThat(getPublished(registeredKey).body()).isEqualTo(marker);
             assertThat(pendingExists(prepared.assetId())).isFalse();
         }
@@ -787,11 +918,11 @@ class MediaApiTest {
             var executor = Executors.newSingleThreadExecutor();
             try {
                 // 操作：登録のトランザクションの中で、別のスレッドで同じ受付 ID の用意を始め、
-                // アドバイザリロックの待ちに入るのを待ってから、コミットする
+                // アドバイザリロックの待機が始まるのを待ってから、コミットする
                 Future<PreparedImage> preparing = transactionTemplate.execute(status -> {
                     media.registerImage(prepared);
                     var future = executor.submit(() -> media.prepareImage(scope, upload.uploadId()));
-                    await().atMost(TIMEOUT).until(MediaApiTest.this::waitingForAdvisoryLock);
+                    LockWaits.awaitAdvisoryLockWaiter(dsl, AdvisoryLockSpace.MEDIA_ASSET, prepared.assetId().value());
                     return future;
                 });
 
@@ -827,35 +958,6 @@ class MediaApiTest {
         }
 
         @Test
-        @DisplayName("AC-305 消すのに失敗しても例外を投げない")
-        void doesNotThrowWhenDeleteFails() throws Exception {
-            // 準備：PNG を用意し、配信のファイルの削除を失敗させる
-            var scope = scope();
-            var prepared = media.prepareImage(scope, uploaded(scope, PNG_TYPE, TestImages.png()).uploadId());
-            doThrow(SdkClientException.create("connection refused")).when(storage).deletePublished(anyString());
-
-            // 操作と確認：破棄は例外を投げない
-            assertThatCode(() -> media.discardImage(prepared)).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("AC-305 消すのに失敗したら、警告のログに保存先のキーを出す")
-        void logsWhenDeleteFails() throws Exception {
-            // 準備：PNG を用意し、配信のファイルの削除を失敗させる
-            var scope = scope();
-            var prepared = media.prepareImage(scope, uploaded(scope, PNG_TYPE, TestImages.png()).uploadId());
-            var storageKey = storageKeyOf(prepared.assetId());
-            doThrow(SdkClientException.create("connection refused")).when(storage).deletePublished(anyString());
-
-            // 操作：破棄する
-            logs.clear();
-            media.discardImage(prepared);
-
-            // 確認：この破棄の後に、保存先のキーを含む警告のログが出ている
-            assertThat(logs.messages(Level.WARN)).anyMatch(message -> message.contains(storageKey));
-        }
-
-        @Test
         @DisplayName("DC-489-3 破棄すると、配信のファイルと仮のアセットの記録が削除される")
         void deletesPendingAsset() throws Exception {
             // 準備：PNG を用意する
@@ -873,7 +975,7 @@ class MediaApiTest {
         }
 
         @Test
-        @DisplayName("AC-650-7、DC-489-3 配信のファイルを削除できなければ、仮のアセットが用意した時刻のまま残り、例外を投げず、警告のログに配信のキーを出す")
+        @DisplayName("AC-305、AC-650-7、DC-489-3 配信のファイルを削除できなければ、仮のアセットが用意した時刻のまま残り、例外を投げず、警告のログに配信のキーを出す")
         void keepsPendingAssetWhenDeleteFails() throws Exception {
             // 準備：PNG を用意し、時刻を進め、配信のファイルの削除を失敗させる
             var scope = scope();
@@ -910,6 +1012,77 @@ class MediaApiTest {
             verify(storage, never()).deletePublished(anyString());
             assertThat(getPublished(storageKey).statusCode()).isEqualTo(200);
             assertThat(logs.messages(Level.WARN)).anyMatch(message -> message.contains(storageKey));
+        }
+
+        @Test
+        @DisplayName("用意した画像を 2 回破棄すると、2 回目は配信のファイルを削除せず、例外も投げない")
+        void discardsTwice() throws Exception {
+            // 準備：PNG を用意して、1 回破棄する
+            var scope = scope();
+            var prepared = media.prepareImage(scope, uploaded(scope, PNG_TYPE, TestImages.png()).uploadId());
+            media.discardImage(prepared);
+
+            // 操作と確認：2 回目の破棄は例外を投げない
+            assertThatCode(() -> media.discardImage(prepared)).doesNotThrowAnyException();
+
+            // 確認：配信のファイルの削除は 1 回だけ
+            verify(storage, times(1)).deletePublished(anyString());
+        }
+
+        @Test
+        @DisplayName("仮のアセットもアセットもない画像を破棄しても、例外を投げず、配信のファイルを削除しない")
+        void discardsUnknownImage() {
+            // 操作と確認：用意していないアセット ID の破棄は例外を投げない
+            assertThatCode(() -> media.discardImage(new PreparedImage(new AssetId(UUID.randomUUID())))).doesNotThrowAnyException();
+
+            // 確認：配信のファイルを削除しない
+            verify(storage, never()).deletePublished(anyString());
+        }
+
+        @Test
+        @DisplayName("配信のファイルを削除できず、仮のアセットも再び記録できなくても、例外を投げず、警告のログに配信のキーを出力する")
+        void doesNotThrowWhenDeleteAndRestoreFail() throws Exception {
+            // 準備：PNG を用意し、配信のファイルの削除と、仮のアセットの再記録を失敗させる
+            var scope = scope();
+            var prepared = media.prepareImage(scope, uploaded(scope, PNG_TYPE, TestImages.png()).uploadId());
+            var storageKey = storageKeyOf(prepared.assetId());
+            doThrow(SdkClientException.create("connection refused")).when(storage).deletePublished(anyString());
+            doThrow(new DataAccessResourceFailureException("connection refused")).when(pendingAssets).insert(any());
+
+            // 操作と確認：破棄は例外を投げない
+            logs.clear();
+            assertThatCode(() -> media.discardImage(prepared)).doesNotThrowAnyException();
+
+            // 確認：警告のログが 2 件（削除の失敗、再記録の失敗）あり、どちらにも配信のキーが出力されている
+            assertThat(logs.messages(Level.WARN).stream().filter(message -> message.contains(storageKey))).hasSize(2);
+            assertThat(pendingExists(prepared.assetId())).isFalse();
+        }
+
+        @Test
+        @DisplayName("配信のファイルの削除に失敗し、同じアセット ID の新しい仮のアセットがあって再記録できなくても、例外を投げず、警告のログに古い配信のキーを出力する")
+        void doesNotThrowWhenRestoreConflictsWithNewPendingAsset() throws Exception {
+            // 準備：PNG を用意し、ファイルの削除の中で、同じ受付 ID の新しい用意（新しい仮のアセット）が行われ、削除が失敗するようにする
+            var scope = scope();
+            var upload = uploaded(scope, PNG_TYPE, TestImages.png());
+            var prepared = media.prepareImage(scope, upload.uploadId());
+            var oldKey = storageKeyOf(prepared.assetId());
+            doAnswer(invocation -> {
+                media.prepareImage(scope, upload.uploadId());
+                throw SdkClientException.create("connection refused");
+            }).when(storage).deletePublished(anyString());
+
+            // 操作と確認：破棄は例外を投げない
+            logs.clear();
+            assertThatCode(() -> media.discardImage(prepared)).doesNotThrowAnyException();
+
+            // 確認：古い配信のキーを含む警告のログが出力され、仮のアセットは新しい配信のキーのまま
+            assertThat(logs.messages(Level.WARN)).anyMatch(message -> message.contains(oldKey));
+            assertThat(storageKeyOf(prepared.assetId())).isNotEqualTo(oldKey);
+            assertThat(pendingCount(prepared.assetId())).isEqualTo(1);
+
+            // 後片付け：新しい配信のファイルを削除する
+            doCallRealMethod().when(storage).deletePublished(anyString());
+            media.discardImage(prepared);
         }
 
         @Test
@@ -1117,15 +1290,13 @@ class MediaApiTest {
     }
 
     /**
-     * アドバイザリロックを待っているセッションがあるかを返す。
+     * ロック取得の失敗（待ちの上限の超過）で、503 の RESOURCE_BUSY になる競合であることを確認する。
      *
-     * <p>PostgreSQL の pg_stat_activity で、ロックの待ちの種類が advisory のものを探す。
-     *
-     * @return あれば true
+     * @param failure 失敗の例外
      */
-    private boolean waitingForAdvisoryLock() {
-        return dsl.fetchExists(dsl.selectOne().from("pg_stat_activity")
-                .where("wait_event_type = 'Lock' and wait_event = 'advisory'"));
+    private static void assertResourceBusy(Throwable failure) {
+        assertThat(failure).isNotNull();
+        assertThat(DbConflict.of(failure)).hasValueSatisfying(conflict -> assertThat(conflict.errorCode()).isEqualTo(CommonErrorCode.RESOURCE_BUSY));
     }
 
     // ============================== 準備の補助 ==============================
@@ -1165,6 +1336,49 @@ class MediaApiTest {
         var prepared = media.prepareImage(scope, uploadId);
         transactionTemplate.executeWithoutResult(status -> media.registerImage(prepared));
         return prepared.assetId();
+    }
+
+    /**
+     * 別のトランザクションが、アセット ID のロックを持っている間に、処理を別のスレッドで行い、その失敗を返す。
+     *
+     * <p>ロック待ちの上限を超えて失敗するまで、ロックを持ち続ける。
+     *
+     * @param assetId   ロックを持つアセット ID
+     * @param operation ロックを待つ処理
+     * @return 処理の失敗（実行した例外を包んだ例外）。失敗しなければ null
+     */
+    private Throwable failureWhileLockHeld(AssetId assetId, Runnable operation) {
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            return transactionTemplate.execute(status -> {
+                AdvisoryLocks.lock(dsl, AdvisoryLockSpace.MEDIA_ASSET, assetId.value());
+                var future = executor.submit(operation);
+                return catchThrowable(() -> future.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
+            });
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    /**
+     * 別の接続から、アセット ID のロックを取れるかを返す。
+     *
+     * <p>ロックを持つトランザクションがあれば、待たずに false を返す。取れたロックは、すぐに解放される。
+     *
+     * @param assetId アセット ID
+     * @return 取れれば true
+     */
+    private boolean lockAcquirableFromAnotherConnection(AssetId assetId) {
+        try {
+            return CompletableFuture.supplyAsync(() -> dsl.fetchValue("select pg_try_advisory_xact_lock(?, ?)",
+                            AdvisoryLockSpace.MEDIA_ASSET.key(), AdvisoryLocks.hash(assetId.value())))
+                    .get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS) instanceof Boolean acquired && acquired;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        } catch (ExecutionException | TimeoutException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /**

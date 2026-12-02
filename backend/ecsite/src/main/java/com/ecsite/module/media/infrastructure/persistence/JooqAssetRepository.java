@@ -57,7 +57,7 @@ class JooqAssetRepository implements AssetRepository {
      */
     @Override
     public void lockById(AssetId id) {
-        // 行のない段階（用意の前）でも排他にするため、トランザクションの終わりで解放される、アセット ID の advisory lock を使う
+        // 行のない段階（用意の前）でも排他にするため、トランザクションの終わりで解放される、アセット ID のアドバイザリロックを使う
         AdvisoryLocks.lock(dsl, AdvisoryLockSpace.MEDIA_ASSET, id.value());
     }
 

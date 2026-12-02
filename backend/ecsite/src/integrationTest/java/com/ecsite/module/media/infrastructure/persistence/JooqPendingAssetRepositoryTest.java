@@ -92,6 +92,27 @@ class JooqPendingAssetRepositoryTest {
         }
 
         @Test
+        @DisplayName("同じアセット ID の仮のアセットが既にあれば、記録せず false を返し、行は 1 件のまま配信のキーも用意した時刻も変わらない")
+        void ignoresDuplicateId() {
+            // 準備：記録した仮のアセット
+            var id = new AssetId(UUID.randomUUID());
+            var first = pending(id, PREPARED_AT);
+            assertThat(repository.insert(first)).isTrue();
+
+            // 操作：同じアセット ID で、配信のキーと時刻が別の仮のアセットを記録する
+            var second = new PendingAsset(id, "assets/" + UUID.randomUUID() + ".webp", PREPARED_AT.plusSeconds(60));
+            var inserted = repository.insert(second);
+
+            // 確認：記録せず、行は 1 件で、1 回目の配信のキーと用意した時刻のまま
+            assertThat(inserted).isFalse();
+            assertThat(dsl.fetchCount(PENDING_ASSET, PENDING_ASSET.ID.eq(id.value()))).isEqualTo(1);
+            var record = dsl.fetchOne(PENDING_ASSET, PENDING_ASSET.ID.eq(id.value()));
+            assertThat(record).isNotNull();
+            assertThat(record.getStorageKey()).isEqualTo(first.storageKey());
+            assertThat(record.getPreparedAt()).isEqualTo(PREPARED_AT);
+        }
+
+        @Test
         @DisplayName("同じ配信のキーの仮のアセットは記録できない")
         void rejectsDuplicateStorageKey() {
             // 準備：記録した仮のアセット
@@ -101,6 +122,61 @@ class JooqPendingAssetRepositoryTest {
             // 操作と確認：ID が違っても、配信のキーが同じなら一意の制約で拒否される
             assertThatThrownBy(() -> repository.insert(new PendingAsset(new AssetId(UUID.randomUUID()), first.storageKey(), PREPARED_AT)))
                     .isInstanceOf(DuplicateKeyException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("1 件の取得")
+    class Find {
+
+        @Test
+        @DisplayName("ある仮のアセットは、全ての項目を取得でき、ないアセット ID は空を返す")
+        void findsPendingAsset() {
+            // 準備：記録した仮のアセット
+            var pending = pending(new AssetId(UUID.randomUUID()), PREPARED_AT);
+            repository.insert(pending);
+
+            // 操作：記録した ID と、記録のない ID で取得する
+            var found = repository.findById(pending.id());
+            var missing = repository.findById(new AssetId(UUID.randomUUID()));
+
+            // 確認：記録したものは全ての項目が同じで、記録のないものは空
+            assertThat(found).get().usingRecursiveComparison().isEqualTo(pending);
+            assertThat(missing).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("用意した時刻の更新")
+    class UpdatePreparedAt {
+
+        @Test
+        @DisplayName("ある仮のアセットの用意した時刻だけを更新し、更新したことを返す")
+        void updatesPreparedAt() {
+            // 準備：2 つの仮のアセット
+            var target = pending(new AssetId(UUID.randomUUID()), PREPARED_AT);
+            var other = pending(new AssetId(UUID.randomUUID()), PREPARED_AT);
+            repository.insert(target);
+            repository.insert(other);
+            var later = PREPARED_AT.plusSeconds(60);
+
+            // 操作：1 つの用意した時刻を更新する
+            var updated = repository.updatePreparedAt(target.id(), later);
+
+            // 確認：更新したことを返し、配信のキーは変わらず、他の仮のアセットの時刻も変わらない
+            assertThat(updated).isTrue();
+            var record = dsl.fetchOne(PENDING_ASSET, PENDING_ASSET.ID.eq(target.id().value()));
+            assertThat(record).isNotNull();
+            assertThat(record.getPreparedAt()).isEqualTo(later);
+            assertThat(record.getStorageKey()).isEqualTo(target.storageKey());
+            assertThat(dsl.fetchValue(PENDING_ASSET.PREPARED_AT, PENDING_ASSET.ID.eq(other.id().value()))).isEqualTo(PREPARED_AT);
+        }
+
+        @Test
+        @DisplayName("ない仮のアセットは更新できず、更新できなかったことを返す")
+        void returnsFalseForMissing() {
+            // 操作と確認：記録のない ID の更新は false
+            assertThat(repository.updatePreparedAt(new AssetId(UUID.randomUUID()), PREPARED_AT)).isFalse();
         }
     }
 

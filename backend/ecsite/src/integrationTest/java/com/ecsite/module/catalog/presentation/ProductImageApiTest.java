@@ -2,6 +2,7 @@ package com.ecsite.module.catalog.presentation;
 
 import com.ecsite.common.model.id.AssetId;
 import com.ecsite.common.model.id.ProductId;
+import com.ecsite.module.catalog.application.port.MediaDirectory;
 import com.ecsite.module.catalog.domain.product.port.ProductRepository;
 import com.ecsite.module.catalog.domain.product.vo.ProductImageId;
 import com.ecsite.support.MutableClock;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -36,12 +38,19 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.ecsite.support.async.AsyncEvents.TIMEOUT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -113,6 +122,14 @@ class ProductImageApiTest {
 
     @Autowired
     S3Client s3;
+
+    /**
+     * メディアの腐敗防止層の port
+     *
+     * <p>用意の戻りを止めて、同時の追加の順を決めるため、本物を包む。
+     */
+    @MockitoSpyBean
+    MediaDirectory mediaDirectory;
 
     @Autowired
     ProductRepository productRepository;
@@ -426,7 +443,7 @@ class ProductImageApiTest {
     class Repeat {
 
         @Test
-        @DisplayName("AC-650-8 商品が既に持つ画像の受付 ID で最新のバージョンから追加すると、201 で既存の画像 ID を返し、画像の数とバージョンは変わらない")
+        @DisplayName("AC-650-8 商品が既に持つ画像の受付 ID で最新のバージョンで追加すると、201 で既存の画像 ID を返し、画像の数とバージョンは変わらない")
         void returnsExistingImage() throws Exception {
             // 準備：受付 ID の画像を 1 枚追加した商品（バージョン 2）
             var productId = productWithVariant();
@@ -446,14 +463,73 @@ class ProductImageApiTest {
         }
 
         @Test
+        @DisplayName("画像が上限（20 枚）の商品に、20 枚目に追加した受付 ID を最新のバージョンで再送すると 400 で、画像の数とバージョンは変わらない")
+        void rejectsRepeatOverLimit() throws Exception {
+            // 準備：19 枚の画像を持つ商品に、受付 ID の画像を 20 枚目として追加する
+            var productId = productWithVariant();
+            var version = withNineteenImages(productId);
+            var uploadId = catalog.upload(productId, "image/png", PNG);
+            catalog.addImage(productId, uploadId, version).andExpect(status().isCreated());
+
+            // 操作と確認：同じ受付 ID を最新のバージョンで再送すると、枚数の上限で 400
+            catalog.addImage(productId, uploadId, version + 1)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("TOO_MANY_PRODUCT_IMAGES"));
+
+            // 確認：画像は 20 枚のまま、バージョンも変わらない
+            var detail = detail(productId);
+            assertThat(JsonPath.<List<String>>read(detail, "$.images[*].id")).hasSize(20);
+            assertThat(JsonPath.<Number>read(detail, "$.version").longValue()).isEqualTo(version + 1);
+        }
+
+        @Test
+        @DisplayName("商品が既に持つ画像の受付 ID を、追加の前の古いバージョンで再送すると 409 で、画像とバージョンは変わらない")
+        void rejectsRepeatWithStaleVersion() throws Exception {
+            // 準備：受付 ID の画像を 1 枚追加した商品（バージョン 2）
+            var productId = productWithVariant();
+            var uploadId = catalog.upload(productId, "image/png", PNG);
+            var imageId = TestJson.createdId(catalog.addImage(productId, uploadId, 1)
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+
+            // 操作と確認：追加の前のバージョンで再送すると 409
+            catalog.addImage(productId, uploadId, 1)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.errorCode").value("CONCURRENT_MODIFICATION"));
+
+            // 確認：画像は 1 枚のまま、バージョンも変わらない
+            var detail = detail(productId);
+            assertThat(JsonPath.<List<String>>read(detail, "$.images[*].id")).containsExactly(imageId.toString());
+            assertThat(JsonPath.<Integer>read(detail, "$.version")).isEqualTo(2);
+        }
+
+        @Test
         @DisplayName("AC-650-9 同じバージョンで同じ受付 ID の追加を同時に 2 回行うと、1 つが 201、もう 1 つが 409 になり、成功した画像のファイルを取得できる")
         void keepsFileOnConcurrentAdd() throws Exception {
             // 準備：バージョン 1 の商品と、受付 ID
             var productId = productWithVariant();
             var uploadId = catalog.upload(productId, "image/png", PNG);
 
+            // 準備：負けた側が必ず破棄を通るよう、後に用意を終えた側の戻りを、先に用意を終えた側の登録が終わるまで止める
+            var prepared = new AtomicInteger();
+            var registered = new CountDownLatch(1);
+            doAnswer(invocation -> {
+                var result = invocation.callRealMethod();
+                if (prepared.incrementAndGet() == 2) {
+                    assertThat(registered.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+                }
+                return result;
+            }).when(mediaDirectory).prepareImage(any(), any());
+            doAnswer(invocation -> {
+                var result = invocation.callRealMethod();
+                registered.countDown();
+                return result;
+            }).when(mediaDirectory).registerImage(any());
+
             // 操作：同じバージョンで同じ受付 ID の追加を同時に 2 回行う
             var responses = Concurrently.run(2, i -> catalog.addImage(productId, uploadId, 1).andReturn().getResponse());
+
+            // 確認：負けた側が破棄を 1 回通っている
+            verify(mediaDirectory, times(1)).discardImage(any());
 
             // 確認：201 と 409 が 1 つずつで、画像は 1 枚、そのファイルを配信の URL で取得できる
             assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(201, 409);

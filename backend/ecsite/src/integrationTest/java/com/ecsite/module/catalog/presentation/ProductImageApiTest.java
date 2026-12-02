@@ -5,6 +5,7 @@ import com.ecsite.common.model.id.ProductId;
 import com.ecsite.module.catalog.domain.product.port.ProductRepository;
 import com.ecsite.module.catalog.domain.product.vo.ProductImageId;
 import com.ecsite.support.MutableClock;
+import com.ecsite.support.async.Concurrently;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.config.TestcontainersConfig;
 import com.ecsite.support.data.CatalogTestData;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -416,6 +418,51 @@ class ProductImageApiTest {
             catalog.addImage(productId, pending, version + 1)
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("TOO_MANY_PRODUCT_IMAGES"));
+        }
+    }
+
+    @Nested
+    @DisplayName("同じ受付 ID の追加の繰り返し")
+    class Repeat {
+
+        @Test
+        @DisplayName("AC-650-8 商品が既に持つ画像の受付 ID で最新のバージョンから追加すると、201 で既存の画像 ID を返し、画像の数とバージョンは変わらない")
+        void returnsExistingImage() throws Exception {
+            // 準備：受付 ID の画像を 1 枚追加した商品（バージョン 2）
+            var productId = productWithVariant();
+            var uploadId = catalog.upload(productId, "image/png", PNG);
+            var firstId = TestJson.createdId(catalog.addImage(productId, uploadId, 1)
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+
+            // 操作：同じ受付 ID を、最新のバージョンで追加する
+            var secondId = TestJson.createdId(catalog.addImage(productId, uploadId, 2)
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+
+            // 確認：既存の画像 ID を返し、画像は 1 枚で、バージョンは 2 のまま
+            assertThat(secondId).isEqualTo(firstId);
+            var detail = detail(productId);
+            assertThat(JsonPath.<List<String>>read(detail, "$.images[*].id")).containsExactly(firstId.toString());
+            assertThat(JsonPath.<Integer>read(detail, "$.version")).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("AC-650-9 同じバージョンで同じ受付 ID の追加を同時に 2 回行うと、1 つが 201、もう 1 つが 409 になり、成功した画像のファイルを取得できる")
+        void keepsFileOnConcurrentAdd() throws Exception {
+            // 準備：バージョン 1 の商品と、受付 ID
+            var productId = productWithVariant();
+            var uploadId = catalog.upload(productId, "image/png", PNG);
+
+            // 操作：同じバージョンで同じ受付 ID の追加を同時に 2 回行う
+            var responses = Concurrently.run(2, i -> catalog.addImage(productId, uploadId, 1).andReturn().getResponse());
+
+            // 確認：201 と 409 が 1 つずつで、画像は 1 枚、そのファイルを配信の URL で取得できる
+            assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(201, 409);
+            assertThat(responses).filteredOn(response -> response.getStatus() == 409).singleElement()
+                    .satisfies(response -> assertThat(JsonPath.<String>read(response.getContentAsString(), "$.errorCode"))
+                            .isEqualTo("CONCURRENT_MODIFICATION"));
+            var urls = JsonPath.<List<String>>read(detail(productId), "$.images[*].url");
+            assertThat(urls).hasSize(1);
+            assertThat(fetch(urls.getFirst()).statusCode()).isEqualTo(200);
         }
     }
 

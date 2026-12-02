@@ -61,7 +61,7 @@ public class ProductImageGatewayService {
     }
 
     /**
-     * 受け付けた画像を登録する。
+     * 受け付けた画像を登録する。商品が同じ受付 ID の画像を既に持つときは、既存の画像 ID を返す。
      *
      * @param productId 商品 ID
      * @param uploadId  受付 ID

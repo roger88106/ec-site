@@ -58,6 +58,17 @@ class JooqPendingAssetRepository implements PendingAssetRepository {
      * {@inheritDoc}
      */
     @Override
+    public boolean updatePreparedAt(AssetId id, Instant preparedAt) {
+        return dsl.update(PENDING_ASSET)
+                .set(PENDING_ASSET.PREPARED_AT, preparedAt)
+                .where(PENDING_ASSET.ID.eq(id.value()))
+                .execute() > 0;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public boolean deleteById(AssetId id) {
         return dsl.deleteFrom(PENDING_ASSET).where(PENDING_ASSET.ID.eq(id.value())).execute() > 0;
     }

@@ -31,6 +31,15 @@ public interface PendingAssetRepository {
     Optional<PendingAsset> findById(AssetId id);
 
     /**
+     * 仮のアセットの用意した時刻を更新する。
+     *
+     * @param id         アセット ID
+     * @param preparedAt 新しい用意した時刻
+     * @return 更新したら true。なければ false
+     */
+    boolean updatePreparedAt(AssetId id, Instant preparedAt);
+
+    /**
      * 仮のアセットを 1 件削除する。
      *
      * <p>同時に同じ仮のアセットを削除したときは、実際に削除した呼び出しだけが true を返す。

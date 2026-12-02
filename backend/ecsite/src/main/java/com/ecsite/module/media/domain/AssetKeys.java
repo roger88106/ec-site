@@ -1,6 +1,5 @@
 package com.ecsite.module.media.domain;
 
-import com.ecsite.common.model.id.AssetId;
 import com.ecsite.common.model.id.UploadId;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -42,13 +41,13 @@ public final class AssetKeys {
     /**
      * 配信のバケットのキーを作る。
      *
-     * <p>アセット ID で作り、上書きしない
+     * <p>アセット ID から作らず、渡された乱数で作る。キーを使い回さないので、上書きしない
      *
-     * @param assetId アセット ID
-     * @param format  形式
-     * @return assets/{assetId}.{拡張子}
+     * @param random 乱数の UUID の文字列
+     * @param format 形式
+     * @return assets/{random}.{拡張子}
      */
-    public static String published(@NonNull AssetId assetId, @NonNull ImageFormat format) {
-        return "assets/" + assetId.value() + "." + format.extension();
+    public static String published(@NonNull String random, @NonNull ImageFormat format) {
+        return "assets/" + random + "." + format.extension();
     }
 }

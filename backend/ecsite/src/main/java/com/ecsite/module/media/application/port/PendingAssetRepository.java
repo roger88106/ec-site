@@ -5,6 +5,7 @@ import com.ecsite.module.media.domain.PendingAsset;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 仮のアセットのリポジトリ
@@ -14,9 +15,29 @@ public interface PendingAssetRepository {
     /**
      * 仮のアセットを記録する。
      *
+     * <p>同じアセット ID の仮のアセットがあれば、記録しない。
+     *
      * @param pendingAsset 仮のアセット
+     * @return 記録したら true。同じアセット ID が既にあれば false
      */
-    void insert(PendingAsset pendingAsset);
+    boolean insert(PendingAsset pendingAsset);
+
+    /**
+     * 仮のアセットを 1 件取得する。
+     *
+     * @param id アセット ID
+     * @return 仮のアセット。なければ空
+     */
+    Optional<PendingAsset> findById(AssetId id);
+
+    /**
+     * 仮のアセットの用意した時刻を更新する。
+     *
+     * @param id         アセット ID
+     * @param preparedAt 新しい用意した時刻
+     * @return 更新したら true。なければ false
+     */
+    boolean updatePreparedAt(AssetId id, Instant preparedAt);
 
     /**
      * 仮のアセットを 1 件削除する。

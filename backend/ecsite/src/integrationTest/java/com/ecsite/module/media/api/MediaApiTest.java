@@ -839,6 +839,7 @@ class MediaApiTest {
             assertThat(after.getCreatedAt()).isEqualTo(before.getCreatedAt());
             assertThat(pendingExists(prepared.assetId())).isFalse();
         }
+
         @Test
         @DisplayName("登録は、アセットと仮のアセットが両方あっても、例外にならず成功し、アセットも仮のアセットも変えない")
         void registersWhenAssetAndPendingAssetExist() {
@@ -940,6 +941,7 @@ class MediaApiTest {
             // 後片付け：配信のファイルを削除する
             storage.deletePublished(pendingKey);
         }
+
         @Test
         @DisplayName("AC-650-5 登録と、同じアセットの用意を同時に行っても、登録したアセットに仮のアセットが残らない")
         void registersWhilePreparing() throws Exception {

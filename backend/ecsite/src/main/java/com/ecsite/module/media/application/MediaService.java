@@ -386,7 +386,7 @@ public class MediaService {
 
         // 仮のアセットの新しい記録 ※配信のキーは、アセット ID から作らず乱数で作る
         // ※アセット ID のロックの中で、同じアセット ID の記録は他の処理が増やさないので、記録できずに false になることはない
-        var storageKey = AssetKeys.published(idGenerator.generate().toString(),ImageFormat.WEBP);
+        var storageKey = AssetKeys.published(idGenerator.generate().toString(), ImageFormat.WEBP);
         pendingAssetRepository.insert(new PendingAsset(assetId, storageKey, clock.instant()));
         return storageKey;
     }

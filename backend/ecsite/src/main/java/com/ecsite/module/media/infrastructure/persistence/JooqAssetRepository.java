@@ -2,6 +2,8 @@ package com.ecsite.module.media.infrastructure.persistence;
 
 import com.ecsite.common.model.base.RestoreGuard;
 import com.ecsite.common.model.id.AssetId;
+import com.ecsite.common.persistence.AdvisoryLockSpace;
+import com.ecsite.common.persistence.AdvisoryLocks;
 import com.ecsite.jooq.media.tables.records.AssetRecord;
 import com.ecsite.module.media.application.port.AssetRepository;
 import com.ecsite.module.media.domain.Asset;
@@ -40,6 +42,23 @@ class JooqAssetRepository implements AssetRepository {
                 .set(ASSET.STORAGE_KEY, asset.storageKey())
                 .set(ASSET.CREATED_AT, asset.createdAt())
                 .execute();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public boolean existsById(AssetId id) {
+        return dsl.fetchExists(ASSET, ASSET.ID.eq(id.value()));
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void lockById(AssetId id) {
+        // 行のない段階（用意の前）でも排他にするため、トランザクションの終わりで解放される、アセット ID の advisory lock を使う
+        AdvisoryLocks.lock(dsl, AdvisoryLockSpace.MEDIA_ASSET, id.value());
     }
 
     /**

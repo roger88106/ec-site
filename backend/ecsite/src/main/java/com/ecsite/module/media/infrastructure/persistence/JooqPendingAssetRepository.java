@@ -32,12 +32,15 @@ class JooqPendingAssetRepository implements PendingAssetRepository {
      * {@inheritDoc}
      */
     @Override
-    public void insert(PendingAsset pendingAsset) {
-        dsl.insertInto(PENDING_ASSET)
+    public boolean insert(PendingAsset pendingAsset) {
+        return dsl.insertInto(PENDING_ASSET)
                 .set(PENDING_ASSET.ID, pendingAsset.id().value())
                 .set(PENDING_ASSET.STORAGE_KEY, pendingAsset.storageKey())
                 .set(PENDING_ASSET.PREPARED_AT, pendingAsset.preparedAt())
-                .execute();
+                // ID の重複だけを無視する ※配信のキーの重複は、別のアセットとの衝突なので無視せず、一意の制約の違反にする
+                .onConflict(PENDING_ASSET.ID)
+                .doNothing()
+                .execute() > 0;
     }
 
     /**

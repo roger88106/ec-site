@@ -119,15 +119,19 @@ public class MediaService {
     /**
      * 受け付けた画像を用意する。
      *
-     * <p>大きさと、先頭のバイトで判定した形式を確認し、WebP に変換して配信のバケットへ置く。
+     * <p>アセット ID は受付 ID と同じ値になるので、同じ受付 ID で何度用意しても、同じアセット ID を返す。
+     * 大きさと、先頭のバイトで判定した形式を確認し、WebP に変換して配信のバケットへ置く。
      * 配信のバケットに書く前に、仮のアセットを短いトランザクションで記録する（変換と保存の間は DB の接続を持たない）。
      * 仮のアセットを記録できなければ、配信のバケットに書かない。
+     *
+     * <p>登録済みのアセットは書き換えない（仮のアセットの記録も、配信のバケットへの書き込みもせず、アセット ID を返す）。
+     * 同じアセットの用意・登録・破棄は、アセット ID のロックで直列になる。
      *
      * <p>トランザクションの外で呼ぶ（トランザクションの中から呼ぶと例外）。
      *
      * @param scope    受付の範囲
      * @param uploadId 受付 ID
-     * @return 配信のバケットに置いた画像のアセット ID（仮のアセットとして記録した。アセットはまだ記録していない）
+     * @return 画像のアセット ID（受付 ID と同じ値。登録済みでなければ、配信のバケットに置き、仮のアセットとして記録した）
      * @throws BusinessException 受付がない（{@code IMAGE_UPLOAD_NOT_FOUND}）
      * @throws BusinessException 大きさが範囲の外（{@code IMAGE_TOO_LARGE}）
      * @throws BusinessException 中身が対象の画像でない（{@code INVALID_IMAGE_FILE}）
@@ -146,16 +150,33 @@ public class MediaService {
             throw BusinessException.of(MediaErrorCode.INVALID_IMAGE_FILE, List.of(ImageFormat.displayNames()));
         }
 
-        // WebP への変換
+        // 登録済みなら、変換せずに返す ※ロックなしで読むので、確実な確認は下のロックの中で行う
+        var assetId = new AssetId(uploadId.value());
+        if (assetRepository.existsById(assetId)) {
+            return assetId;
+        }
+
+        // WebP への変換 ※外部の呼び出しなので、ロックもトランザクションも持たない
         var webp = imageConverter.convertToWebp(uploadKey);
 
         // 仮のアセットの記録 ※書いた後にプロセスが停止しても、片付けのジョブがファイルを削除できるように、書く前に確定させる
-        var assetId = new AssetId(idGenerator.generate());
         var storageKey = storageKey(assetId);
         var pending = new PendingAsset(assetId, storageKey, clock.instant());
-        transactionTemplate.executeWithoutResult(status -> pendingAssetRepository.insert(pending));
+        var alreadyRegistered = Boolean.TRUE.equals(transactionTemplate.execute(status -> {
+            assetRepository.lockById(assetId);
+            // 変換の間に登録されたときは、何も書かない
+            if (assetRepository.existsById(assetId)) {
+                return true;
+            }
+            // 同じ受付 ID の仮のアセットが既にあっても、重複を無視して成功にする
+            pendingAssetRepository.insert(pending);
+            return false;
+        }));
+        if (alreadyRegistered) {
+            return assetId;
+        }
 
-        // 配信のバケットへの保存
+        // 配信のバケットへの保存 ※同じキーへの上書きなので、2 回目以降も同じ結果になる
         storage.putPublished(storageKey, webp, ImageFormat.WEBP.contentType());
         return assetId;
     }
@@ -164,6 +185,9 @@ public class MediaService {
      * 用意した画像をアセットとして記録する。
      *
      * <p>仮のアセットを削除してから、アセットを記録する。呼んだ側の保存が取り消されると、仮のアセットは残る。
+     * 登録済みのアセットを再び登録したときは、何も変えずに成功とする。
+     *
+     * <p>最初にアセット ID のロックを取り、同じアセットの用意と直列にする。ロックは、呼んだ側のトランザクションの終わりまで持つ。
      *
      * <p>呼んだ側のトランザクションに加わる（トランザクションの外から呼ぶと例外）。
      *
@@ -171,13 +195,20 @@ public class MediaService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void registerImage(@NonNull AssetId assetId) {
+        // アセット ID のロック ※同じアセットの用意が、登録の後に仮のアセットを書き直さないようにする
+        assetRepository.lockById(assetId);
+
         // 仮のアセットの削除 ※片付けのジョブがファイルを削除した後の画像を、アセットとして記録しない
-        if (!pendingAssetRepository.deleteById(assetId)) {
-            throw new IllegalStateException("用意した画像の仮のアセットがない：assetId=" + assetId.value());
+        if (pendingAssetRepository.deleteById(assetId)) {
+            // アセットの記録
+            assetRepository.insert(new Asset(assetId, ImageFormat.WEBP, storageKey(assetId), clock.instant()));
+            return;
         }
 
-        // アセットの記録
-        assetRepository.insert(new Asset(assetId, ImageFormat.WEBP, storageKey(assetId), clock.instant()));
+        // 仮のアセットがなく、アセットもないときだけ失敗にする（アセットがあれば、登録済みなので何も変えない）
+        if (!assetRepository.existsById(assetId)) {
+            throw new IllegalStateException("用意した画像の仮のアセットがない：assetId=" + assetId.value());
+        }
     }
 
     /**

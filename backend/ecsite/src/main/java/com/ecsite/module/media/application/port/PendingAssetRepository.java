@@ -14,9 +14,12 @@ public interface PendingAssetRepository {
     /**
      * 仮のアセットを記録する。
      *
+     * <p>同じアセット ID の仮のアセットがあれば、何も書かない。
+     *
      * @param pendingAsset 仮のアセット
+     * @return 記録したら true。同じアセット ID が既にあれば false
      */
-    void insert(PendingAsset pendingAsset);
+    boolean insert(PendingAsset pendingAsset);
 
     /**
      * 仮のアセットを 1 件削除する。

@@ -789,24 +789,28 @@ class MediaApiTest {
         }
 
         @Test
-        @DisplayName("DC-489-3 配信のファイルを削除できなければ、仮のアセットの記録が残る")
+        @DisplayName("AC-650-7、DC-489-3 配信のファイルを削除できなければ、仮のアセットが用意した時刻のまま残り、例外を投げず、警告のログに配信のキーを出す")
         void keepsPendingAssetWhenDeleteFails() throws Exception {
-            // 準備：PNG を用意し、配信のファイルの削除を失敗させる
+            // 準備：PNG を用意し、時刻を進め、配信のファイルの削除を失敗させる
             var scope = scope();
             var prepared = media.prepareImage(scope, uploaded(scope, PNG_TYPE, TestImages.png()).uploadId());
+            clock.setInstant(NOW.plusSeconds(60));
             doThrow(SdkClientException.create("connection refused")).when(storage).deletePublished(anyString());
 
-            // 操作：破棄する
-            media.discardImage(prepared);
+            // 操作と確認：破棄は例外を投げない
+            logs.clear();
+            assertThatCode(() -> media.discardImage(prepared)).doesNotThrowAnyException();
 
-            // 確認：仮のアセットの記録が残り、削除しなかった
-            assertThat(pendingExists(prepared.assetId())).isTrue();
-            verify(pendingAssets, never()).deleteById(any());
+            // 確認：仮のアセットの記録が用意した時刻のまま残り、配信のキーを含む警告のログが出ている
+            var pending = dsl.fetchOne(PENDING_ASSET, PENDING_ASSET.ID.eq(prepared.assetId().value()));
+            assertThat(pending).isNotNull();
+            assertThat(pending.getPreparedAt()).isEqualTo(NOW);
+            assertThat(logs.messages(Level.WARN)).anyMatch(message -> message.contains("assets/" + prepared.assetId().value() + ".webp"));
         }
 
         @Test
-        @DisplayName("DC-489-3 仮のアセットの記録を削除できなくても例外を投げず、警告のログに配信のキーを出す")
-        void logsWhenPendingAssetDeleteFails() throws Exception {
+        @DisplayName("DC-489-3 仮のアセットの記録を削除できなければ、配信のファイルを削除せず、例外を投げず、警告のログに配信のキーを出す")
+        void keepsFileWhenPendingAssetDeleteFails() throws Exception {
             // 準備：PNG を用意し、仮のアセットの記録の削除を失敗させる
             var scope = scope();
             var prepared = media.prepareImage(scope, uploaded(scope, PNG_TYPE, TestImages.png()).uploadId());
@@ -816,8 +820,26 @@ class MediaApiTest {
             logs.clear();
             assertThatCode(() -> media.discardImage(prepared)).doesNotThrowAnyException();
 
-            // 確認：この破棄の後に、配信のキーを含む警告のログが出ている
+            // 確認：配信のファイルを削除せず、配信のキーを含む警告のログが出ている
+            verify(storage, never()).deletePublished(anyString());
+            assertThat(getPublished(prepared).statusCode()).isEqualTo(200);
             assertThat(logs.messages(Level.WARN)).anyMatch(message -> message.contains("assets/" + prepared.assetId().value() + ".webp"));
+        }
+
+        @Test
+        @DisplayName("AC-650-6 登録済みのアセットを破棄しても、配信のファイルもアセットも削除されない")
+        void keepsRegisteredAsset() throws Exception {
+            // 準備：PNG を用意して登録する
+            var scope = scope();
+            var prepared = media.prepareImage(scope, uploaded(scope, PNG_TYPE, TestImages.png()).uploadId());
+            transactionTemplate.executeWithoutResult(status -> media.registerImage(prepared));
+
+            // 操作：破棄する
+            media.discardImage(prepared);
+
+            // 確認：配信のファイルもアセットの記録も残っている
+            assertThat(getPublished(prepared).statusCode()).isEqualTo(200);
+            assertThat(dsl.fetchExists(ASSET, ASSET.ID.eq(prepared.assetId().value()))).isTrue();
         }
     }
 

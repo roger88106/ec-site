@@ -126,7 +126,7 @@ public class MediaService {
      * 大きさと、先頭のバイトで判定した形式を確認し、WebP に変換して配信のバケットへ置く。
      * 配信のキーは、仮のアセットを新しく記録するときに乱数で作る（アセット ID からは作らない）。
      * 仮のアセットが既にあれば、そのキーに上書きし、用意した時刻を今の時刻に更新する。
-     * 仮のアセットを読んだ後に片付けのジョブが削除し、時刻を更新できないときは、新しいキーで記録する。
+     * 仮のアセットを読んだ後に片付けのジョブが削除し、時刻を更新できないときは、新しい配信のキーで記録する。
      * 配信のバケットに書く前に、仮のアセットを短いトランザクションで記録する（変換と保存の間は DB の接続を持たない）。
      * 仮のアセットを記録できなければ、配信のバケットに書かない。
      *
@@ -234,9 +234,14 @@ public class MediaService {
         try {
             deleted = transactionTemplate.execute(status -> deletePendingAssetUnlessRegistered(assetId, found));
         } catch (RuntimeException e) {
+            // 仮のアセットを読む前に失敗したときは配信のキーがないので、アセット ID だけを出力する
             var pending = found.get();
-            log.warn("用意した画像の仮のアセットを削除できない：assetId={}, storageKey={}",
-                    assetId.value(), pending == null ? null : pending.storageKey(), e);
+            if (pending == null) {
+                log.warn("用意した画像の仮のアセットを削除できない：assetId={}", assetId.value(), e);
+            } else {
+                log.warn("用意した画像の仮のアセットを削除できない：assetId={}, storageKey={}",
+                        assetId.value(), pending.storageKey(), e);
+            }
             return;
         }
         // 削除できなかったときは、ファイルを削除しない ※他の呼び出しが登録した、または他の破棄が削除したファイルを残すため

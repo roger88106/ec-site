@@ -117,6 +117,25 @@ class MediaApiLockTimeoutTest {
         media.discardImage(prepared);
     }
 
+    @Test
+    @DisplayName("NFR-650-2 同じアセット ID のロックを別のトランザクションが持っていると、破棄はロック待ちの上限を超えた後に、例外を投げず、仮のアセットと配信のファイルを残す")
+    void discardDoesNotThrowWhenLockIsHeld() throws Exception {
+        // 準備：PNG を用意する
+        var scope = scope();
+        var prepared = media.prepareImage(scope, uploaded(scope, TestImages.png()).uploadId());
+
+        // 操作：別のトランザクションがロックを持つ間に、破棄する
+        var failure = failureWhileLockHeld(prepared.assetId(), () -> media.discardImage(prepared));
+
+        // 確認：例外を投げず、仮のアセットが残り、配信のファイルを削除していない
+        assertThat(failure).isNull();
+        assertThat(pendingExists(prepared.assetId())).isTrue();
+        verify(storage, never()).deletePublished(anyString());
+
+        // 後片付け：配信のファイルを削除する
+        media.discardImage(prepared);
+    }
+
     // ============================== 確認の補助 ==============================
 
     /**
@@ -186,7 +205,7 @@ class MediaApiLockTimeoutTest {
      *
      * @param assetId   ロックを持つアセット ID
      * @param operation ロックを待つ処理
-     * @return 処理の失敗（実行した例外を包んだ例外）。失敗しなければ null
+     * @return 処理の失敗（処理が投げた例外を包んだ例外）。失敗しなければ null
      */
     private Throwable failureWhileLockHeld(AssetId assetId, Runnable operation) {
         var executor = Executors.newSingleThreadExecutor();

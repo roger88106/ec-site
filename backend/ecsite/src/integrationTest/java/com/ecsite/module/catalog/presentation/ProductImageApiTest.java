@@ -509,7 +509,7 @@ class ProductImageApiTest {
             var productId = productWithVariant();
             var uploadId = catalog.upload(productId, "image/png", PNG);
 
-            // 準備：409 になる側が必ず破棄を呼ぶよう、後に用意を終えた側の用意の呼び出しが戻るのを、先に用意を終えた側の登録が終わるまで止める
+            // 準備：409 になる側が必ず破棄を呼ぶよう、後に用意を終えた側の用意が戻るのを、先に用意を終えた側の登録が終わるまで止める
             var prepared = new AtomicInteger();
             var registered = new CountDownLatch(1);
             doAnswer(invocation -> {

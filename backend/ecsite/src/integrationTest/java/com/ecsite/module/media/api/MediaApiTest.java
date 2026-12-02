@@ -971,7 +971,7 @@ class MediaApiTest {
         }
 
         @Test
-        @DisplayName("2 回目の用意が、片付けのジョブの削除（未コミット）を待つ間に、仮のアセットが削除されても、新しい配信のキーで用意でき、続く登録でファイルを取得できる")
+        @DisplayName("2 回目の用意が、片付けのジョブの未コミットの削除を待つ間に、仮のアセットが削除されても、新しい配信のキーで用意でき、続く登録でファイルを取得できる")
         void preparesAgainWhenPendingAssetIsDeletedWhileUpdating() throws Exception {
             // 準備：用意して仮のアセットを作り、その配信のキーを読む
             var scope = scope();
@@ -987,7 +987,7 @@ class MediaApiTest {
             }).when(pendingAssets).updatePreparedAt(any(), any());
             var executor = Executors.newFixedThreadPool(2);
             try {
-                // 準備：別のトランザクションで仮のアセットを削除し、2 回目の用意の更新が、そのトランザクションを待つのを待ってから、コミットする
+                // 準備：別のトランザクションで仮のアセットを削除し、2 回目の用意の更新が、そのトランザクションのロックを待ち始めてから、コミットする
                 // （片付けのジョブの削除を再現する）
                 var deleting = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
                     dsl.deleteFrom(PENDING_ASSET).where(PENDING_ASSET.ID.eq(first.assetId().value())).execute();
@@ -1080,7 +1080,7 @@ class MediaApiTest {
         }
 
         @Test
-        @DisplayName("DC-489-3 仮のアセットの記録を削除できなければ、配信のファイルを削除せず、例外を投げず、警告のログに配信のキーを出す")
+        @DisplayName("仮のアセットの記録を削除できなければ、配信のファイルを削除せず、例外を投げず、警告のログに配信のキーを出す")
         void keepsFileWhenPendingAssetDeleteFails() throws Exception {
             // 準備：PNG を用意し、仮のアセットの記録の削除を失敗させる
             var scope = scope();

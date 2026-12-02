@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static com.ecsite.jooq.media.Tables.PENDING_ASSET;
@@ -41,6 +42,16 @@ class JooqPendingAssetRepository implements PendingAssetRepository {
                 .onConflict(PENDING_ASSET.ID)
                 .doNothing()
                 .execute() > 0;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Optional<PendingAsset> findById(AssetId id) {
+        return dsl.selectFrom(PENDING_ASSET)
+                .where(PENDING_ASSET.ID.eq(id.value()))
+                .fetchOptional(JooqPendingAssetRepository::toPendingAsset);
     }
 
     /**

@@ -30,6 +30,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -212,12 +213,16 @@ public class MediaService {
     }
 
     /**
-     * 用意した画像の配信のファイルを消す。
+     * 用意した画像を破棄する。
      *
-     * <p>ファイルを削除してから、仮のアセットを短いトランザクションで削除する。ファイルを削除できなければ、仮のアセットを残す
+     * <p>最初に短いトランザクションで、アセット ID のロックを取り、登録済みでなければ仮のアセットを削除する。
+     * 登録済みのとき、仮のアセットがないとき、他の破棄が先に削除したときは、配信のファイルを削除せずに終わる。
+     * 仮のアセットを削除できたときだけ、トランザクションの外で配信のファイルを削除する。ロックはファイルの削除の間は持たない。
+     *
+     * <p>ファイルを削除できなければ、削除した仮のアセットを同じ内容（用意した時刻も元のまま）で記録し直す
      * （保存期間を過ぎたら、片付けのジョブがファイルと共に削除する）。
      *
-     * <p>どちらに失敗しても例外を投げず、警告のログに配信のバケットのキーを出す。
+     * <p>どこで失敗しても例外を投げず、警告のログに配信のバケットのキーを出す。
      * トランザクションの外で呼ぶ（トランザクションの中から呼ぶと例外）。
      *
      * @param assetId 用意した画像のアセット ID
@@ -225,20 +230,26 @@ public class MediaService {
     @Transactional(propagation = Propagation.NEVER)
     public void discardImage(@NonNull AssetId assetId) {
         var storageKey = storageKey(assetId);
-        // 呼んだ側の元の失敗を隠さないため、消すのに失敗しても例外を投げない
+
+        // 仮のアセットの削除 ※呼んだ側の元の失敗を隠さないため、失敗しても例外を投げない
+        Optional<PendingAsset> deleted;
+        try {
+            deleted = transactionTemplate.execute(status -> deletePendingAssetUnlessRegistered(assetId));
+        } catch (RuntimeException e) {
+            log.warn("用意した画像の仮のアセットを削除できない：storageKey={}", storageKey, e);
+            return;
+        }
+        // 削除できなかったときは、ファイルを削除しない ※他の呼び出しが登録した、または他の破棄が削除したファイルを残すため
+        if (deleted == null || deleted.isEmpty()) {
+            return;
+        }
+
+        // 配信のファイルの削除 ※外部の呼び出しなので、ロックもトランザクションも持たない
         try {
             storage.deletePublished(storageKey);
         } catch (RuntimeException e) {
             log.warn("用意した画像の配信のファイルを消せない：storageKey={}", storageKey, e);
-            // 仮のアセットを残し、保存期間を過ぎたら片付けのジョブがファイルと共に削除する
-            return;
-        }
-
-        // 仮のアセットの削除
-        try {
-            transactionTemplate.executeWithoutResult(status -> pendingAssetRepository.deleteById(assetId));
-        } catch (RuntimeException e) {
-            log.warn("用意した画像の仮のアセットを削除できない：storageKey={}", storageKey, e);
+            restorePendingAsset(deleted.get());
         }
     }
 
@@ -318,6 +329,40 @@ public class MediaService {
     }
 
 // ============================== プライベートメソッド ==============================
+
+    /**
+     * アセット ID のロックを取り、登録済みでなければ仮のアセットを削除して返す。
+     *
+     * <p>登録済みのとき、仮のアセットがないとき、他が先に削除したときは空を返す。
+     */
+    private Optional<PendingAsset> deletePendingAssetUnlessRegistered(AssetId assetId) {
+        // アセット ID のロック ※同じ受付 ID の用意・登録と直列にする
+        assetRepository.lockById(assetId);
+
+        // 登録済みなら削除しない ※アセット ID を同じ受付 ID の呼び出しと共有するので、登録済みの画像のファイルを削除しないため
+        if (assetRepository.existsById(assetId)) {
+            return Optional.empty();
+        }
+
+        // 削除する仮のアセットの取得 ※ファイルの削除に失敗したときに、同じ内容で記録し直すため
+        var pending = pendingAssetRepository.findById(assetId);
+        if (pending.isEmpty()) {
+            return Optional.empty();
+        }
+        return pendingAssetRepository.deleteById(assetId) ? pending : Optional.empty();
+    }
+
+    /**
+     * 削除した仮のアセットを、同じ内容で記録し直す。失敗しても例外を投げない。
+     */
+    private void restorePendingAsset(PendingAsset pending) {
+        // 重複を無視して記録する ※他の呼び出しが同じ受付 ID で記録し直していても、成功にする
+        try {
+            transactionTemplate.executeWithoutResult(status -> pendingAssetRepository.insert(pending));
+        } catch (RuntimeException e) {
+            log.warn("用意した画像の仮のアセットを記録し直せない：storageKey={}", pending.storageKey(), e);
+        }
+    }
 
     /**
      * 用意した画像の、配信のバケットでのキーを返す。

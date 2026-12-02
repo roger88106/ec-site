@@ -1,8 +1,15 @@
 package com.ecsite.config.security;
 
+import com.ecsite.module.inventory.domain.stock.port.StockItemRepository;
+import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
+import com.ecsite.support.data.CatalogTestData;
+import com.ecsite.support.data.InventoryTestData;
+import com.ecsite.support.data.ShippingTaxCategory;
+import com.ecsite.support.http.TestJson;
 import com.ecsite.support.security.TestSecurityConfig;
 import com.ecsite.support.security.TestTokens;
+import org.jooq.DSLContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -25,12 +32,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * 認証と認可の統合テスト
  *
- * <p>token は {@link TestTokens} がテストの鍵で署名したもので、本番と同じ検証（署名・issuer・audience・有効期限）と、
+ * <p>token は {@link TestTokens} がテストの鍵で署名したもので、本番と同じ検証（署名・issuer・audience・有効期限、店舗 API は subject も）と、
  * {@code admin.yaml} の {@code x-required-permission} による判定を通す。
  *
  * <p>管理 API のリクエストには既定で管理者の token が付く（{@link TestSecurityConfig}）ので、token なしは {@link TestTokens#none()} で表す。
@@ -68,6 +77,24 @@ class AuthorizationTest {
      */
     @Autowired
     MockMvc mockMvc;
+
+    /**
+     * テストの時計（商品と在庫を作る補助が使う）
+     */
+    @Autowired
+    MutableClock clock;
+
+    /**
+     * 在庫のリポジトリ（在庫数を調整する）
+     */
+    @Autowired
+    StockItemRepository stockItemRepository;
+
+    /**
+     * jOOQ（送料の税区分を作る）
+     */
+    @Autowired
+    DSLContext dsl;
 
     // ============================== テスト ==============================
 
@@ -209,6 +236,60 @@ class AuthorizationTest {
             // 操作と確認：管理者の token で呼ぶと、「ログインが必要」
             mockMvc.perform(get(MEMBER_CART).with(TestTokens.administrator().bearer()))
                     .andExpect(status().isUnauthorized())
+                    .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));
+        }
+    }
+
+    @Nested
+    @DisplayName("店舗 API の、subject のない会員の token")
+    class StoreTokenWithoutSubject {
+
+        @Test
+        @DisplayName("AC-649-1 ログインが必要な会員のカートの取得は、subject のない会員の token で 401")
+        void rejectsOperationRequiringLogin() throws Exception {
+            // 操作と確認：subject のない会員の token で会員のカートを取得すると、「ログインが必要」で、Bearer の token を求める
+            mockMvc.perform(get(MEMBER_CART).with(TestTokens.member().withoutSubject().bearer()))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                    .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));
+        }
+
+        @Test
+        @DisplayName("AC-649-1 ログインが任意のカートに入れる操作は、subject のない会員の token で 401 になり、カートは空のまま")
+        void rejectsOperationWithOptionalLogin() throws Exception {
+            // 準備：ログインせずに作ったカートと、拒否されなければ入れられる在庫のあるバリアント。カートの中身の表示には送料の税区分が必要
+            ShippingTaxCategory.ensure(dsl);
+            var cartId = TestJson.createdId(mockMvc.perform(post("/api/store/carts").with(TestTokens.none()))
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+            var catalog = new CatalogTestData(mockMvc, clock);
+            var variantId = new InventoryTestData(stockItemRepository, clock)
+                    .stockedVariant(catalog, catalog.taxCategory("標準", "10"), "商品", 5);
+
+            // 操作：subject のない会員の token で、カートに入れる
+            var result = mockMvc.perform(post("/api/store/carts/" + cartId + "/items")
+                    .with(TestTokens.member().withoutSubject().bearer())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"variantId": "%s", "quantity": 1}""".formatted(variantId)));
+
+            // 確認：「ログインが必要」で、Bearer の token を求める
+            result.andExpect(status().isUnauthorized())
+                    .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                    .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));
+
+            // 確認：カートは空のまま
+            mockMvc.perform(get("/api/store/carts/" + cartId).with(TestTokens.none()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items").isEmpty());
+        }
+
+        @Test
+        @DisplayName("AC-649-1 token が不要な商品の一覧も、subject のない会員の token で 401")
+        void rejectsOperationWithoutLogin() throws Exception {
+            // 操作と確認：subject のない会員の token で商品の一覧を呼ぶと、「ログインが必要」で、Bearer の token を求める
+            mockMvc.perform(get("/api/store/products").with(TestTokens.member().withoutSubject().bearer()))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
                     .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));
         }
     }

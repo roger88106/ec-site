@@ -209,12 +209,11 @@ class MediaCleanupJobTest {
             transactionTemplate.executeWithoutResult(status -> service.registerImage(registeredAssetId));
             var registeredKey = dsl.fetchValue(ASSET.STORAGE_KEY, ASSET.ID.eq(registeredAssetId.value()));
 
-            // 操作：そのジョブの削除（削除した仮のアセットの配信のキーの削除）を、コミットの後のイベントの処理として再現する
-            storage.deletePublished(deletedKey);
+            // 操作：そのジョブが削除した仮のアセットの配信のキーのファイル削除（コミットの後のイベント処理）が終わるのを待つ
+            await().atMost(TIMEOUT).untilAsserted(() -> assertThat(statusOf(deletedKey)).isEqualTo(404));
 
             // 確認：登録したアセットの配信のファイルを取得でき、配信のキーは削除した仮のアセットと違う
-            var request = HttpRequest.newBuilder(storage.publicUrl(registeredKey)).GET().build();
-            assertThat(http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+            assertThat(statusOf(registeredKey)).isEqualTo(200);
             assertThat(registeredKey).isNotEqualTo(deletedKey);
         }
     }
@@ -321,7 +320,19 @@ class MediaCleanupJobTest {
      * @throws InterruptedException 待つ間に割り込まれた
      */
     private int status(PendingAsset pending) throws IOException, InterruptedException {
-        var request = HttpRequest.newBuilder(storage.publicUrl(pending.storageKey())).GET().build();
+        return statusOf(pending.storageKey());
+    }
+
+    /**
+     * 配信のキーの配信のファイルを、認証なしで取得したときの HTTP ステータスを返す。
+     *
+     * @param storageKey 配信のキー
+     * @return HTTP ステータス
+     * @throws IOException          リクエストを送信できなかった
+     * @throws InterruptedException 待つ間に割り込まれた
+     */
+    private int statusOf(String storageKey) throws IOException, InterruptedException {
+        var request = HttpRequest.newBuilder(storage.publicUrl(storageKey)).GET().build();
         return http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
     }
 

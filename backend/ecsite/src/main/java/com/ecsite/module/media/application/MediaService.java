@@ -124,14 +124,14 @@ public class MediaService {
      *
      * <p>アセット ID は受付 ID と同じ値になるので、同じ受付 ID で何度用意しても、同じアセット ID を返す。
      * 大きさと、先頭のバイトで判定した形式を確認し、WebP に変換して配信のバケットへ置く。
-     * 配信のバケットのキーは、仮のアセットを新しく記録するときに乱数で作る（アセット ID からは作らない）。
+     * 配信のキーは、仮のアセットを新しく記録するときに乱数で作る（アセット ID からは作らない）。
      * 仮のアセットが既にあれば、そのキーに上書きし、用意した時刻を今の時刻に更新する。
      * 配信のバケットに書く前に、仮のアセットを短いトランザクションで記録する（変換と保存の間は DB の接続を持たない）。
      * 仮のアセットを記録できなければ、配信のバケットに書かない。
      *
      * <p>登録済みのアセットは書き換えない（仮のアセットの記録も、配信のバケットへの書き込みもせず、アセット ID を返す）。
      * ただし、同じ受付 ID の用意が同時に 2 つ行われると、片方の呼び出し元が登録した後に、もう片方が同じ元の画像から作ったファイルで、
-     * 登録済みの配信のファイルを上書きしうる（配信の結果は変わらない）。
+     * 登録済みの配信のファイルを上書きすることがある（配信されるファイルの中身は変わらない）。
      * 同じアセットの用意・登録・破棄は、アセット ID のロックで直列になる。
      *
      * <p>トランザクションの外で呼ぶ（トランザクションの中から呼ぶと例外）。
@@ -173,7 +173,7 @@ public class MediaService {
             return assetId;
         }
 
-        // 配信のバケットへ保存する ※仮のアセットが持つ配信キーに上書きするので、2 回目以降も同じ結果になる
+        // 配信のバケットへ保存する ※仮のアセットが持つ配信のキーに上書きするので、2 回目以降も同じ結果になる
         storage.putPublished(storageKey, webp, ImageFormat.WEBP.contentType());
         return assetId;
     }
@@ -195,16 +195,16 @@ public class MediaService {
         // アセット ID のロック ※同じアセットの用意が、登録の後に仮のアセットを書き直さないようにする
         assetRepository.lockById(assetId);
 
-        // 登録済みなら、状態を変えずに戻る ※仮のアセットが残っていても、アセットの配信キーを変えない
+        // 登録済みなら、状態を変えずに戻る ※仮のアセットが残っていても、アセットの配信のキーを変えない
         if (assetRepository.existsById(assetId)) {
             return;
         }
 
         // 仮のアセットの削除 ※片付けのジョブがファイルを削除した後の画像を、アセットとして記録しない
-        var pending = removePendingAsset(assetId)
+        var pending = removePendingAsset(assetId, new AtomicReference<>())
                 .orElseThrow(() -> new IllegalStateException("用意した画像の仮のアセットがない：assetId=" + assetId.value()));
 
-        // アセットの記録 ※仮のアセットの配信キーを引き継ぐ
+        // アセットの記録 ※仮のアセットの配信のキーを引き継ぐ
         assetRepository.insert(new Asset(assetId, ImageFormat.WEBP, pending.storageKey(), clock.instant()));
     }
 
@@ -219,7 +219,7 @@ public class MediaService {
      * （保存期間を過ぎたら、片付けのジョブがファイルと共に削除する）。
      * 同じアセット ID の新しい仮のアセットが既にあって再び記録できないときは、警告のログに元の配信のキーを出力する。
      *
-     * <p>どこで失敗しても例外を投げず、警告のログに配信のバケットのキーを出力する。
+     * <p>どこで失敗しても例外を投げず、警告のログに配信のキーを出力する。
      * トランザクションの外で呼ぶ（トランザクションの中から呼ぶと例外）。
      *
      * @param assetId 用意した画像のアセット ID
@@ -227,7 +227,7 @@ public class MediaService {
     @Transactional(propagation = Propagation.NEVER)
     public void discardImage(@NonNull AssetId assetId) {
         // 仮のアセットの削除 ※呼んだ側の元の失敗を隠さないため、失敗しても例外を投げない
-        // ※削除に失敗したときのログに配信のキーを出力するため、読んだ仮のアセットを控える
+        // ※削除に失敗したときのログに配信のキーを出力するため、読んだ仮のアセットを変数に保持する
         var found = new AtomicReference<PendingAsset>();
         Optional<PendingAsset> deleted;
         try {
@@ -248,7 +248,7 @@ public class MediaService {
         try {
             storage.deletePublished(pending.storageKey());
         } catch (RuntimeException e) {
-            log.warn("用意した画像の配信のファイルを消せない：storageKey={}", pending.storageKey(), e);
+            log.warn("用意した画像の配信のファイルを削除できない：storageKey={}", pending.storageKey(), e);
             restorePendingAsset(pending);
         }
     }
@@ -347,14 +347,10 @@ public class MediaService {
     }
 
     /**
-     * 仮のアセットを削除して返す。ロックを持った状態で呼ぶ。
-     */
-    private Optional<PendingAsset> removePendingAsset(AssetId assetId) {
-        return removePendingAsset(assetId, new AtomicReference<>());
-    }
-
-    /**
-     * 仮のアセットを削除して返す。読んだ仮のアセットを、削除の前に {@code found} に入れる。
+     * 仮のアセットを削除して返す。
+     *
+     * <p>ロックを持った状態で呼ぶ。読んだ仮のアセットを、削除の前に {@code found} に入れる
+     * （削除に失敗したとき、呼んだ側が配信のキーをログに出力するため）。
      */
     private Optional<PendingAsset> removePendingAsset(AssetId assetId, AtomicReference<PendingAsset> found) {
         // 削除する仮のアセットの取得 ※配信のキーを得るのと、ファイルの削除に失敗したときに同じ内容で再び記録するため
@@ -367,7 +363,7 @@ public class MediaService {
     }
 
     /**
-     * アセット ID のロックの中で、仮のアセットを用意し、配信のバケットに書くキーを返す。
+     * アセット ID のロックの中で、仮のアセットを記録または更新し、配信のバケットに書くキーを返す。
      *
      * <p>登録済みなら、記録せずに null を返す。
      */
@@ -381,9 +377,9 @@ public class MediaService {
         }
 
         // 仮のアセットが既にあれば、配信のキーはそのまま使い、用意した時刻を更新する
+        // ※更新できなかったとき（読んだ後に、片付けのジョブの削除がコミットされた）は、削除済みのキーを使わず、新しく記録する
         var existing = pendingAssetRepository.findById(assetId);
-        if (existing.isPresent()) {
-            pendingAssetRepository.updatePreparedAt(assetId, clock.instant());
+        if (existing.isPresent() && pendingAssetRepository.updatePreparedAt(assetId, clock.instant())) {
             return existing.get().storageKey();
         }
 
@@ -394,21 +390,23 @@ public class MediaService {
     }
 
     /**
-     * 削除した仮のアセットを、同じ内容で再び記録する。失敗しても例外を投げない。
+     * 削除した仮のアセットを、同じ内容で再び記録する。
+     *
+     * <p>失敗しても例外を投げない。
      */
     private void restorePendingAsset(PendingAsset pending) {
         try {
-            // 同じアセット ID の仮のアセットが既にあれば、記録し直さない（書き換えない）
+            // 同じアセット ID の仮のアセットが既にあれば、再び記録しない（書き換えない）
             var restored = Boolean.TRUE.equals(transactionTemplate.execute(status -> {
                 assetRepository.lockById(pending.id());
                 return pendingAssetRepository.insert(pending);
             }));
             if (!restored) {
-                log.warn("用意した画像の仮のアセットを記録し直せない（同じアセット ID の新しい仮のアセットがある）：storageKey={}",
+                log.warn("用意した画像の仮のアセットを再び記録できない（同じアセット ID の新しい仮のアセットがある）：storageKey={}",
                         pending.storageKey());
             }
         } catch (RuntimeException e) {
-            log.warn("用意した画像の仮のアセットを記録し直せない：storageKey={}", pending.storageKey(), e);
+            log.warn("用意した画像の仮のアセットを再び記録できない：storageKey={}", pending.storageKey(), e);
         }
     }
 

@@ -126,7 +126,7 @@ class ProductImageApiTest {
     /**
      * メディアの腐敗防止層の port
      *
-     * <p>用意の戻りを止めて、同時の追加の順を決めるため、本物を包む。
+     * <p>用意が戻る時点を止めて、同時の追加の順を決めるため、本物のオブジェクトを spy にする。
      */
     @MockitoSpyBean
     MediaDirectory mediaDirectory;
@@ -509,7 +509,7 @@ class ProductImageApiTest {
             var productId = productWithVariant();
             var uploadId = catalog.upload(productId, "image/png", PNG);
 
-            // 準備：負けた側が必ず破棄を通るよう、後に用意を終えた側の戻りを、先に用意を終えた側の登録が終わるまで止める
+            // 準備：409 になる側が必ず破棄を呼ぶよう、後に用意を終えた側の用意の呼び出しが戻るのを、先に用意を終えた側の登録が終わるまで止める
             var prepared = new AtomicInteger();
             var registered = new CountDownLatch(1);
             doAnswer(invocation -> {
@@ -528,7 +528,7 @@ class ProductImageApiTest {
             // 操作：同じバージョンで同じ受付 ID の追加を同時に 2 回行う
             var responses = Concurrently.run(2, i -> catalog.addImage(productId, uploadId, 1).andReturn().getResponse());
 
-            // 確認：負けた側が破棄を 1 回通っている
+            // 確認：409 になった側が、破棄を 1 回呼んでいる
             verify(mediaDirectory, times(1)).discardImage(any());
 
             // 確認：201 と 409 が 1 つずつで、画像は 1 枚、そのファイルを配信の URL で取得できる
@@ -539,6 +539,29 @@ class ProductImageApiTest {
             var urls = JsonPath.<List<String>>read(detail(productId), "$.images[*].url");
             assertThat(urls).hasSize(1);
             assertThat(fetch(urls.getFirst()).statusCode()).isEqualTo(200);
+        }
+
+        @Test
+        @DisplayName("AC-650-10 画像を削除して同じ受付 ID で再び追加し、削除した画像のファイルの削除が終わった後も、再び追加した画像のファイルを取得できる")
+        void keepsFileAfterReAddingDeletedImage() throws Exception {
+            // 準備：受付 ID の画像を追加した商品（バージョン 2）と、その配信の URL
+            var productId = productWithVariant();
+            var uploadId = catalog.upload(productId, "image/png", PNG);
+            var firstId = TestJson.createdId(catalog.addImage(productId, uploadId, 1)
+                    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+            var deletedUrl = JsonPath.<String>read(detail(productId), "$.images[0].url");
+
+            // 準備：画像を削除し、同じ受付 ID で再び追加する
+            deleteImage(productId, firstId.toString(), 2).andExpect(status().isNoContent());
+            catalog.addImage(productId, uploadId, 3).andExpect(status().isCreated());
+            var readdedUrl = JsonPath.<String>read(detail(productId), "$.images[0].url");
+
+            // 操作：削除した画像の配信のファイルが、コミットの後のイベントで削除されるのを待つ
+            assertEventuallyGone(deletedUrl);
+
+            // 確認：再び追加した画像の配信のファイルを取得でき、配信の URL は削除した画像と違う
+            assertThat(fetch(readdedUrl).statusCode()).isEqualTo(200);
+            assertThat(readdedUrl).isNotEqualTo(deletedUrl);
         }
     }
 

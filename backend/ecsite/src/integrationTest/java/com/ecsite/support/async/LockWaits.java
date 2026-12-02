@@ -62,6 +62,20 @@ public final class LockWaits {
     }
 
     /**
+     * 別のトランザクションの行ロックを待つ、指定のテーブルを操作する SQL が現れるまで待つ
+     *
+     * <p>pg_stat_activity で、トランザクションの終わりを待つセッション（wait_event が transactionid）のうち、
+     * 実行中の SQL にテーブル名を含むものを探す。
+     *
+     * @param dsl   DSLContext
+     * @param table 待つ SQL が操作するテーブル名
+     */
+    public static void awaitRowLockWaiter(DSLContext dsl, String table) {
+        await().atMost(AsyncEvents.TIMEOUT).until(() -> dsl.fetchExists(dsl.selectOne().from("pg_stat_activity")
+                .where("wait_event_type = 'Lock' and wait_event = 'transactionid' and query ilike ?", "%" + table + "%")));
+    }
+
+    /**
      * 用途と ID のアドバイザリロック（{@link AdvisoryLocks#lock} と同じキー）を、未取得のまま待つセッションが現れるまで待つ
      *
      * <p>用途か ID が違うロックを待つセッションは数えない。

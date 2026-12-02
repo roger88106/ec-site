@@ -130,7 +130,7 @@ class JooqPendingAssetRepositoryTest {
     class Find {
 
         @Test
-        @DisplayName("ある仮のアセットは、全ての項目を取得でき、ないアセット ID は空を返す")
+        @DisplayName("記録した仮のアセットは、全ての項目を取得でき、記録のないアセット ID は空を返す")
         void findsPendingAsset() {
             // 準備：記録した仮のアセット
             var pending = pending(new AssetId(UUID.randomUUID()), PREPARED_AT);
@@ -151,7 +151,7 @@ class JooqPendingAssetRepositoryTest {
     class UpdatePreparedAt {
 
         @Test
-        @DisplayName("ある仮のアセットの用意した時刻だけを更新し、更新したことを返す")
+        @DisplayName("記録した仮のアセットの用意した時刻だけを更新し、更新したことを返す")
         void updatesPreparedAt() {
             // 準備：2 つの仮のアセット
             var target = pending(new AssetId(UUID.randomUUID()), PREPARED_AT);
@@ -173,7 +173,7 @@ class JooqPendingAssetRepositoryTest {
         }
 
         @Test
-        @DisplayName("ない仮のアセットは更新できず、更新できなかったことを返す")
+        @DisplayName("記録のない仮のアセットは更新できず、更新できなかったことを返す")
         void returnsFalseForMissing() {
             // 操作と確認：記録のない ID の更新は false
             assertThat(repository.updatePreparedAt(new AssetId(UUID.randomUUID()), PREPARED_AT)).isFalse();

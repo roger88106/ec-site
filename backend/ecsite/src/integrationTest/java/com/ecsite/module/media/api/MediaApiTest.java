@@ -267,7 +267,7 @@ class MediaApiTest {
             // 確認：配信のキーと用意した時刻を持つ仮のアセットがある
             var pending = dsl.fetchOne(PENDING_ASSET, PENDING_ASSET.ID.eq(prepared.assetId().value()));
             assertThat(pending).isNotNull();
-            assertThat(pending.getStorageKey()).isEqualTo("assets/" + prepared.assetId().value() + ".webp");
+            assertGeneratedKey(pending.getStorageKey(), prepared.assetId());
             assertThat(pending.getPreparedAt()).isEqualTo(NOW);
 
             // 後片付け：配信のファイルを削除する
@@ -347,7 +347,7 @@ class MediaApiTest {
             var prepared = media.prepareImage(scope, upload.uploadId());
 
             // 確認：配信のバケットに、WebP として置かれている
-            var response = getPublished(prepared);
+            var response = getPublished(storageKeyOf(prepared.assetId()));
             assertThat(response.statusCode()).isEqualTo(200);
             assertThat(new String(response.body(), 8, 4, StandardCharsets.US_ASCII)).isEqualTo("WEBP");
             assertThat(response.headers().firstValue("Content-Type")).contains(WEBP_TYPE);
@@ -490,7 +490,7 @@ class MediaApiTest {
         }
 
         @Test
-        @DisplayName("AC-37、68 登録した画像は、アセット ID の配信の URL で取得できる")
+        @DisplayName("AC-37、68 登録した画像は、記録した配信のキーの配信の URL で取得できる")
         void servesRegisteredAsset() throws Exception {
             // 準備：PNG をアップロードする
             var scope = scope();
@@ -499,9 +499,11 @@ class MediaApiTest {
             // 操作：用意して登録する
             var assetId = confirm(scope, upload.uploadId());
 
-            // 確認：配信の URL がアセット ID の WebP を指し、取得できる
+            // 確認：配信の URL がアセットに記録した配信のキーを指し、取得できる
+            var storageKey = dsl.fetchValue(ASSET.STORAGE_KEY, ASSET.ID.eq(assetId.value()));
+            assertGeneratedKey(storageKey, assetId);
             var url = media.urls(List.of(assetId)).get(assetId);
-            assertThat(url.toString()).endsWith("/assets/" + assetId.value() + ".webp");
+            assertThat(url.toString()).endsWith("/" + storageKey);
             assertThat(get(url).statusCode()).isEqualTo(200);
         }
 
@@ -620,16 +622,62 @@ class MediaApiTest {
 
             // 操作：同じ受付 ID で 2 回用意する
             var first = media.prepareImage(scope, upload.uploadId());
+            var keyAfterFirst = storageKeyOf(first.assetId());
             var second = media.prepareImage(scope, upload.uploadId());
 
-            // 確認：同じアセット ID で、配信のファイルが 1 つ、仮のアセットが 1 件
+            // 確認：同じアセット ID で、配信のファイルが 1 つ、仮のアセットが 1 件、仮のアセットの配信のキーは変わらない
             assertThat(second.assetId()).isEqualTo(first.assetId());
             assertThat(Set.copyOf(storageKeys)).hasSize(1);
-            assertThat(getPublished(first).statusCode()).isEqualTo(200);
+            assertThat(getPublished(keyAfterFirst).statusCode()).isEqualTo(200);
             assertThat(pendingCount(first.assetId())).isEqualTo(1);
+            assertThat(storageKeyOf(second.assetId())).isEqualTo(keyAfterFirst);
 
             // 後片付け：配信のファイルを削除する
             media.discardImage(first);
+        }
+
+        @Test
+        @DisplayName("2 回目の用意は、仮のアセットの用意した時刻を今の時刻に更新する")
+        void updatesPreparedAtOnSecondPrepare() throws Exception {
+            // 準備：PNG をアップロードして用意し、時刻を進める
+            var scope = scope();
+            var upload = uploaded(scope, PNG_TYPE, TestImages.png());
+            var first = media.prepareImage(scope, upload.uploadId());
+            var later = NOW.plusSeconds(60);
+            clock.setInstant(later);
+
+            // 操作：同じ受付 ID で用意する
+            media.prepareImage(scope, upload.uploadId());
+
+            // 確認：仮のアセットの用意した時刻が、今の時刻になっている
+            var pending = dsl.fetchOne(PENDING_ASSET, PENDING_ASSET.ID.eq(first.assetId().value()));
+            assertThat(pending).isNotNull();
+            assertThat(pending.getPreparedAt()).isEqualTo(later);
+
+            // 後片付け：配信のファイルを削除する
+            media.discardImage(first);
+        }
+
+        @Test
+        @DisplayName("AC-650-10 画像を解放した後に、同じ受付 ID で再び用意・登録しても、遅れて届く解放の削除で、登録した画像の配信のファイルは削除されない")
+        void keepsFileAgainstDelayedReleaseOfSameUploadId() throws Exception {
+            // 準備：用意して登録し、そのアセットの配信のキーを読んでから、手放す
+            var scope = scope();
+            var upload = uploaded(scope, PNG_TYPE, TestImages.png());
+            var released = confirm(scope, upload.uploadId());
+            var releasedKey = storageKeyOf(released);
+            transactionTemplate.executeWithoutResult(status -> media.release(List.of(released)));
+
+            // 準備：同じ受付 ID で再び用意・登録する
+            var registered = confirm(scope, upload.uploadId());
+            var registeredKey = storageKeyOf(registered);
+
+            // 操作：遅れて届く解放のイベントの削除（手放したアセットの配信キーの削除）を再現する
+            storage.deletePublished(releasedKey);
+
+            // 確認：再び登録した画像の配信のファイルを取得でき、配信のキーは手放したものと違う
+            assertThat(getPublished(registeredKey).statusCode()).isEqualTo(200);
+            assertThat(registeredKey).isNotEqualTo(releasedKey);
         }
 
         @Test
@@ -662,7 +710,8 @@ class MediaApiTest {
             var registered = media.prepareImage(scope, upload.uploadId());
             transactionTemplate.executeWithoutResult(status -> media.registerImage(registered));
             var marker = "marker-650".getBytes(StandardCharsets.US_ASCII);
-            s3.putObject(request -> request.bucket(TestcontainersConfig.PUBLIC_BUCKET).key("assets/" + registered.assetId().value() + ".webp"),
+            var registeredKey = storageKeyOf(registered.assetId());
+            s3.putObject(request -> request.bucket(TestcontainersConfig.PUBLIC_BUCKET).key(registeredKey),
                     RequestBody.fromBytes(marker));
 
             // 操作：同じ受付 ID で用意する
@@ -670,7 +719,7 @@ class MediaApiTest {
 
             // 確認：同じアセット ID で、配信のファイルは目印のまま、仮のアセットはない
             assertThat(prepared.assetId()).isEqualTo(registered.assetId());
-            assertThat(getPublished(prepared).body()).isEqualTo(marker);
+            assertThat(getPublished(registeredKey).body()).isEqualTo(marker);
             assertThat(pendingExists(prepared.assetId())).isFalse();
         }
 
@@ -696,6 +745,36 @@ class MediaApiTest {
             assertThat(after.getStorageKey()).isEqualTo(before.getStorageKey());
             assertThat(after.getCreatedAt()).isEqualTo(before.getCreatedAt());
             assertThat(pendingExists(prepared.assetId())).isFalse();
+        }
+
+        @Test
+        @DisplayName("登録は、アセットと仮のアセットが両方あっても、例外にならず成功し、アセットを変えない")
+        void registersWhenAssetAndPendingAssetExist() {
+            // 準備：同じアセット ID で、アセットと、別の配信のキーの仮のアセットを記録する
+            var assetId = new AssetId(UUID.randomUUID());
+            var assetKey = "assets/" + UUID.randomUUID() + ".webp";
+            dsl.insertInto(ASSET)
+                    .set(ASSET.ID, assetId.value())
+                    .set(ASSET.FORMAT, "WEBP")
+                    .set(ASSET.STORAGE_KEY, assetKey)
+                    .set(ASSET.CREATED_AT, NOW)
+                    .execute();
+            dsl.insertInto(PENDING_ASSET)
+                    .set(PENDING_ASSET.ID, assetId.value())
+                    .set(PENDING_ASSET.STORAGE_KEY, "assets/" + UUID.randomUUID() + ".webp")
+                    .set(PENDING_ASSET.PREPARED_AT, NOW)
+                    .execute();
+            clock.setInstant(NOW.plusSeconds(60));
+
+            // 操作と確認：登録しても例外にならない
+            assertThatCode(() -> transactionTemplate.executeWithoutResult(status -> media.registerImage(new PreparedImage(assetId))))
+                    .doesNotThrowAnyException();
+
+            // 確認：アセットの配信のキーと作成日時が変わらない
+            var after = dsl.fetchOne(ASSET, ASSET.ID.eq(assetId.value()));
+            assertThat(after).isNotNull();
+            assertThat(after.getStorageKey()).isEqualTo(assetKey);
+            assertThat(after.getCreatedAt()).isEqualTo(NOW);
         }
 
         @Test
@@ -738,11 +817,13 @@ class MediaApiTest {
             var scope = scope();
             var prepared = media.prepareImage(scope, uploaded(scope, PNG_TYPE, TestImages.png()).uploadId());
 
+            var storageKey = storageKeyOf(prepared.assetId());
+
             // 操作：破棄する
             media.discardImage(prepared);
 
             // 確認：配信のファイルがない
-            assertThat(getPublished(prepared).statusCode()).isEqualTo(404);
+            assertThat(getPublished(storageKey).statusCode()).isEqualTo(404);
         }
 
         @Test
@@ -763,6 +844,7 @@ class MediaApiTest {
             // 準備：PNG を用意し、配信のファイルの削除を失敗させる
             var scope = scope();
             var prepared = media.prepareImage(scope, uploaded(scope, PNG_TYPE, TestImages.png()).uploadId());
+            var storageKey = storageKeyOf(prepared.assetId());
             doThrow(SdkClientException.create("connection refused")).when(storage).deletePublished(anyString());
 
             // 操作：破棄する
@@ -770,7 +852,7 @@ class MediaApiTest {
             media.discardImage(prepared);
 
             // 確認：この破棄の後に、保存先のキーを含む警告のログが出ている
-            assertThat(logs.messages(Level.WARN)).anyMatch(message -> message.contains("assets/" + prepared.assetId().value() + ".webp"));
+            assertThat(logs.messages(Level.WARN)).anyMatch(message -> message.contains(storageKey));
         }
 
         @Test
@@ -780,11 +862,13 @@ class MediaApiTest {
             var scope = scope();
             var prepared = media.prepareImage(scope, uploaded(scope, PNG_TYPE, TestImages.png()).uploadId());
 
+            var storageKey = storageKeyOf(prepared.assetId());
+
             // 操作：破棄する
             media.discardImage(prepared);
 
             // 確認：配信のファイルも、仮のアセットの記録もない
-            assertThat(getPublished(prepared).statusCode()).isEqualTo(404);
+            assertThat(getPublished(storageKey).statusCode()).isEqualTo(404);
             assertThat(pendingExists(prepared.assetId())).isFalse();
         }
 
@@ -794,6 +878,7 @@ class MediaApiTest {
             // 準備：PNG を用意し、時刻を進め、配信のファイルの削除を失敗させる
             var scope = scope();
             var prepared = media.prepareImage(scope, uploaded(scope, PNG_TYPE, TestImages.png()).uploadId());
+            var storageKey = storageKeyOf(prepared.assetId());
             clock.setInstant(NOW.plusSeconds(60));
             doThrow(SdkClientException.create("connection refused")).when(storage).deletePublished(anyString());
 
@@ -805,7 +890,7 @@ class MediaApiTest {
             var pending = dsl.fetchOne(PENDING_ASSET, PENDING_ASSET.ID.eq(prepared.assetId().value()));
             assertThat(pending).isNotNull();
             assertThat(pending.getPreparedAt()).isEqualTo(NOW);
-            assertThat(logs.messages(Level.WARN)).anyMatch(message -> message.contains("assets/" + prepared.assetId().value() + ".webp"));
+            assertThat(logs.messages(Level.WARN)).anyMatch(message -> message.contains(storageKey));
         }
 
         @Test
@@ -814,6 +899,7 @@ class MediaApiTest {
             // 準備：PNG を用意し、仮のアセットの記録の削除を失敗させる
             var scope = scope();
             var prepared = media.prepareImage(scope, uploaded(scope, PNG_TYPE, TestImages.png()).uploadId());
+            var storageKey = storageKeyOf(prepared.assetId());
             doThrow(new DataAccessResourceFailureException("connection refused")).when(pendingAssets).deleteById(any());
 
             // 操作と確認：破棄は例外を投げない
@@ -822,8 +908,8 @@ class MediaApiTest {
 
             // 確認：配信のファイルを削除せず、配信のキーを含む警告のログが出ている
             verify(storage, never()).deletePublished(anyString());
-            assertThat(getPublished(prepared).statusCode()).isEqualTo(200);
-            assertThat(logs.messages(Level.WARN)).anyMatch(message -> message.contains("assets/" + prepared.assetId().value() + ".webp"));
+            assertThat(getPublished(storageKey).statusCode()).isEqualTo(200);
+            assertThat(logs.messages(Level.WARN)).anyMatch(message -> message.contains(storageKey));
         }
 
         @Test
@@ -833,12 +919,13 @@ class MediaApiTest {
             var scope = scope();
             var prepared = media.prepareImage(scope, uploaded(scope, PNG_TYPE, TestImages.png()).uploadId());
             transactionTemplate.executeWithoutResult(status -> media.registerImage(prepared));
+            var storageKey = storageKeyOf(prepared.assetId());
 
             // 操作：破棄する
             media.discardImage(prepared);
 
             // 確認：配信のファイルもアセットの記録も残っている
-            assertThat(getPublished(prepared).statusCode()).isEqualTo(200);
+            assertThat(getPublished(storageKey).statusCode()).isEqualTo(200);
             assertThat(dsl.fetchExists(ASSET, ASSET.ID.eq(prepared.assetId().value()))).isTrue();
         }
     }
@@ -874,7 +961,7 @@ class MediaApiTest {
                     .isInstanceOf(IllegalTransactionStateException.class);
 
             // 確認：配信のファイルが残っている
-            assertThat(getPublished(prepared).statusCode()).isEqualTo(200);
+            assertThat(getPublished(storageKeyOf(prepared.assetId())).statusCode()).isEqualTo(200);
 
             // 後片付け：配信のファイルを削除する
             media.discardImage(prepared);
@@ -1133,16 +1220,44 @@ class MediaApiTest {
     }
 
     /**
-     * 用意した画像の配信のファイルを、記録を通さずに取得する。
+     * 配信のキーの配信のファイルを、記録を通さずに取得する。
      *
      * <p>登録の前は、配信の URL を引けないため。
      *
-     * @param prepared 用意した画像
+     * @param storageKey 配信のキー
      * @return 応答
      * @throws IOException          送れない
      * @throws InterruptedException 待つ間に割り込まれた
      */
-    private HttpResponse<byte[]> getPublished(PreparedImage prepared) throws IOException, InterruptedException {
-        return get(storage.publicUrl("assets/" + prepared.assetId().value() + ".webp"));
+    private HttpResponse<byte[]> getPublished(String storageKey) throws IOException, InterruptedException {
+        return get(storage.publicUrl(storageKey));
+    }
+
+    /**
+     * 記録した配信のキーを、仮のアセット、なければアセットの記録から読む。
+     *
+     * <p>配信のキーはアセット ID から作らないので、記録から読む。破棄や解放の前に読む。
+     *
+     * @param assetId アセット ID
+     * @return 配信のキー
+     */
+    private String storageKeyOf(AssetId assetId) {
+        var pendingKey = dsl.fetchValue(PENDING_ASSET.STORAGE_KEY, PENDING_ASSET.ID.eq(assetId.value()));
+        var key = pendingKey != null ? pendingKey : dsl.fetchValue(ASSET.STORAGE_KEY, ASSET.ID.eq(assetId.value()));
+        assertThat(key).as("仮のアセットかアセットに記録した配信のキー").isNotNull();
+        return key;
+    }
+
+    /**
+     * 配信のキーが、乱数で作った形（{@code assets/{乱数}.webp}）で、アセット ID を含まないことを確認する。
+     *
+     * @param storageKey 配信のキー
+     * @param assetId    アセット ID
+     */
+    private static void assertGeneratedKey(String storageKey, AssetId assetId) {
+        assertThat(storageKey)
+                .startsWith("assets/")
+                .endsWith(".webp")
+                .doesNotContain(assetId.value().toString());
     }
 }

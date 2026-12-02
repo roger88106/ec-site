@@ -1,6 +1,7 @@
 package com.ecsite.module.media.application.job;
 
 import com.ecsite.common.model.id.AssetId;
+import com.ecsite.common.model.id.UploadId;
 import com.ecsite.module.media.application.MediaService;
 import com.ecsite.module.media.application.port.ObjectStorage;
 import com.ecsite.module.media.application.port.PendingAssetRepository;
@@ -8,6 +9,8 @@ import com.ecsite.module.media.domain.PendingAsset;
 import com.ecsite.support.LogCapture;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
+import com.ecsite.support.config.TestcontainersConfig;
+import com.ecsite.support.data.TestImages;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -16,6 +19,8 @@ import org.junit.jupiter.api.extension.RegisterExtension;
 import org.slf4j.event.Level;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
 
 import java.io.IOException;
 import java.net.http.HttpClient;
@@ -29,6 +34,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
+import static com.ecsite.jooq.media.Tables.ASSET;
 import static com.ecsite.jooq.media.Tables.PENDING_ASSET;
 import static com.ecsite.support.async.AsyncEvents.TIMEOUT;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -133,6 +139,9 @@ class MediaCleanupJobTest {
     @Autowired
     DSLContext dsl;
 
+    @Autowired
+    S3Client s3;
+
     // ============================== テスト ==============================
 
     @Nested
@@ -171,6 +180,42 @@ class MediaCleanupJobTest {
             // 確認：保存期間の中のものは、記録も配信のファイルも残る
             assertThat(exists(kept)).isTrue();
             assertThat(status(kept)).isEqualTo(200);
+        }
+    }
+
+    @Nested
+    @DisplayName("同じ受付 ID の再びの用意")
+    class PrepareAgain {
+
+        @Test
+        @DisplayName("AC-650-11 片付けのジョブが仮のアセットを削除した後に、同じ受付 ID で用意・登録しても、そのジョブの削除で、登録したアセットの配信のファイルは削除されない")
+        void keepsRegisteredFileAgainstCleanupOfSameUploadId() throws Exception {
+            // 準備：アップロードのバケットに画像を置き、保存期間を過ぎる仮のアセットとして用意する
+            var scope = UUID.randomUUID().toString();
+            var uploadId = new UploadId(UUID.randomUUID());
+            s3.putObject(request -> request.bucket(TestcontainersConfig.INCOMING_BUCKET).key(scope + "/" + uploadId.value()),
+                    RequestBody.fromBytes(TestImages.png()));
+            clock.setInstant(PREPARED_AT);
+            var assetId = service.prepareImage(scope, uploadId);
+            var deletedKey = pendingStorageKey(assetId);
+
+            // 準備：保存期間の後に、片付けのジョブが仮のアセットを削除する
+            clock.setInstant(CLEANUP_AT);
+            job.cleanUp();
+            assertThat(dsl.fetchExists(PENDING_ASSET, PENDING_ASSET.ID.eq(assetId.value()))).isFalse();
+
+            // 準備：同じ受付 ID で用意・登録する
+            var registeredAssetId = service.prepareImage(scope, uploadId);
+            transactionTemplate.executeWithoutResult(status -> service.registerImage(registeredAssetId));
+            var registeredKey = dsl.fetchValue(ASSET.STORAGE_KEY, ASSET.ID.eq(registeredAssetId.value()));
+
+            // 操作：そのジョブの削除（削除した仮のアセットの配信のキーの削除）を、コミットの後のイベントの処理として再現する
+            storage.deletePublished(deletedKey);
+
+            // 確認：登録したアセットの配信のファイルを取得でき、配信のキーは削除した仮のアセットと違う
+            var request = HttpRequest.newBuilder(storage.publicUrl(registeredKey)).GET().build();
+            assertThat(http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(200);
+            assertThat(registeredKey).isNotEqualTo(deletedKey);
         }
     }
 
@@ -232,6 +277,18 @@ class MediaCleanupJobTest {
     }
 
     // ============================== 確認の補助 ==============================
+
+    /**
+     * 仮のアセットに記録した配信のキーを返す。
+     *
+     * @param assetId アセット ID
+     * @return 配信のキー
+     */
+    private String pendingStorageKey(AssetId assetId) {
+        var key = dsl.fetchValue(PENDING_ASSET.STORAGE_KEY, PENDING_ASSET.ID.eq(assetId.value()));
+        assertThat(key).as("仮のアセットに記録した配信のキー").isNotNull();
+        return key;
+    }
 
     /**
      * 仮のアセットの記録があるかを返す。

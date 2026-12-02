@@ -12,6 +12,7 @@ import com.ecsite.support.LogCapture;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.config.TestcontainersConfig;
+import com.ecsite.support.async.Concurrently;
 import com.ecsite.support.data.TestImages;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,6 +47,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static com.ecsite.jooq.common.Tables.EVENT_PUBLICATION;
@@ -604,6 +607,127 @@ class MediaApiTest {
     }
 
     @Nested
+    @DisplayName("同じ受付 ID での用意と登録の冪等と排他")
+    class Idempotency {
+
+        @Test
+        @DisplayName("AC-650-1 同じ受付 ID で 2 回用意すると、同じアセット ID が返り、仮のアセットは 1 件、配信のファイルは 1 つになる")
+        void preparesTwiceWithSameUploadId() throws Exception {
+            // 準備：PNG をアップロードし、配信のバケットに書いたキーを記録する
+            var scope = scope();
+            var upload = uploaded(scope, PNG_TYPE, TestImages.png());
+            var storageKeys = recordPublishedKeys();
+
+            // 操作：同じ受付 ID で 2 回用意する
+            var first = media.prepareImage(scope, upload.uploadId());
+            var second = media.prepareImage(scope, upload.uploadId());
+
+            // 確認：同じアセット ID で、配信のファイルが 1 つ、仮のアセットが 1 件
+            assertThat(second.assetId()).isEqualTo(first.assetId());
+            assertThat(Set.copyOf(storageKeys)).hasSize(1);
+            assertThat(getPublished(first).statusCode()).isEqualTo(200);
+            assertThat(pendingCount(first.assetId())).isEqualTo(1);
+
+            // 後片付け：配信のファイルを削除する
+            media.discardImage(first);
+        }
+
+        @Test
+        @DisplayName("AC-650-2 同じ受付 ID の用意を同時に 2 回行っても、どちらも成功して同じアセット ID を返し、仮のアセットは 1 件になる")
+        void preparesConcurrentlyWithSameUploadId() throws Exception {
+            // 準備：PNG をアップロードし、配信のバケットに書いたキーを記録する
+            var scope = scope();
+            var upload = uploaded(scope, PNG_TYPE, TestImages.png());
+            var storageKeys = recordPublishedKeys();
+
+            // 操作：同じ受付 ID で、同時に 2 回用意する
+            var results = Concurrently.run(2, i -> media.prepareImage(scope, upload.uploadId()));
+
+            // 確認：同じアセット ID で、配信のファイルが 1 つ、仮のアセットが 1 件
+            var assetId = results.getFirst().assetId();
+            assertThat(results.getLast().assetId()).isEqualTo(assetId);
+            assertThat(Set.copyOf(storageKeys)).hasSize(1);
+            assertThat(pendingCount(assetId)).isEqualTo(1);
+
+            // 後片付け：配信のファイルを削除する
+            media.discardImage(results.getFirst());
+        }
+
+        @Test
+        @DisplayName("AC-650-3 登録済みのアセットの受付 ID で用意すると、同じアセット ID を返し、配信のファイルを書き換えず、仮のアセットを記録しない")
+        void preparesRegisteredAssetWithoutRewriting() throws Exception {
+            // 準備：用意して登録し、配信のファイルの中身を目印のバイト列に置き換える
+            var scope = scope();
+            var upload = uploaded(scope, PNG_TYPE, TestImages.png());
+            var registered = media.prepareImage(scope, upload.uploadId());
+            transactionTemplate.executeWithoutResult(status -> media.registerImage(registered));
+            var marker = "marker-650".getBytes(StandardCharsets.US_ASCII);
+            s3.putObject(request -> request.bucket(TestcontainersConfig.PUBLIC_BUCKET).key("assets/" + registered.assetId().value() + ".webp"),
+                    RequestBody.fromBytes(marker));
+
+            // 操作：同じ受付 ID で用意する
+            var prepared = media.prepareImage(scope, upload.uploadId());
+
+            // 確認：同じアセット ID で、配信のファイルは目印のまま、仮のアセットはない
+            assertThat(prepared.assetId()).isEqualTo(registered.assetId());
+            assertThat(getPublished(prepared).body()).isEqualTo(marker);
+            assertThat(pendingExists(prepared.assetId())).isFalse();
+        }
+
+        @Test
+        @DisplayName("AC-650-4 登録済みのアセットを別のトランザクションで再び登録すると成功し、アセットも仮のアセットも変わらない")
+        void registersTwice() throws Exception {
+            // 準備：用意して登録し、その時点のアセットの記録を読む
+            var scope = scope();
+            var prepared = media.prepareImage(scope, uploaded(scope, PNG_TYPE, TestImages.png()).uploadId());
+            transactionTemplate.executeWithoutResult(status -> media.registerImage(prepared));
+            var before = dsl.fetchOne(ASSET, ASSET.ID.eq(prepared.assetId().value()));
+            clock.setInstant(NOW.plusSeconds(60));
+
+            // 操作と確認：別のトランザクションで再び登録しても成功する
+            assertThatCode(() -> transactionTemplate.executeWithoutResult(status -> media.registerImage(prepared)))
+                    .doesNotThrowAnyException();
+
+            // 確認：アセットの形式・配信のキー・作成日時が変わらず、仮のアセットは記録されない
+            var after = dsl.fetchOne(ASSET, ASSET.ID.eq(prepared.assetId().value()));
+            assertThat(before).isNotNull();
+            assertThat(after).isNotNull();
+            assertThat(after.getFormat()).isEqualTo(before.getFormat());
+            assertThat(after.getStorageKey()).isEqualTo(before.getStorageKey());
+            assertThat(after.getCreatedAt()).isEqualTo(before.getCreatedAt());
+            assertThat(pendingExists(prepared.assetId())).isFalse();
+        }
+
+        @Test
+        @DisplayName("AC-650-5 登録と、同じアセットの用意を同時に行っても、登録したアセットに仮のアセットが残らない")
+        void registersWhilePreparing() throws Exception {
+            // 準備：PNG を用意する
+            var scope = scope();
+            var upload = uploaded(scope, PNG_TYPE, TestImages.png());
+            var prepared = media.prepareImage(scope, upload.uploadId());
+            var executor = Executors.newSingleThreadExecutor();
+            try {
+                // 操作：登録のトランザクションの中で、別のスレッドで同じ受付 ID の用意を始め、
+                // アドバイザリロックの待ちに入るのを待ってから、コミットする
+                Future<PreparedImage> preparing = transactionTemplate.execute(status -> {
+                    media.registerImage(prepared);
+                    var future = executor.submit(() -> media.prepareImage(scope, upload.uploadId()));
+                    await().atMost(TIMEOUT).until(MediaApiTest.this::waitingForAdvisoryLock);
+                    return future;
+                });
+
+                // 確認：用意は同じアセット ID を返し、アセットが登録され、仮のアセットはない
+                assertThat(preparing).isNotNull();
+                assertThat(preparing.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS).assetId()).isEqualTo(prepared.assetId());
+                assertThat(dsl.fetchExists(ASSET, ASSET.ID.eq(prepared.assetId().value()))).isTrue();
+                assertThat(pendingExists(prepared.assetId())).isFalse();
+            } finally {
+                executor.shutdownNow();
+            }
+        }
+    }
+
+    @Nested
     @DisplayName("破棄")
     class Discard {
 
@@ -873,6 +997,28 @@ class MediaApiTest {
         return dsl.fetchExists(PENDING_ASSET, PENDING_ASSET.ID.eq(assetId.value()));
     }
 
+    /**
+     * 仮のアセットの記録の件数を返す。
+     *
+     * @param assetId アセット ID
+     * @return 件数
+     */
+    private int pendingCount(AssetId assetId) {
+        return dsl.fetchCount(PENDING_ASSET, PENDING_ASSET.ID.eq(assetId.value()));
+    }
+
+    /**
+     * アドバイザリロックを待っているセッションがあるかを返す。
+     *
+     * <p>PostgreSQL の pg_stat_activity で、ロックの待ちの種類が advisory のものを探す。
+     *
+     * @return あれば true
+     */
+    private boolean waitingForAdvisoryLock() {
+        return dsl.fetchExists(dsl.selectOne().from("pg_stat_activity")
+                .where("wait_event_type = 'Lock' and wait_event = 'advisory'"));
+    }
+
     // ============================== 準備の補助 ==============================
 
     /**
@@ -910,6 +1056,20 @@ class MediaApiTest {
         var prepared = media.prepareImage(scope, uploadId);
         transactionTemplate.executeWithoutResult(status -> media.registerImage(prepared));
         return prepared.assetId();
+    }
+
+    /**
+     * 配信のバケットへ書くキーを、書くたびに記録するようにする。
+     *
+     * @return 書いたキー（書くたびに加わる）
+     */
+    private List<String> recordPublishedKeys() {
+        var storageKeys = new CopyOnWriteArrayList<String>();
+        doAnswer(invocation -> {
+            storageKeys.add(invocation.getArgument(0));
+            return invocation.callRealMethod();
+        }).when(storage).putPublished(anyString(), any(), anyString());
+        return storageKeys;
     }
 
     /**

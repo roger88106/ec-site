@@ -936,6 +936,9 @@ class MediaApiTest {
             assertThat(storageKeyOf(registered)).isEqualTo(pendingKey).isNotEqualTo(assetKey);
             assertThat(getPublished(pendingKey).statusCode()).isEqualTo(200);
             assertThat(pendingExists(assetId)).isFalse();
+
+            // 後片付け：配信のファイルを削除する
+            storage.deletePublished(pendingKey);
         }
         @Test
         @DisplayName("AC-650-5 登録と、同じアセットの用意を同時に行っても、登録したアセットに仮のアセットが残らない")
@@ -974,33 +977,43 @@ class MediaApiTest {
             var first = media.prepareImage(scope, upload.uploadId());
             var deletedKey = storageKeyOf(first.assetId());
             var deleted = new CountDownLatch(1);
-            var commit = new CountDownLatch(1);
+            var updateResults = new CopyOnWriteArrayList<Object>();
+            doAnswer(invocation -> {
+                var updated = invocation.callRealMethod();
+                updateResults.add(updated);
+                return updated;
+            }).when(pendingAssets).updatePreparedAt(any(), any());
             var executor = Executors.newFixedThreadPool(2);
             try {
-                // 準備：別のトランザクションで仮のアセットを削除し、コミットせずに保つ（片付けのジョブの削除を再現する）
+                // 準備：別のトランザクションで仮のアセットを削除し、2 回目の用意の更新が、そのトランザクションを待つのを待ってから、コミットする
+                // （片付けのジョブの削除を再現する）
                 var deleting = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
                     dsl.deleteFrom(PENDING_ASSET).where(PENDING_ASSET.ID.eq(first.assetId().value())).execute();
                     deleted.countDown();
-                    awaitLatch(commit);
+                    LockWaits.awaitBlockedByThisTransaction(dsl);
                 }));
                 assertThat(deleted.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
 
-                // 操作：2 回目の用意を別のスレッドで始め、仮のアセットの更新が行ロックを待つのを待ってから、削除をコミットする
+                // 操作：2 回目の用意を別のスレッドで始め、削除のコミットまで待つ
                 var preparing = executor.submit(() -> media.prepareImage(scope, upload.uploadId()));
-                LockWaits.awaitRowLockWaiter(dsl, "pending_asset");
-                commit.countDown();
                 deleting.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
 
-                // 確認：2 回目の用意が成功し、続く登録が成功し、登録したアセットの配信のファイルを取得でき、配信のキーは削除された仮のアセットと違う
+                // 確認：2 回目の用意が成功し、時刻の更新は 1 回呼ばれて、更新できなかった（削除のコミットを待った後の 0 行）
                 var second = preparing.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
                 assertThat(second.assetId()).isEqualTo(first.assetId());
+                assertThat(updateResults).containsExactly(false);
+
+                // 確認：続く登録が成功し、登録したアセットの配信のファイルを取得でき、配信のキーは削除された仮のアセットと違う
                 assertThatCode(() -> transactionTemplate.executeWithoutResult(status -> media.registerImage(second)))
                         .doesNotThrowAnyException();
                 var registeredKey = storageKeyOf(second.assetId());
                 assertThat(registeredKey).isNotEqualTo(deletedKey);
                 assertThat(getPublished(registeredKey).statusCode()).isEqualTo(200);
+
+                // 後片付け：1 回目に置いたファイルと、登録したファイルを削除する
+                storage.deletePublished(deletedKey);
+                storage.deletePublished(registeredKey);
             } finally {
-                commit.countDown();
                 executor.shutdownNow();
             }
         }
@@ -1418,22 +1431,6 @@ class MediaApiTest {
         var prepared = media.prepareImage(scope, uploadId);
         transactionTemplate.executeWithoutResult(status -> media.registerImage(prepared));
         return prepared.assetId();
-    }
-
-    /**
-     * ラッチが開くまで待つ。
-     *
-     * @param latch ラッチ
-     */
-    private static void awaitLatch(CountDownLatch latch) {
-        try {
-            if (!latch.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
-                throw new IllegalStateException("ラッチが時間内に開かなかった");
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
     }
 
     /**

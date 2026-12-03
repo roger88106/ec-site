@@ -92,7 +92,7 @@
   - 依存：T652-01-02
   - 範囲：`admin.yaml`、`InventoryErrorCode.java`、`messages.properties`、`MessageInterpolationTest.java`、`StockCommandService.java`
   - 確認方法：`./gradlew test --tests '*ErrorCodeContractTest' --tests '*MessageContractTest' --tests '*MessageInterpolationTest'`、`pnpm -C frontend/admin typecheck`、`pnpm -C e2e typecheck`
-- [ ] **T652-01-04** 在庫の機能仕様の表「検証と履歴の並び」を修正する（DC-652-4）。
+- [x] **T652-01-04** 在庫の機能仕様の表「検証と履歴の並び」を修正する（DC-652-4）。
   - 依存：T652-01-03
   - 範囲：`docs/03-機能仕様/inventory.md`
   - 確認方法：`node scripts/ci/docs/doc-refs.mjs` と `node scripts/ci/ja/ja-text.mjs --warning`

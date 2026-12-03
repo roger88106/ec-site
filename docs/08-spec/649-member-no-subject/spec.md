@@ -153,7 +153,7 @@ token の検証は、署名・issuer・audience・有効期限を確認するが
   - 依存：T649-01-06
   - 範囲：コードは、検査の失敗を修正するときだけ変える
   - 確認方法：`./gradlew check` が通る。
-- [ ] **T649-01-08** 設計の文書を更新する。バックエンドのアーキテクチャの「認証・認可」に、店舗 API と管理 API で、subject のない token を無効な token として 401 にすることを加える。AC 一覧への AC-649-2 の転記は、spec を修正する commit で行うので、このタスクに入れない。
+- [x] **T649-01-08** 設計の文書を更新する。バックエンドのアーキテクチャの「認証・認可」に、店舗 API と管理 API で、subject のない token を無効な token として 401 にすることを加える。AC 一覧への AC-649-2 の転記は、spec を修正する commit で行うので、このタスクに入れない。
   - 依存：T649-01-07
   - 範囲：`docs/02-設計/backend-architecture.md`
   - 確認方法：`node scripts/ci/spec/ac-check.mjs` と `CI=true bash scripts/ci/check-all.sh` が通る。`check-all.sh` も重い検査なので、T649-01-07 と同じく、実行の前に合図を待つ。

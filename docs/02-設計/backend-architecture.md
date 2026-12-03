@@ -271,6 +271,7 @@ module/<モジュール>/
 - 職務は、権限（client role）をまとめた realm の role（複合の role）である。職務を追加・変更するときは、IdP の設定（realm の設定のファイル）だけを変え、EC のコードは変えない（BR-12）。
 - ログインしていればよい操作（自分の権限の一覧）は、権限の代わりに `authenticated` と書く。管理画面はメニューと画面を自分の権限の一覧で出し分け、token を自分で読まない。
 - `/api/admin/**` は運営者の realm、`/api/store/**` は消費者の realm の token だけを受け付ける。
+- 店舗 API と管理 API の token の検証は、署名・issuer・audience・有効期限に加えて、subject があり空白だけでないことを確認する。subject のない token は会員も運営者も特定できないので、他の無効な token と同じく 401 にする。token が任意の操作と公開の操作でも同じである。
 - 店舗 API の token の要否も、契約（`store.yaml` の `security`）から起動時に読む。
   - `memberToken` だけを書いた操作は、token が必要。
   - `memberToken` と `{}` を並べた操作（token は任意）と、`security: []` の操作（公開）は、token なしで使える。公開の操作は `security: []` で明示する。

@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -97,6 +96,19 @@ class AuthorizationTest {
      */
     @Autowired
     DSLContext dsl;
+
+    // ============================== テストの入力 ==============================
+
+    /**
+     * 空白の subject（空の文字列、空白だけ）の場合
+     *
+     * @return 場合の名前と subject
+     */
+    static Stream<Arguments> blankSubjects() {
+        return Stream.of(
+                Arguments.of("空の文字列", ""),
+                Arguments.of("空白だけ", " "));
+    }
 
     // ============================== テスト ==============================
 
@@ -211,11 +223,11 @@ class AuthorizationTest {
                     .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"", " "})
-        @DisplayName("AC-649-2 税区分の一覧は、空の文字列や空白だけの subject の運営者の token で 401")
-        void rejectsAdministratorTokenWithBlankSubject(String subject) throws Exception {
-            // 操作と確認：subject が空の文字列または空白だけの管理者の token で税区分の一覧を呼ぶと、「ログインが必要」で、Bearer の token を求める
+        @ParameterizedTest(name = "「{0}」")
+        @MethodSource("com.ecsite.config.security.AuthorizationTest#blankSubjects")
+        @DisplayName("AC-649-2 税区分の一覧は、空白の subject の運営者の token で 401")
+        void rejectsAdministratorTokenWithBlankSubject(String caseName, String subject) throws Exception {
+            // 操作と確認：空白の subject の管理者の token で税区分の一覧を呼ぶと、「ログインが必要」で、Bearer の token を求める
             mockMvc.perform(get(TAX_CATEGORIES).with(TestTokens.administrator().subject(subject).bearer()))
                     .andExpect(status().isUnauthorized())
                     .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
@@ -317,10 +329,10 @@ class AuthorizationTest {
                     .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"", " "})
-        @DisplayName("AC-649-1 ログインが必要な会員のカートの取得は、空の文字列や空白だけの subject の会員の token で 401")
-        void rejectsOperationRequiringLoginWithBlankSubject(String subject) throws Exception {
+        @ParameterizedTest(name = "「{0}」")
+        @MethodSource("com.ecsite.config.security.AuthorizationTest#blankSubjects")
+        @DisplayName("AC-649-1 ログインが必要な会員のカートの取得は、空白の subject の会員の token で 401")
+        void rejectsOperationRequiringLoginWithBlankSubject(String caseName, String subject) throws Exception {
             // 操作と確認：subject が空の文字列または空白だけの会員の token で会員のカートを取得すると、「ログインが必要」で、Bearer の token を求める
             mockMvc.perform(get(MEMBER_CART).with(TestTokens.member().subject(subject).bearer()))
                     .andExpect(status().isUnauthorized())

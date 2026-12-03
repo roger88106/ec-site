@@ -825,7 +825,7 @@ paths:
     post:
       tags: [inventory]
       operationId: adjustStock
-      x-error-codes: [INVALID_STOCK_DELTA, STOCK_MEMO_REQUIRED, INVALID_STOCK_MEMO, INSUFFICIENT_STOCK, STOCK_QUANTITY_EXCEEDED, ORDER_REASON_NOT_SELECTABLE]
+      x-error-codes: [INVALID_STOCK_DELTA, STOCK_MEMO_REQUIRED, INSUFFICIENT_STOCK, STOCK_QUANTITY_EXCEEDED]
       summary: 在庫の調整
       description: 在庫調整は履歴の 1 件で単独の URL を持たないため、`Location` は返さず、本文で結果を返す。
       x-required-permission: inventory:write
@@ -1460,7 +1460,6 @@ components:
         - INVALID_RATE_PERCENT
         - INVALID_REQUEST
         - INVALID_STOCK_DELTA
-        - INVALID_STOCK_MEMO
         - INVALID_TAX_CATEGORY_NAME
         - INVALID_TAX_RATE_ID
         - INVALID_VARIANT_AXES
@@ -1470,7 +1469,6 @@ components:
         - METHOD_NOT_ALLOWED
         - NOT_FOUND
         - ORDER_NOT_SHIPPABLE
-        - ORDER_REASON_NOT_SELECTABLE
         - PAYMENT_GATEWAY_UNAVAILABLE
         - PAYMENT_NOT_CAPTURABLE
         - PRODUCT_ALREADY_SHOWN

@@ -6,7 +6,6 @@ import com.ecsite.common.error.ErrorDetail;
 import com.ecsite.module.cart.domain.CartErrorCode;
 import com.ecsite.module.catalog.domain.CategoryErrorCode;
 import com.ecsite.module.catalog.domain.ProductErrorCode;
-import com.ecsite.module.inventory.domain.InventoryErrorCode;
 import com.ecsite.module.media.domain.MediaErrorCode;
 import com.ecsite.module.order.domain.OrderErrorCode;
 import com.ecsite.module.tax.domain.TaxErrorCode;
@@ -99,9 +98,6 @@ class MessageInterpolationTest {
                         "画像は 1 商品あたり 20 枚まで登録できます。"),
                 new Case(MediaErrorCode.IMAGE_TOO_LARGE, List.of("com.ecsite.module.media.domain.ImageFormat#MAX_BYTES/MB"),
                         "画像は 1 ファイル 10MB までです。"),
-                new Case(InventoryErrorCode.INVALID_STOCK_MEMO,
-                        List.of("com.ecsite.module.inventory.domain.stock.StockAdjustment#MEMO_MAX_LENGTH"),
-                        "メモは 500 文字以内にしてください。"),
                 new Case(CartErrorCode.INVALID_CART_QUANTITY, List.of(cart + "MAX_QUANTITY"),
                         "1 品目の数量は 1〜10 にしてください。"),
                 new Case(CartErrorCode.TOO_MANY_CART_ITEMS, List.of(cart + "MAX_ITEMS"),

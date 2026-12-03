@@ -6,7 +6,6 @@ import com.ecsite.common.error.ErrorDetail;
 import com.ecsite.module.cart.domain.CartErrorCode;
 import com.ecsite.module.catalog.domain.CategoryErrorCode;
 import com.ecsite.module.catalog.domain.ProductErrorCode;
-import com.ecsite.module.inventory.domain.InventoryErrorCode;
 import com.ecsite.module.media.domain.MediaErrorCode;
 import com.ecsite.module.order.domain.OrderErrorCode;
 import com.ecsite.module.tax.domain.TaxErrorCode;

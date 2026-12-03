@@ -49,7 +49,6 @@ public class StockCommandService {
      * @throws BusinessException 調整後の在庫数が負になる（{@code INSUFFICIENT_STOCK}）
      * @throws BusinessException 調整後の在庫数が上限を超える（{@code STOCK_QUANTITY_EXCEEDED}）
      * @throws BusinessException 在庫がない（{@code NOT_FOUND}）
-     * @throws IllegalArgumentException 調整理由が注文に由来する。メモが長すぎる
      */
     public StockAdjustmentView adjustStock(@NonNull AdjustStockCommand command) {
         // 在庫調整作成 ※増減量とメモの検証

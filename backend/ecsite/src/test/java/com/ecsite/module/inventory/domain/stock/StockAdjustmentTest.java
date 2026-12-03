@@ -195,7 +195,7 @@ class StockAdjustmentTest {
         @Test
         @DisplayName("メモが 500 文字を超えれば、プログラムの誤りとして拒否される")
         void rejectsMemoOver500Characters() {
-            // 操作と確認：上限を 1 文字超えるメモは、メモの値を含まないメッセージの IllegalArgumentException で拒否される
+            // 操作と確認：上限を 1 文字超えるメモは、メモの値を含まないメッセージを持つ IllegalArgumentException で拒否される
             assertThatThrownBy(() -> StockAdjustment.create(new StockAdjustmentId(UUID.randomUUID()), 1, StockAdjustmentReason.OTHER, "あ".repeat(MEMO_MAX_LENGTH + 1), OPERATOR, NOW))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("メモが 500 文字を超えている")
@@ -331,7 +331,7 @@ class StockAdjustmentTest {
         @Test
         @DisplayName("理由が注文に由来しメモが長すぎるとき、理由の検査の例外になる")
         void reasonBeforeMemoLengthInCreate() {
-            // 操作と確認：理由の誤りがメモの長さより先（メッセージで理由の検査と分かる）
+            // 操作と確認：理由の検査がメモの長さの検査より先に行われる（メッセージで理由の検査と分かる）
             assertThatThrownBy(() -> StockAdjustment.create(new StockAdjustmentId(UUID.randomUUID()), ARRIVAL_DELTA, StockAdjustmentReason.ORDER,
                     "あ".repeat(MEMO_MAX_LENGTH + 1), OPERATOR, NOW))
                     .isInstanceOf(IllegalArgumentException.class)
@@ -379,7 +379,7 @@ class StockAdjustmentTest {
         @Test
         @DisplayName("メモが 501 文字なら、プログラムの誤りとして拒否される")
         void rejectsLongMemo() {
-            // 操作と確認：メモの値を含まないメッセージの IllegalArgumentException で拒否される
+            // 操作と確認：メモの値を含まないメッセージを持つ IllegalArgumentException で拒否される
             assertThatThrownBy(() -> new StockAdjustment(new StockAdjustmentId(UUID.randomUUID()), ARRIVAL_DELTA, StockAdjustmentReason.ARRIVAL,
                     "あ".repeat(MEMO_MAX_LENGTH + 1), null, null, NOW, OPERATOR))
                     .isInstanceOf(IllegalArgumentException.class)

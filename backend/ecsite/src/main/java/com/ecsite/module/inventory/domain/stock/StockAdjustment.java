@@ -105,8 +105,7 @@ public final class StockAdjustment {
      * @param orderNumber 注文番号
      * @param adjustedAt  調整日時
      * @param operator    調整した運営者
-     * @throws BusinessException        増減量が 0（{@code INVALID_STOCK_DELTA}）
-     * @throws IllegalArgumentException メモが長すぎる。注文 ID と注文番号の一方だけがある
+     * @throws BusinessException 増減量が 0（{@code INVALID_STOCK_DELTA}）
      */
     public StockAdjustment(@NonNull StockAdjustmentId id, int delta, @NonNull StockAdjustmentReason reason, @Nullable String memo,
                            @Nullable OrderId orderId, @Nullable String orderNumber, @NonNull Instant adjustedAt,
@@ -140,9 +139,8 @@ public final class StockAdjustment {
      * @param operator 調整した運営者
      * @param now      現在時刻
      * @return 在庫調整
-     * @throws BusinessException        増減量が 0 か範囲の外（{@code INVALID_STOCK_DELTA}）
-     * @throws BusinessException        理由が「その他」でメモがない（{@code STOCK_MEMO_REQUIRED}）
-     * @throws IllegalArgumentException 理由が注文に由来する。メモが長すぎる
+     * @throws BusinessException 増減量が 0 か範囲の外（{@code INVALID_STOCK_DELTA}）
+     * @throws BusinessException 理由が「その他」でメモがない（{@code STOCK_MEMO_REQUIRED}）
      */
     public static StockAdjustment create(@NonNull StockAdjustmentId id, int delta, @NonNull StockAdjustmentReason reason, @Nullable String memo,
                                          @NonNull Operator operator, @NonNull Instant now) {

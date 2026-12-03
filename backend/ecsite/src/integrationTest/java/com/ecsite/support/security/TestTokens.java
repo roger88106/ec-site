@@ -243,7 +243,7 @@ public final class TestTokens {
         private String audience;
         private RSAKey key;
         @Nullable
-        private UUID subject;
+        private String subject;
         private String familyName;
         private String givenName;
         private String email;
@@ -257,7 +257,7 @@ public final class TestTokens {
             this.issuer = issuer;
             this.audience = audience;
             this.key = key;
-            this.subject = subject;
+            this.subject = subject.toString();
             this.familyName = familyName;
             this.givenName = givenName;
         }
@@ -269,6 +269,17 @@ public final class TestTokens {
          * @return this
          */
         public Builder subject(UUID subject) {
+            this.subject = subject.toString();
+            return this;
+        }
+
+        /**
+         * アカウントの ID（{@code sub}）に、UUID でもよい任意の文字列を設定する。
+         *
+         * @param subject {@code sub} に載せる文字列（空の文字列や空白だけの値を作るため）
+         * @return this
+         */
+        public Builder subject(String subject) {
             this.subject = subject;
             return this;
         }
@@ -404,7 +415,7 @@ public final class TestTokens {
             var claims = new JWTClaimsSet.Builder()
                     .issuer(issuer)
                     .audience(audience)
-                    .subject(subject == null ? null : subject.toString())
+                    .subject(subject)
                     .issueTime(Date.from(issuedAt))
                     .expirationTime(Date.from(expiresAt))
                     .claim("typ", "Bearer")

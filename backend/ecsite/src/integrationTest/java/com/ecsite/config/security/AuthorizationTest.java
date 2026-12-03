@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -28,6 +29,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 import static com.ecsite.support.http.ProblemAssertions.problem;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -209,16 +211,45 @@ class AuthorizationTest {
                     .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));
         }
 
-        @Test
-        @DisplayName("AC-649-2 運営者の ID を記録する税区分の登録も、全ての権限を持つ運営者の subject のない token で 401")
-        void rejectsRegistrationWithoutSubject() throws Exception {
-            // 操作と確認：subject のない管理者の token で税区分を登録すると、「ログインが必要」で、Bearer の token を求める
-            mockMvc.perform(post(TAX_CATEGORIES).with(TestTokens.administrator().withoutSubject().bearer())
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"name\": \"標準\"}"))
+        @ParameterizedTest
+        @ValueSource(strings = {"", " "})
+        @DisplayName("AC-649-2 税区分の一覧は、空の文字列や空白だけの subject の運営者の token で 401")
+        void rejectsAdministratorTokenWithBlankSubject(String subject) throws Exception {
+            // 操作と確認：subject が空の文字列または空白だけの管理者の token で税区分の一覧を呼ぶと、「ログインが必要」で、Bearer の token を求める
+            mockMvc.perform(get(TAX_CATEGORIES).with(TestTokens.administrator().subject(subject).bearer()))
                     .andExpect(status().isUnauthorized())
                     .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
                     .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));
+        }
+
+        @Test
+        @DisplayName("AC-649-2 運営者の ID を記録する在庫の調整も、全ての権限を持つ運営者の subject のない token で 401 になり、在庫数と調整の履歴は変わらない")
+        void rejectsStockAdjustmentWithoutSubject() throws Exception {
+            // 準備：在庫が 5 のバリアント（履歴には、準備の入荷の 1 件がある）
+            ShippingTaxCategory.ensure(dsl);
+            var catalog = new CatalogTestData(mockMvc, clock);
+            var variantId = new InventoryTestData(stockItemRepository, clock)
+                    .stockedVariant(catalog, catalog.taxCategory("標準", "10"), "商品", 5);
+            var adjustments = "/api/admin/inventory/variants/" + variantId + "/adjustments";
+            var historyBefore = mockMvc.perform(get(adjustments)).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+
+            // 操作：subject のない管理者の token で、在庫を調整する
+            var result = mockMvc.perform(post(adjustments).with(TestTokens.administrator().withoutSubject().bearer())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"delta": 3, "reason": "ARRIVAL", "memo": null}"""));
+
+            // 確認：「ログインが必要」で、Bearer の token を求める
+            result.andExpect(status().isUnauthorized())
+                    .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                    .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));
+
+            // 確認：在庫数と調整の履歴は、拒否の前と変わらない
+            InventoryTestData.expectQuantity(mockMvc, variantId, 5);
+            var historyAfter = mockMvc.perform(get(adjustments)).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(historyAfter).isEqualTo(historyBefore);
         }
     }
 
@@ -281,6 +312,17 @@ class AuthorizationTest {
         void rejectsOperationRequiringLogin() throws Exception {
             // 操作と確認：subject のない会員の token で会員のカートを取得すると、「ログインが必要」で、Bearer の token を求める
             mockMvc.perform(get(MEMBER_CART).with(TestTokens.member().withoutSubject().bearer()))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                    .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", " "})
+        @DisplayName("AC-649-1 ログインが必要な会員のカートの取得は、空の文字列や空白だけの subject の会員の token で 401")
+        void rejectsOperationRequiringLoginWithBlankSubject(String subject) throws Exception {
+            // 操作と確認：subject が空の文字列または空白だけの会員の token で会員のカートを取得すると、「ログインが必要」で、Bearer の token を求める
+            mockMvc.perform(get(MEMBER_CART).with(TestTokens.member().subject(subject).bearer()))
                     .andExpect(status().isUnauthorized())
                     .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
                     .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));

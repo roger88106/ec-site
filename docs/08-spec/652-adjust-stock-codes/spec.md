@@ -84,7 +84,7 @@
   - 依存：なし
   - 範囲：`StockAdjustmentTest.java`
   - 確認方法：`./gradlew test --tests '*StockAdjustmentTest'` が失敗する
-- [ ] **T652-01-02** ドメインの 2 つの検査が投げる例外を、エラーコードを持たない例外に替える。Javadoc の `@throws` も修正する（DC-652-3）。
+- [x] **T652-01-02** ドメインの 2 つの検査が投げる例外を、エラーコードを持たない例外に替える。Javadoc の `@throws` も修正する（DC-652-3）。
   - 依存：T652-01-01
   - 範囲：`StockAdjustment.java`
   - 確認方法：同じテストが通る

@@ -97,8 +97,6 @@ public final class StockAdjustment {
      * <p>作り方によらない不変条件を検査する。運営者の調整だけの規則（理由の選べる範囲、増減量の上限、メモの必須）は、
      * {@link #create} で検査する。
      *
-     * <p>注文 ID と注文番号の一方だけがあるとき、IllegalArgumentException を投げる。
-     *
      * @param id          在庫調整 ID
      * @param delta       増減量
      * @param reason      調整理由
@@ -107,15 +105,15 @@ public final class StockAdjustment {
      * @param orderNumber 注文番号
      * @param adjustedAt  調整日時
      * @param operator    調整した運営者
-     * @throws BusinessException 増減量が 0（{@code INVALID_STOCK_DELTA}）
-     * @throws BusinessException メモが長すぎる（{@code INVALID_STOCK_MEMO}）
+     * @throws BusinessException        増減量が 0（{@code INVALID_STOCK_DELTA}）
+     * @throws IllegalArgumentException メモが長すぎる。注文 ID と注文番号の一方だけがある
      */
     public StockAdjustment(@NonNull StockAdjustmentId id, int delta, @NonNull StockAdjustmentReason reason, @Nullable String memo,
                            @Nullable OrderId orderId, @Nullable String orderNumber, @NonNull Instant adjustedAt,
                            @Nullable Operator operator) {
         verifyDeltaNotZero(delta);
         if (memo != null && !BoundedText.fitsWithin(memo, MEMO_MAX_LENGTH)) {
-            throw BusinessException.of(InventoryErrorCode.INVALID_STOCK_MEMO, List.of(MEMO_MAX_LENGTH));
+            throw new IllegalArgumentException("メモが " + MEMO_MAX_LENGTH + " 文字を超えている");
         }
         if ((orderId == null) != (orderNumber == null)) {
             throw new IllegalArgumentException("注文 ID と注文番号の一方だけがある");
@@ -142,10 +140,9 @@ public final class StockAdjustment {
      * @param operator 調整した運営者
      * @param now      現在時刻
      * @return 在庫調整
-     * @throws BusinessException 増減量が 0 か範囲の外（{@code INVALID_STOCK_DELTA}）
-     * @throws BusinessException 理由が注文に由来する（{@code ORDER_REASON_NOT_SELECTABLE}）
-     * @throws BusinessException 理由が「その他」でメモがない（{@code STOCK_MEMO_REQUIRED}）
-     * @throws BusinessException メモが長すぎる（{@code INVALID_STOCK_MEMO}）
+     * @throws BusinessException        増減量が 0 か範囲の外（{@code INVALID_STOCK_DELTA}）
+     * @throws BusinessException        理由が「その他」でメモがない（{@code STOCK_MEMO_REQUIRED}）
+     * @throws IllegalArgumentException 理由が注文に由来する。メモが長すぎる
      */
     public static StockAdjustment create(@NonNull StockAdjustmentId id, int delta, @NonNull StockAdjustmentReason reason, @Nullable String memo,
                                          @NonNull Operator operator, @NonNull Instant now) {
@@ -155,7 +152,7 @@ public final class StockAdjustment {
             throw BusinessException.of(InventoryErrorCode.INVALID_STOCK_DELTA, List.of(MAX_MANUAL_DELTA));
         }
         if (reason.isFromOrder()) {
-            throw BusinessException.of(InventoryErrorCode.ORDER_REASON_NOT_SELECTABLE);
+            throw new IllegalArgumentException("注文に由来する理由は運営者の調整で選べない");
         }
         var normalizedMemo = memo == null || memo.isBlank() ? null : memo;
         if (reason == StockAdjustmentReason.OTHER && normalizedMemo == null) {

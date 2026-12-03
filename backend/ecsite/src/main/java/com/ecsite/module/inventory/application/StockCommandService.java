@@ -45,12 +45,11 @@ public class StockCommandService {
      * @param command 在庫の調整コマンド
      * @return 記録した在庫調整
      * @throws BusinessException 増減量が 0 か範囲の外（{@code INVALID_STOCK_DELTA}）
-     * @throws BusinessException 調整理由が注文に由来する（{@code ORDER_REASON_NOT_SELECTABLE}）
      * @throws BusinessException 調整理由が「その他」でメモがない（{@code STOCK_MEMO_REQUIRED}）
-     * @throws BusinessException メモが長すぎる（{@code INVALID_STOCK_MEMO}）
      * @throws BusinessException 調整後の在庫数が負になる（{@code INSUFFICIENT_STOCK}）
      * @throws BusinessException 調整後の在庫数が上限を超える（{@code STOCK_QUANTITY_EXCEEDED}）
      * @throws BusinessException 在庫がない（{@code NOT_FOUND}）
+     * @throws IllegalArgumentException 調整理由が注文に由来する。メモが長すぎる
      */
     public StockAdjustmentView adjustStock(@NonNull AdjustStockCommand command) {
         // 在庫調整作成 ※増減量とメモの検証

@@ -88,7 +88,7 @@
   - 依存：T652-01-01
   - 範囲：`StockAdjustment.java`
   - 確認方法：同じテストが通る
-- [ ] **T652-01-03** 次の 5 つのファイルから、2 つのコードを外す。1 つの commit にする（DC-652-1、DC-652-2、DC-652-5、DC-652-6）。
+- [x] **T652-01-03** 次の 5 つのファイルから、2 つのコードを外す。1 つの commit にする（DC-652-1、DC-652-2、DC-652-5、DC-652-6）。
   - 依存：T652-01-02
   - 範囲：`admin.yaml`、`InventoryErrorCode.java`、`messages.properties`、`MessageInterpolationTest.java`、`StockCommandService.java`
   - 確認方法：`./gradlew test --tests '*ErrorCodeContractTest' --tests '*MessageContractTest' --tests '*MessageInterpolationTest'`、`pnpm -C frontend/admin typecheck`、`pnpm -C e2e typecheck`

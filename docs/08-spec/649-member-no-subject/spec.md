@@ -157,7 +157,7 @@ token の検証は、署名・issuer・audience・有効期限を確認するが
   - 依存：T649-01-07
   - 範囲：`docs/02-設計/backend-architecture.md`
   - 確認方法：`node scripts/ci/spec/ac-check.mjs` と `CI=true bash scripts/ci/check-all.sh` が通る。`check-all.sh` も重い検査なので、T649-01-07 と同じく、実行の前に合図を待つ。
-- [ ] **T649-01-09** spec の最後のレビュー。指摘を修正し、draft の pull request を作る。
+- [x] **T649-01-09** spec の最後のレビュー。指摘を修正し、draft の pull request を作る。
   - 依存：T649-01-08
   - 結果：
 

@@ -150,9 +150,9 @@
   - 依存：なし
   - 範囲：`StorefrontCartTest`、`StorefrontApiTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
-- [ ] **T523-01-04** notification の統合テストを追加する（DC-523-4）。
+- [x] **T523-01-04** notification の統合テストを追加する（DC-523-4）。
   - 依存：なし
-  - 範囲：`JooqSentMailRepositoryTest`
+  - 範囲：`JooqSentMailRepositoryTest`、`JooqSentMailRepositoryConcurrencyTest`（新規）
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
 - [ ] **T523-01-05** media の単体テストを追加する（DC-523-5）。
   - 依存：なし

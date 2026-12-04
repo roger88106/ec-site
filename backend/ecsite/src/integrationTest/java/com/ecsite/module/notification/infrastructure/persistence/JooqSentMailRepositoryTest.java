@@ -46,6 +46,13 @@ class JooqSentMailRepositoryTest {
      */
     private static final String OTHER_RECIPIENT = "other@example.com";
 
+    /**
+     * 宛先の列（recipient）の上限の文字数
+     *
+     * <p>本番に公開した定数がないので、マイグレーション（{@code varchar(254)}）の値をここに置く。
+     */
+    private static final int RECIPIENT_MAX_LENGTH = 254;
+
     // ============================== Bean ==============================
 
     @Autowired
@@ -88,6 +95,28 @@ class JooqSentMailRepositoryTest {
             // 操作と確認：true
             assertThat(repository.recordIfAbsent(new OrderId(UUID.randomUUID()), SentMailRepository.Kind.SHIPMENT, RECIPIENT, SENT_AT))
                     .isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("宛先の長さ")
+    class RecipientLength {
+
+        @Test
+        @DisplayName("列の上限の 254 文字の宛先を記録でき、読み戻せる")
+        void recordsMaxLengthRecipient() {
+            // 準備：254 文字の宛先
+            var recipient = "a".repeat(RECIPIENT_MAX_LENGTH - "@example.com".length()) + "@example.com";
+            assertThat(recipient).hasSize(RECIPIENT_MAX_LENGTH);
+            var orderId = UUID.randomUUID();
+
+            // 操作：記録する
+            var recorded = repository.recordIfAbsent(new OrderId(orderId), SentMailRepository.Kind.SHIPMENT, recipient, SENT_AT);
+
+            // 確認：記録でき、同じ宛先を読み戻せる
+            assertThat(recorded).isTrue();
+            assertThat(dsl.fetchValue("select recipient from notification.sent_mail where order_id = ?", orderId))
+                    .isEqualTo(recipient);
         }
     }
 

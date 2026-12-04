@@ -146,7 +146,7 @@
   - 依存：なし
   - 範囲：`RegionApiTest`、`StoreRegionApiTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
-- [ ] **T523-01-03** storefront の統合テストを追加する（DC-523-3）。
+- [x] **T523-01-03** storefront の統合テストを追加する（DC-523-3）。
   - 依存：なし
   - 範囲：`StorefrontCartTest`、`StorefrontApiTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する

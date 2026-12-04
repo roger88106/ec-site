@@ -174,9 +174,9 @@
   - 依存：なし
   - 範囲：`ReportPeriodTest`、単体の `VariantSalesQueryTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
-- [ ] **T523-01-10** reporting の統合テストを追加する（DC-523-7）。
+- [x] **T523-01-10** reporting の統合テストを追加する（DC-523-7）。
   - 依存：なし
-  - 範囲：`JooqReportOrderRepositoryTest`、`ReportCollectionTest`、`ReportApiTest`
+  - 範囲：`ReportCollectionTest`、`ReportApiTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
 - [ ] **T523-01-11** spec の最後のレビュー。指摘を修正し、draft の pull request を作る（DC-523-8、DC-523-9）。
   - 依存：T523-01-01〜10

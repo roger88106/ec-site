@@ -32,9 +32,11 @@ import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -559,6 +561,32 @@ class CarrierWebhookTest {
         void rejectsUnreadableBody(String body) throws Exception {
             // 操作と確認：正しい鍵で署名して送ると 400
             send(signed(body)).andExpect(status().isBadRequest());
+        }
+
+        @ParameterizedTest(name = "「{0}」を欠く")
+        @ValueSource(strings = {"carrier", "trackingNumber", "status", "occurredAt"})
+        @DisplayName("BR-22 署名が合っても、項目を 1 つ欠いた通知は 400")
+        void rejectsBodyMissingOneField(String missing) throws Exception {
+            // 準備：欠く項目以外の 3 つを持つ本文
+            var fields = new LinkedHashMap<String, String>();
+            fields.put("carrier", "YAMATO");
+            fields.put("trackingNumber", ShippingTestData.trackingNumber());
+            fields.put("status", "配達中");
+            fields.put("occurredAt", NOW.plus(Duration.ofMinutes(3)).toString());
+            fields.remove(missing);
+            var body = fields.entrySet().stream()
+                    .map(field -> "\"%s\":\"%s\"".formatted(field.getKey(), field.getValue()))
+                    .collect(Collectors.joining(",", "{", "}"));
+
+            // 操作と確認：正しい鍵で署名して送ると 400
+            send(signed(body)).andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @DisplayName("BR-22 署名が合っても、本文が null の通知は 400")
+        void rejectsNullBody() throws Exception {
+            // 操作と確認：JSON の null を、正しい鍵で署名して送ると 400
+            send(signed("null")).andExpect(status().isBadRequest());
         }
     }
 

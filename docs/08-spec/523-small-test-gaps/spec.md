@@ -166,7 +166,7 @@
   - 依存：なし
   - 範囲：`CarrierStatusMappingTest`（新規）、`ShippingPropertiesTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
-- [ ] **T523-01-08** shipping の統合テストを追加し、追跡の mock に追跡の開始を失敗させる仕組みを加える（DC-523-6）。
+- [x] **T523-01-08** shipping の統合テストを追加し、追跡の mock に追跡の開始を失敗させる仕組みを加える（DC-523-6）。
   - 依存：なし
   - 範囲：`CarrierWebhookTest`、`JooqShipmentRepositoryTest`、`ShippingApiTest`、`DeliveryStatusChangedEventTest`、testFixtures の `TestCarrierTracking`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する

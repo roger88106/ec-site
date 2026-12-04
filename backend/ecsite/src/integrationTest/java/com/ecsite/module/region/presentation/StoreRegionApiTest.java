@@ -5,6 +5,8 @@ import com.ecsite.support.security.TestTokens;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -65,7 +67,18 @@ class StoreRegionApiTest {
         void unknownPrefecture() throws Exception {
             // 操作と確認：見つからない
             mockMvc.perform(get("/api/store/prefectures/48/municipalities").with(TestTokens.none()))
-                    .andExpect(status().isNotFound());
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.errorCode").value("NOT_FOUND"));
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @ValueSource(strings = {"1", "123", "ab"})
+        @DisplayName("2 桁の数字の 1 つ外（1 桁・3 桁・英字）の都道府県コードは 400")
+        void invalidPrefectureCode(String code) throws Exception {
+            // 操作と確認：形式の誤りとして拒否する
+            mockMvc.perform(get("/api/store/prefectures/" + code + "/municipalities").with(TestTokens.none()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
         }
     }
 
@@ -133,7 +146,18 @@ class StoreRegionApiTest {
         void invalidPostalCode() throws Exception {
             // 操作と確認：ハイフンを含む郵便番号は、入力の誤り
             mockMvc.perform(get("/api/store/postal-codes/100-0001").with(TestTokens.none()))
-                    .andExpect(status().isBadRequest());
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @ValueSource(strings = {"100000", "10000012", "100000a"})
+        @DisplayName("7 桁の数字の 1 つ外（6 桁・8 桁・英字）の郵便番号は 400")
+        void postalCodeOffByOne(String postalCode) throws Exception {
+            // 操作と確認：形式の誤りとして拒否する
+            mockMvc.perform(get("/api/store/postal-codes/" + postalCode).with(TestTokens.none()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
         }
     }
 }

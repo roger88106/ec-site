@@ -142,7 +142,7 @@
   - 依存：なし
   - 範囲：`JooqCartRepositoryTest` か `CartCleanupJobTest`、`CartContentsApiTest`、`CartApiTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
-- [ ] **T523-01-02** region の統合テストを追加する（DC-523-2）。
+- [x] **T523-01-02** region の統合テストを追加する（DC-523-2）。
   - 依存：なし
   - 範囲：`RegionApiTest`、`StoreRegionApiTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する

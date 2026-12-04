@@ -15,14 +15,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 認証の設定の単体テスト
  *
  * <p>店舗 API と管理 API の token の検証のうち、subject（IdP のアカウントの ID）の判定を確認する。
- * 統合テストの token の補助は subject を UUID でしか作れないので、空の文字列と空白だけの subject はここで確認する。
+ * 空の文字列と空白だけの場合は、店舗 API と管理 API の統合テストでも確認する。ここでは判定式の境界値（null・空の文字列・空白だけ・値あり）を確認する。
  */
 class SecurityConfigTest {
 
     // ============================== テスト ==============================
 
     /**
-     * 会員を特定できない subject を返す。
+     * 会員や運営者を特定できない subject を返す。
      *
      * @return テストの入力（ケース名と、subject）
      */

@@ -237,7 +237,7 @@ class AuthorizationTest {
         @Test
         @DisplayName("AC-649-2 運営者の ID を記録する在庫の調整も、全ての権限を持つ運営者の subject のない token で 401 になり、在庫数と調整の履歴は変わらない")
         void rejectsStockAdjustmentWithoutSubject() throws Exception {
-            // 準備：在庫が 5 のバリアント（履歴には、準備の入荷の 1 件がある）
+            // 準備：在庫が 5 のバリアント（履歴には、準備で入荷した 1 件がある）
             ShippingTaxCategory.ensure(dsl);
             var catalog = new CatalogTestData(mockMvc, clock);
             var variantId = new InventoryTestData(stockItemRepository, clock)

@@ -27,7 +27,7 @@ import java.util.UUID;
  * テスト用の access token
  *
  * <p>IdP（Keycloak）を起動せず、realm ごとのテストの鍵で署名した token を作る。バックエンドは、
- * {@link TestSecurityConfig} が差し替えた公開鍵で署名を確認し、本番と同じ issuer・audience・有効期限・権限の処理を通す。
+ * {@link TestSecurityConfig} が差し替えた公開鍵で署名を確認し、本番と同じ issuer・audience・有効期限・subject・権限の処理を通す。
  * token の中身は Keycloak が発行するものに合わせる（権限は {@code resource_access.ec-admin-api.roles}）。
  * <pre>{@code
  * mockMvc.perform(get("/api/admin/products").with(TestTokens.operator("product:read").bearer()))
@@ -274,7 +274,7 @@ public final class TestTokens {
         }
 
         /**
-         * アカウントの ID（{@code sub}）に、UUID でもよい任意の文字列を設定する。
+         * アカウントの ID（{@code sub}）に、UUID に限らない任意の文字列を設定する。
          *
          * @param subject {@code sub} に載せる文字列（空の文字列や空白だけの値を作るため）
          * @return this

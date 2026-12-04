@@ -158,7 +158,7 @@
   - 依存：なし
   - 範囲：`AssetKeysTest`（新規）、`ImageFormatTest`、`ImgproxyImageConverterFailureTest`、`S3ObjectStorageFailureTest`、`MediaStoragePropertiesTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
-- [ ] **T523-01-06** media の統合テストを追加する（DC-523-5）。
+- [x] **T523-01-06** media の統合テストを追加する（DC-523-5）。
   - 依存：なし
   - 範囲：`MediaApiTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する

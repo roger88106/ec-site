@@ -189,6 +189,16 @@ class ImgproxyImageConverterFailureTest {
             // 操作と確認：変換の失敗
             assertConversionFailed(converter(baseUrl()));
         }
+
+        @Test
+        @DisplayName("AC-68 imgproxy が 200 で空の本文を返したら、変換の失敗になる")
+        void failsWhenBodyIsEmpty() {
+            // 準備：200 で空の本文を返す
+            responder.set(exchange -> sendBytes(exchange, "image/webp", new byte[0]));
+
+            // 操作と確認：変換の失敗
+            assertConversionFailed(converter(baseUrl()));
+        }
     }
 
     @Nested

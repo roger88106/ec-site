@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.convert.DurationStyle;
 
@@ -102,6 +104,27 @@ class MediaStoragePropertiesTest {
                     .contains(INCOMING_BUCKET)
                     .contains(PUBLIC_BUCKET)
                     .contains(REGION);
+        }
+    }
+
+    @Nested
+    @DisplayName("固定の資格情報")
+    class StaticCredentials {
+
+        @ParameterizedTest(name = "「{0}」")
+        @NullSource
+        @ValueSource(strings = {"", " ", "	"})
+        @DisplayName("アクセスキー ID が null・空・空白だけなら、固定の資格情報を持たない")
+        void blankAccessKeyIdHasNoStaticCredentials(String accessKeyId) {
+            // 操作と確認：固定の資格情報なしと判定する
+            assertThat(properties(accessKeyId, SECRET_ACCESS_KEY).hasStaticCredentials()).isFalse();
+        }
+
+        @Test
+        @DisplayName("アクセスキー ID に値があれば、固定の資格情報を持つ")
+        void accessKeyIdHasStaticCredentials() {
+            // 操作と確認：固定の資格情報ありと判定する
+            assertThat(properties.hasStaticCredentials()).isTrue();
         }
     }
 

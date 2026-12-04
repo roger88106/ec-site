@@ -49,6 +49,8 @@ public class ProductImageCommandService {
     /**
      * 用意した画像をアセットとして登録し、商品の画像の最後に加える。
      *
+     * <p>商品がそのアセットの画像を既に持つときは、商品を変えずに既存の画像 ID を返す。
+     *
      * @param productId 商品 ID
      * @param version   取得時の商品のバージョン
      * @param prepared  用意した画像
@@ -64,6 +66,14 @@ public class ProductImageCommandService {
 
         // アセットの登録
         mediaDirectory.registerImage(prepared);
+
+        // 同じ受付 ID の追加の再送では、メディアが同じアセットを返すため、既に持つ画像ならそれを返す
+        var existing = product.images().stream()
+                .filter(image -> image.assetId().equals(prepared.assetId()))
+                .findFirst();
+        if (existing.isPresent()) {
+            return existing.get().id();
+        }
 
         // 画像の追加と商品保存
         var imageId = new ProductImageId(idGenerator.generate());

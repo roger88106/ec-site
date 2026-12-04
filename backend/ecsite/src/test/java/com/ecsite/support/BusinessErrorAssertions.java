@@ -7,6 +7,7 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 /**
  * エラーの確認の補助
@@ -38,10 +39,13 @@ public final class BusinessErrorAssertions {
      *
      * @param callable  処理
      * @param errorCode 期待するエラーコード
+     * @return 確認したシステムのエラー
      */
-    public static void assertSystemError(ThrowingCallable callable, ErrorCodeProvider errorCode) {
-        assertThatThrownBy(callable)
+    public static SystemException assertSystemError(ThrowingCallable callable, ErrorCodeProvider errorCode) {
+        var thrown = catchThrowable(callable);
+        assertThat(thrown)
                 .isInstanceOfSatisfying(SystemException.class, ex ->
                         assertThat(ex.getErrorDetail().errorCode().code()).isEqualTo(errorCode.getCode().code()));
+        return (SystemException) thrown;
     }
 }

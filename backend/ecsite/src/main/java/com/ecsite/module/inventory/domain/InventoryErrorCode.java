@@ -19,17 +19,9 @@ public enum InventoryErrorCode implements ErrorCodeProvider {
      */
     STOCK_MEMO_REQUIRED(ErrorType.VALIDATION_ERROR),
     /**
-     * メモが {max} 文字を超えている
-     */
-    INVALID_STOCK_MEMO(ErrorType.VALIDATION_ERROR, "max"),
-    /**
      * 調整後の在庫数が負になる
      */
     INSUFFICIENT_STOCK(ErrorType.BUSINESS_RULE_ERROR),
-    /**
-     * 運営者の調整で、注文に由来する理由を選んだ
-     */
-    ORDER_REASON_NOT_SELECTABLE(ErrorType.BUSINESS_RULE_ERROR),
     /**
      * 運営者の調整の後の在庫数が {max} を超える
      */

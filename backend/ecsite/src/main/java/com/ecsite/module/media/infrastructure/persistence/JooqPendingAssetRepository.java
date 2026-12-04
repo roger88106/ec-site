@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static com.ecsite.jooq.media.Tables.PENDING_ASSET;
@@ -32,12 +33,36 @@ class JooqPendingAssetRepository implements PendingAssetRepository {
      * {@inheritDoc}
      */
     @Override
-    public void insert(PendingAsset pendingAsset) {
-        dsl.insertInto(PENDING_ASSET)
+    public boolean insert(PendingAsset pendingAsset) {
+        return dsl.insertInto(PENDING_ASSET)
                 .set(PENDING_ASSET.ID, pendingAsset.id().value())
                 .set(PENDING_ASSET.STORAGE_KEY, pendingAsset.storageKey())
                 .set(PENDING_ASSET.PREPARED_AT, pendingAsset.preparedAt())
-                .execute();
+                // ID の重複だけを無視する ※配信のキーの重複は、別のアセットとの衝突なので無視せず、一意の制約の違反にする
+                .onConflict(PENDING_ASSET.ID)
+                .doNothing()
+                .execute() > 0;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Optional<PendingAsset> findById(AssetId id) {
+        return dsl.selectFrom(PENDING_ASSET)
+                .where(PENDING_ASSET.ID.eq(id.value()))
+                .fetchOptional(JooqPendingAssetRepository::toPendingAsset);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public boolean updatePreparedAt(AssetId id, Instant preparedAt) {
+        return dsl.update(PENDING_ASSET)
+                .set(PENDING_ASSET.PREPARED_AT, preparedAt)
+                .where(PENDING_ASSET.ID.eq(id.value()))
+                .execute() > 0;
     }
 
     /**

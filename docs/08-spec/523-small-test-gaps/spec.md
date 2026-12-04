@@ -170,7 +170,7 @@
   - 依存：なし
   - 範囲：`CarrierWebhookTest`、`JooqShipmentRepositoryTest`、`ShippingApiTest`、`DeliveryStatusChangedEventTest`、testFixtures の `TestCarrierTracking`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
-- [ ] **T523-01-09** reporting の単体テストを追加する（DC-523-7）。
+- [x] **T523-01-09** reporting の単体テストを追加する（DC-523-7）。
   - 依存：なし
   - 範囲：`ReportPeriodTest`、単体の `VariantSalesQueryTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する

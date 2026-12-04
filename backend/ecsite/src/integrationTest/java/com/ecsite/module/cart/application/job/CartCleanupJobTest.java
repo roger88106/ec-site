@@ -92,6 +92,16 @@ class CartCleanupJobTest {
      */
     private static final int SMALL_LIMIT = 2;
 
+    /**
+     * 保存期間を変えたジョブの保存期間（0 でない値）
+     */
+    private static final Duration RETENTION = Duration.ofDays(1);
+
+    /**
+     * 件数の上限（このテストのカートより多い）
+     */
+    private static final int DEFAULT_LIMIT = 1000;
+
     // ============================== Bean ==============================
 
     /**
@@ -189,6 +199,36 @@ class CartCleanupJobTest {
             // 確認：新しい方だけが、品目と共に残る
             assertThat(remaining(List.of(old, recent))).containsExactly(recent);
             assertThat(dsl.fetchCount(CART_ITEM, CART_ITEM.CART_ID.eq(recent))).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("AC-81 保存期間（1 日）がたっていないカートは、期限が切れていても残る")
+        void keepsExpiredCartWithinRetention() {
+            // 準備：ほかのテストが使わない古い時刻に変えたカートと、保存期間を 1 日にしたジョブ
+            var cart = cartWithItem(LONG_AGO);
+            var retained = jobWithRetention(RETENTION);
+
+            // 操作：期限から保存期間の 1 秒前に片付ける
+            clock.setInstant(LONG_AGO.plus(CART_LIFETIME).plus(RETENTION).minusSeconds(1));
+            retained.cleanUp();
+
+            // 確認：カートが残る
+            assertThat(remaining(List.of(cart))).containsExactly(cart);
+        }
+
+        @Test
+        @DisplayName("AC-81 期限から保存期間（1 日）がたったカートは削除される")
+        void deletesCartAfterRetention() {
+            // 準備：ほかのテストが使わない古い時刻に変えたカートと、保存期間を 1 日にしたジョブ
+            var cart = cartWithItem(LONG_AGO);
+            var retained = jobWithRetention(RETENTION);
+
+            // 操作：期限から保存期間の 1 秒後に片付ける
+            clock.setInstant(LONG_AGO.plus(CART_LIFETIME).plus(RETENTION).plusSeconds(1));
+            retained.cleanUp();
+
+            // 確認：カートがない
+            assertThat(remaining(List.of(cart))).isEmpty();
         }
     }
 
@@ -366,6 +406,16 @@ class CartCleanupJobTest {
      */
     private CartCleanupJob jobWithLimit(int limit) {
         return new CartCleanupJob(service, new CartCleanupProperties(Duration.ofHours(1), Duration.ZERO, limit), clock);
+    }
+
+    /**
+     * 保存期間を変えたジョブを作る（件数の上限は既定）。
+     *
+     * @param retention 保存期間（カートの期限から、削除するまでの時間）
+     * @return ジョブ
+     */
+    private CartCleanupJob jobWithRetention(Duration retention) {
+        return new CartCleanupJob(service, new CartCleanupProperties(Duration.ofHours(1), retention, DEFAULT_LIMIT), clock);
     }
 
     /**

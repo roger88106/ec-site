@@ -77,6 +77,16 @@ class JooqCartRepositoryTest {
      */
     private static final long VERSION_AFTER_ONE_CHANGE = 1;
 
+    /**
+     * ほかのテストが使わない古い時刻（削除の条件に当たるのを、このテストのカートだけにする）
+     */
+    private static final Instant LONG_AGO = Instant.parse("2000-01-01T00:00:00Z");
+
+    /**
+     * 1 回の削除の件数の上限（このテストのカートより多い）
+     */
+    private static final int DELETE_LIMIT = 10;
+
     // ============================== Bean ==============================
 
     /**
@@ -229,6 +239,39 @@ class JooqCartRepositoryTest {
             // 確認：バージョンは 5 で、最終更新日時は最後の変更の時刻
             assertThat(restored.version()).isEqualTo(VERSION_AFTER_FIVE_CHANGES);
             assertThat(restored.updatedAt()).isEqualTo(CHANGED_AT);
+        }
+    }
+
+    @Nested
+    @DisplayName("最後の変更の日時による削除")
+    class DeleteUpdatedBefore {
+
+        @Test
+        @DisplayName("最後の変更の日時が基準の日時と同じカートは、削除せずに残す")
+        void keepsCartUpdatedAtBoundary() {
+            // 準備：ほかのテストが使わない古い時刻に変えたカート
+            var cart = Cart.create(new CartId(UUID.randomUUID()), LONG_AGO);
+            repository.create(cart);
+
+            // 操作：最後の変更の日時と同じ時刻を基準に削除する
+            repository.deleteUpdatedBefore(LONG_AGO, DELETE_LIMIT);
+
+            // 確認：カートは残る
+            assertThat(repository.findById(cart.id())).isPresent();
+        }
+
+        @Test
+        @DisplayName("基準の日時より前に最後に変更したカートは、削除する")
+        void deletesCartUpdatedBeforeBoundary() {
+            // 準備：ほかのテストが使わない古い時刻に変えたカート
+            var cart = Cart.create(new CartId(UUID.randomUUID()), LONG_AGO);
+            repository.create(cart);
+
+            // 操作：最後の変更の日時の 1 秒後を基準に削除する
+            repository.deleteUpdatedBefore(LONG_AGO.plusSeconds(1), DELETE_LIMIT);
+
+            // 確認：カートは削除されている
+            assertThat(repository.findById(cart.id())).isEmpty();
         }
     }
 

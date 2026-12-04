@@ -76,6 +76,13 @@ class CartApiTest {
     private static final int MAX_ITEMS = 30;
 
     /**
+     * 1 つの品目に入れられる数量の上限
+     *
+     * <p>本番の定数 {@code Cart.MAX_QUANTITY} は非公開で見えないので、ここに置く。
+     */
+    private static final int MAX_QUANTITY = 10;
+
+    /**
      * 販売可能数を超えたときの、利用者へのメッセージ（在庫数を含まない）
      */
     private static final String EXCEEDS_STOCK_MESSAGE = "在庫が足りないため、この数量ではカートに入れられません。";
@@ -262,8 +269,9 @@ class CartApiTest {
             // 操作：範囲の外の数量を入れる
             var result = add(cartId, variant, quantity);
 
-            // 確認：拒否され、カートは空のまま
-            result.andExpect(status().isBadRequest());
+            // 確認：リクエストの形式の誤りとして拒否され、カートは空のまま
+            result.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
             assertThat(items()).isEmpty();
         }
 
@@ -463,8 +471,9 @@ class CartApiTest {
             // 操作：範囲の外の数量に変える
             var result = change(cartId, variant, quantity);
 
-            // 確認：拒否され、1 個のまま
-            result.andExpect(status().isBadRequest());
+            // 確認：リクエストの形式の誤りとして拒否され、1 個のまま
+            result.andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
             assertThat(items()).containsExactly(Map.entry(variant, 1));
         }
 
@@ -619,6 +628,60 @@ class CartApiTest {
             // 操作と確認：在庫 3 の範囲の 3 個に増やせる
             change(cartId, variant, 3).andExpect(status().isNoContent());
             assertThat(items()).containsExactly(Map.entry(variant, 3));
+        }
+    }
+
+    @Nested
+    @DisplayName("拒否された操作")
+    class RejectedOperation {
+
+        @Test
+        @DisplayName("数量が範囲の外で入れられなかったとき、カートの変更のイベントは発行されない")
+        void doesNotPublishWhenAddRejectedByQuantity() throws Exception {
+            // 準備：在庫のあるバリアント
+            var variant = stockedVariant(20);
+
+            // 操作：範囲の外の数量（上限を 1 つ超える）を入れる
+            add(cartId, variant, MAX_QUANTITY + 1).andExpect(status().isBadRequest());
+
+            // 確認：イベントは発行されない
+            assertThat(events.stream(CartChanged.class)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("存在しないカートに入れられなかったとき、カートの変更のイベントは発行されない")
+        void doesNotPublishWhenAddRejectedByUnknownCart() throws Exception {
+            // 準備：在庫のあるバリアント
+            var variant = stockedVariant(1);
+
+            // 操作：存在しないカートに入れる
+            add(UUID.randomUUID(), variant, 1).andExpect(status().isNotFound());
+
+            // 確認：イベントは発行されない
+            assertThat(events.stream(CartChanged.class)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("カートにない品目の数量を変えられなかったとき、カートの変更のイベントは発行されない")
+        void doesNotPublishWhenChangeRejectedByMissingItem() throws Exception {
+            // 準備：在庫はあるが、カートに入れていないバリアント
+            var variant = stockedVariant(3);
+
+            // 操作：カートにない品目の数量を変える
+            change(cartId, variant, 1).andExpect(status().isNotFound());
+
+            // 確認：イベントは発行されない
+            assertThat(events.stream(CartChanged.class)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("存在しないカートの品目を削除できなかったとき、カートの変更のイベントは発行されない")
+        void doesNotPublishWhenRemoveRejectedByUnknownCart() throws Exception {
+            // 操作：存在しないカートの品目を削除する
+            remove(UUID.randomUUID(), UUID.randomUUID()).andExpect(status().isNotFound());
+
+            // 確認：イベントは発行されない
+            assertThat(events.stream(CartChanged.class)).isEmpty();
         }
     }
 

@@ -138,7 +138,7 @@
 
 実装は実装役（汎用）に 1 タスクずつ任せる。
 
-- [ ] **T523-01-01** cart の統合テストを追加する（DC-523-1）。
+- [x] **T523-01-01** cart の統合テストを追加する（DC-523-1）。
   - 依存：なし
   - 範囲：`JooqCartRepositoryTest` か `CartCleanupJobTest`、`CartContentsApiTest`、`CartApiTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する

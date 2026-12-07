@@ -18,9 +18,9 @@
     "capture:docs": "playwright test -c playwright.docs.config.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.7",
-    "@playwright/test": "^1.65.0",
-    "@types/node": "^24.19.1",
+    "@biomejs/biome": "^2.6.10",
+    "@playwright/test": "^1.65.2",
+    "@types/node": "^24.19.4",
     "openapi-fetch": "^0.17.0",
     "openapi-typescript": "^7.13.0",
     "typescript": "~7.0.2"

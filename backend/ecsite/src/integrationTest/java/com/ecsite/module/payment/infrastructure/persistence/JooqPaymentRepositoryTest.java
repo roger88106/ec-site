@@ -1,5 +1,6 @@
 package com.ecsite.module.payment.infrastructure.persistence;
 
+import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.payment.application.model.view.AwaitingAuthorizationPaymentView;
@@ -39,6 +40,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
 import static com.ecsite.jooq.payment.Tables.PAYMENT_;
+import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -332,6 +334,23 @@ class JooqPaymentRepositoryTest {
             // 確認：この注文の期限切れのイベントだけ
             assertThat(events.stream(PaymentExpired.class)).extracting(PaymentExpired::orderId)
                     .containsExactly(payment.orderId());
+        }
+
+        @Test
+        @DisplayName("読み込んだ後に他で更新された支払を更新すると、同時更新のエラーになり、保存済みの内容は変わらない")
+        void rejectsStaleVersion() {
+            // 準備：保存した未払いの支払を 2 か所で読み、片方を先に更新する
+            var payment = savedPayment();
+            var stale = expired(payment);
+            repository.update(authorized(payment));
+
+            // 操作と確認：古いバージョンのままの更新は、同時更新のエラー
+            assertBusinessError(() -> repository.update(stale), CommonErrorCode.CONCURRENT_MODIFICATION);
+
+            // 確認：先の更新の内容のまま（与信済みで、バージョンは 1）
+            var restored = repository.findById(payment.id()).orElseThrow();
+            assertThat(restored.status()).isEqualTo(PaymentStatus.AUTHORIZED);
+            assertThat(restored.toSnapshot().version()).isEqualTo(VERSION_AFTER_UPDATE);
         }
     }
 

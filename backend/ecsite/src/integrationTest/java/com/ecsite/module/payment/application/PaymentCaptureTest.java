@@ -13,10 +13,13 @@ import com.ecsite.support.MutableClock;
 import com.ecsite.support.async.AsyncEvents;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.data.PaymentTestData;
+import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -103,6 +106,12 @@ class PaymentCaptureTest {
      */
     @Autowired
     AsyncEvents asyncEvents;
+
+    /**
+     * 取消・返金の依頼の処理を待つために、依頼の行を読む DB
+     */
+    @Autowired
+    DSLContext dsl;
 
     /**
      * 支払を進める補助
@@ -473,6 +482,23 @@ class PaymentCaptureTest {
             // 確認：決済サービスの売上確定を呼ばない
             assertThat(gateway.captureCallsOf(orderId)).isZero();
         }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = PaymentSummary.Status.class,
+                names = {"VOID_PENDING", "VOIDED", "NOT_PAID", "REFUND_PENDING", "REFUNDED"})
+        @DisplayName("BR-21 キャンセルした注文の支払（取消待ち・取消済み・支払なし・返金待ち・返金済み）は確定できない")
+        void rejectsCancelledPayment(PaymentSummary.Status status) {
+            // 準備：注文をキャンセルして、その状態にした支払と、決済サービスの売上確定の回数
+            var orderId = cancelledPayment(status);
+            var captureCallsBefore = gateway.captureCallsOf(orderId);
+
+            // 操作と確認：確定できない業務のエラー
+            assertBusinessError(() -> paymentApi.capture(new OrderId(orderId)), PaymentErrorCode.PAYMENT_NOT_CAPTURABLE);
+
+            // 確認：支払の状態は変わらず、決済サービスの売上確定を呼ばない
+            assertThat(payments.statusOf(orderId)).isEqualTo(status);
+            assertThat(gateway.captureCallsOf(orderId)).isEqualTo(captureCallsBefore);
+        }
     }
 
     // ============================== 確認の補助 ==============================
@@ -488,6 +514,37 @@ class PaymentCaptureTest {
     }
 
     // ============================== 準備の補助 ==============================
+
+    /**
+     * 注文をキャンセルし、支払が指定の状態になるまで進める。
+     *
+     * <p>取消待ち・返金待ちは、決済サービスの取消・返金を失敗させて、その状態に残す。
+     *
+     * @param status 支払の状態（取消待ち・取消済み・支払なし・返金待ち・返金済み）
+     * @return 注文 ID
+     */
+    private UUID cancelledPayment(PaymentSummary.Status status) {
+        var orderId = switch (status) {
+            case NOT_PAID -> payments.created(ORDERED_AT);
+            case VOID_PENDING, VOIDED -> payments.authorized(ORDERED_AT);
+            case REFUND_PENDING, REFUNDED -> payments.captured(ORDERED_AT);
+            default -> throw new IllegalArgumentException("キャンセルで進める状態ではない: " + status);
+        };
+        switch (status) {
+            case VOID_PENDING -> gateway.failNextVoids(1);
+            case REFUND_PENDING -> gateway.failNextRefunds(1);
+            default -> { }
+        }
+        transactionTemplate.executeWithoutResult(txStatus -> paymentApi.cancel(new OrderId(orderId)));
+        switch (status) {
+            case VOID_PENDING -> asyncEvents.awaitFailed(PaymentRequests.voidAuthorization(dsl, orderId));
+            case REFUND_PENDING -> asyncEvents.awaitFailed(PaymentRequests.refund(dsl, orderId));
+            case NOT_PAID -> asyncEvents.awaitHandled(PaymentRequests.of(dsl, orderId));
+            default -> await().atMost(TIMEOUT).until(() -> payments.statusOf(orderId) == status);
+        }
+        assertThat(payments.statusOf(orderId)).isEqualTo(status);
+        return orderId;
+    }
 
     /**
      * 売上確定の応答が届かず、照合を始めるまでの時間の後に、期限切れのジョブが売上確定済みにした支払を作る。

@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static com.ecsite.jooq.payment.Tables.PAYMENT_;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -331,6 +332,24 @@ class PaymentApiTest {
             // 確認：リポジトリから再取得した支払のバージョンが同じ
             assertThat(payments.versionOf(orderId)).isEqualTo(versionAfterFirst);
         }
+
+        @Test
+        @DisplayName("登録にない支払画面の与信の成功の通知は、例外にならず、どの支払も変えずに無視する")
+        void ignoresUnknownPage() {
+            // 準備：支払画面を開いた未払いの支払
+            var orderId = payments.created(ORDERED_AT);
+            payments.openPage(orderId);
+            var versionBefore = payments.versionOf(orderId);
+
+            // 操作：知らない支払画面の与信の成功の通知が届く
+            var unknownPageId = "cs_unknown_" + UUID.randomUUID();
+            assertThatCode(() -> receiver.authorized(unknownPageId, "pi_test_unknown")).doesNotThrowAnyException();
+
+            // 確認：開いた支払は未払いのままで、バージョンも進まず、イベントも出ない
+            assertThat(payments.statusOf(orderId)).isEqualTo(PaymentSummary.Status.UNPAID);
+            assertThat(payments.versionOf(orderId)).isEqualTo(versionBefore);
+            assertThat(authorizedEvents(orderId)).isEmpty();
+        }
     }
 
     @Nested
@@ -438,6 +457,50 @@ class PaymentApiTest {
             assertThat(summaries).extracting(PaymentSummary::orderId, PaymentSummary::status).containsExactlyInAnyOrder(
                     tuple(new OrderId(unpaid), PaymentSummary.Status.UNPAID),
                     tuple(new OrderId(authorized), PaymentSummary.Status.AUTHORIZED));
+        }
+
+        @Test
+        @DisplayName("支払える（未払いで期限の前の）注文だけを返し、支払のない注文は含まない")
+        void findsPayableOrderIds() {
+            // 準備：未払いの支払、与信済みの支払、支払のない注文
+            var unpaid = payments.created(ORDERED_AT);
+            var authorized = payments.authorized(ORDERED_AT);
+            var unknown = UUID.randomUUID();
+
+            // 操作：まとめて探す
+            var payable = paymentApi.findPayableOrderIds(List.of(new OrderId(unpaid), new OrderId(authorized), new OrderId(unknown)));
+
+            // 確認：未払いの注文だけ
+            assertThat(payable).containsExactly(new OrderId(unpaid));
+        }
+
+        @Test
+        @DisplayName("支払の期限ちょうどの未払いの注文は、支払えない")
+        void excludesUnpaidAtDeadline() {
+            // 準備：未払いの支払と、期限ちょうどの時計
+            var orderId = payments.created(ORDERED_AT);
+            clock.setInstant(DEADLINE);
+
+            // 操作と確認：期限ちょうどなら、返さない
+            assertThat(paymentApi.findPayableOrderIds(List.of(new OrderId(orderId)))).isEmpty();
+        }
+
+        @Test
+        @DisplayName("期限の 1 秒前の未払いの注文は、支払える")
+        void includesUnpaidJustBeforeDeadline() {
+            // 準備：未払いの支払と、期限の 1 秒前の時計
+            var orderId = payments.created(ORDERED_AT);
+            clock.setInstant(DEADLINE.minusSeconds(1));
+
+            // 操作と確認：期限の前なら、返す
+            assertThat(paymentApi.findPayableOrderIds(List.of(new OrderId(orderId)))).containsExactly(new OrderId(orderId));
+        }
+
+        @Test
+        @DisplayName("注文 ID がなければ、空を返す")
+        void returnsEmptyForEmptyInput() {
+            // 操作と確認：空の入力には、空
+            assertThat(paymentApi.findPayableOrderIds(List.of())).isEmpty();
         }
     }
 

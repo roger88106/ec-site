@@ -205,6 +205,20 @@ class OrderCancellationTest {
         }
 
         @Test
+        @DisplayName("AC-101 申請を承認すると、申請の判断の記録とキャンセルの記録に、承認した運営者が残る")
+        void recordsApprovingOperator() {
+            // 準備：キャンセル申請中の注文
+            var order = TestOrders.requested(ORDERED_AT);
+
+            // 操作：運営者が承認する
+            order.approveCancellation(OPERATOR, LATER);
+
+            // 確認：申請の判断にも、キャンセルにも、承認した運営者が残る
+            assertThat(order.cancellationRequest().decidedBy()).isEqualTo(OPERATOR);
+            assertThat(order.cancellation().cancelledBy()).isEqualTo(OPERATOR);
+        }
+
+        @Test
         @DisplayName("AC-105 キャンセル済みの注文の承認は、成功し、キャンセルの記録を変えない")
         void ignoresApprovalOfCancelledOrder() {
             // 準備：承認でキャンセルになった注文

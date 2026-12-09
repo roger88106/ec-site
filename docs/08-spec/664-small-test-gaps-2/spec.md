@@ -169,7 +169,7 @@
   - 依存：なし
   - 範囲：`JooqStockReservationRepositoryTest`、`JooqStockItemRepositoryTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
-- [ ] **T664-01-07** order の単体テストを追加する（DC-664-4）。
+- [x] **T664-01-07** order の単体テストを追加する（DC-664-4）。
   - 依存：なし
   - 範囲：`OrderCancellationTest`、`QuoteTest`、`QuoteItemTest`、`QuoteQueryServiceTest`、`OrderNumberTest`、`ShippingAddressTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する

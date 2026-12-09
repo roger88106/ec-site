@@ -55,6 +55,17 @@ class OrderNumberTest {
             // 確認：ランダムな部分が 6 桁
             assertThat(number.value()).isEqualTo("20261008-000007");
         }
+
+        @Test
+        @DisplayName("BR-10 ランダムな数字の上限（999999）でも、注文番号は 6 桁の形になる")
+        void keepsFormatAtRandomUpperBound() {
+            // 操作：乱数が上限の 999999 を返すときに、注文番号を作る
+            var number = OrderNumber.generate(ORDERED_AT, fixed(999_999));
+
+            // 確認：ランダムな部分が 6 桁のままで、形の検証も通る
+            assertThat(number.value()).isEqualTo("20261008-999999");
+            assertThat(OrderNumber.of(number.value())).isEqualTo(number);
+        }
     }
 
     @Nested

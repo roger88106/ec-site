@@ -8,8 +8,11 @@ import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.paging.PageRequest;
 import com.ecsite.module.inventory.application.model.view.StockAdjustmentView;
 import com.ecsite.module.inventory.application.port.StockQueryRepository;
+import com.ecsite.module.inventory.domain.InventoryErrorCode;
+import com.ecsite.module.inventory.domain.stock.StockAdjustment;
 import com.ecsite.module.inventory.domain.stock.StockAdjustmentReason;
 import com.ecsite.module.inventory.domain.stock.port.StockItemRepository;
+import com.ecsite.module.inventory.domain.stock.vo.StockAdjustmentId;
 import com.ecsite.module.inventory.support.ReservationTestData;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.async.AsyncEvents;
@@ -404,6 +407,23 @@ class StockOrderApiTest {
             assertThat(shortages).containsExactly(variant);
             assertThat(stockQueryRepository.findQuantity(variant)).isEmpty();
         }
+
+        @Test
+        @DisplayName("引当のある在庫を削除すると、その引当も削除される")
+        void deletesReservationsWithStock() {
+            // 準備：在庫数 5 のうち 2 を引き当てる
+            var variant = new VariantId(inventory.stockNewVariant(productId, STOCK_QUANTITY));
+            var holder = reserve(variant);
+
+            // 確認（前提）：持ち主の引当が 1 件ある
+            assertThat(dsl.fetchCount(STOCK_RESERVATION, STOCK_RESERVATION.HOLDER_ID.eq(holder.value()))).isEqualTo(1);
+
+            // 操作：在庫を削除する
+            stockItemRepository.deleteByProductId(new ProductId(productId));
+
+            // 確認：引当も削除される
+            assertThat(dsl.fetchCount(STOCK_RESERVATION, STOCK_RESERVATION.HOLDER_ID.eq(holder.value()))).isZero();
+        }
     }
 
     @Nested
@@ -495,6 +515,24 @@ class StockOrderApiTest {
 
         @ParameterizedTest(name = "数量 {0}")
         @ValueSource(ints = {0, -1})
+        @DisplayName("減算で、数量が 0 以下の品目があれば、拒否され、調整履歴が増えない")
+        void keepsAdjustmentsOnRejectedCommit(int quantity) {
+            // 準備：在庫数 5 のうち 2 を引き当てた持ち主と、数量が 0 以下の品目（どちらも調整履歴は準備の入荷の 1 件）
+            var variant = new VariantId(inventory.stockNewVariant(productId, STOCK_QUANTITY));
+            var invalid = new VariantId(inventory.stockNewVariant(productId, STOCK_QUANTITY));
+            var holder = reserve(variant);
+
+            // 操作と確認：拒否される
+            assertThatThrownBy(() -> commitInTransaction(holder, Map.of(variant, ORDER_QUANTITY, invalid, quantity), orderId, ORDER_NUMBER))
+                    .isInstanceOf(IllegalArgumentException.class);
+
+            // 確認：どちらの調整履歴も、準備の入荷の 1 件のまま
+            assertThat(adjustmentCount(variant)).isEqualTo(1);
+            assertThat(adjustmentCount(invalid)).isEqualTo(1);
+        }
+
+        @ParameterizedTest(name = "数量 {0}")
+        @ValueSource(ints = {0, -1})
         @DisplayName("戻しで、数量が 0 以下の品目があれば、プログラムの誤りとして拒否され、在庫数が変わらない")
         void rejectsRestore(int quantity) {
             // 準備：在庫数 3 の正常な品目と、数量が 0 以下の品目
@@ -508,6 +546,48 @@ class StockOrderApiTest {
             // 確認：どちらの在庫数も変わらない
             assertThat(stockQueryRepository.findQuantity(variant)).contains(3);
             assertThat(stockQueryRepository.findQuantity(invalid)).contains(3);
+        }
+
+        @ParameterizedTest(name = "数量 {0}")
+        @ValueSource(ints = {0, -1})
+        @DisplayName("戻しで、数量が 0 以下の品目があれば、拒否され、調整履歴が増えない")
+        void keepsAdjustmentsOnRejectedRestore(int quantity) {
+            // 準備：在庫数 3 の正常な品目と、数量が 0 以下の品目（どちらも調整履歴は準備の入荷の 1 件）
+            var variant = new VariantId(inventory.stockNewVariant(productId, 3));
+            var invalid = new VariantId(inventory.stockNewVariant(productId, 3));
+
+            // 操作と確認：拒否される
+            assertThatThrownBy(() -> restoreInTransaction(Map.of(variant, ORDER_QUANTITY, invalid, quantity), orderId, ORDER_NUMBER))
+                    .isInstanceOf(IllegalArgumentException.class);
+
+            // 確認：どちらの調整履歴も、準備の入荷の 1 件のまま
+            assertThat(adjustmentCount(variant)).isEqualTo(1);
+            assertThat(adjustmentCount(invalid)).isEqualTo(1);
+        }
+    }
+
+    @Nested
+    @DisplayName("在庫の一括調整")
+    class AdjustAll {
+
+        @Test
+        @DisplayName("2 件のうち 1 件の在庫が足りなければ、全体が取り消され、在庫数も調整履歴も変わらない")
+        void rollsBackAllWhenOneIsShort() {
+            // 準備：在庫数 5 と 1 の 2 品目（調整履歴は準備の入荷の 1 件ずつ）と、どちらも 2 を減らす調整
+            var plenty = new VariantId(inventory.stockNewVariant(productId, 5));
+            var scarce = new VariantId(inventory.stockNewVariant(productId, 1));
+            var adjustments = Map.of(plenty, orderAdjustment(-2), scarce, orderAdjustment(-2));
+
+            // 操作と確認：呼び出し側のトランザクションの中で呼ぶと、在庫が足りない品目で INSUFFICIENT_STOCK になる
+            assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> stockItemRepository.adjustAll(adjustments)))
+                    .isInstanceOfSatisfying(BusinessException.class, e ->
+                            assertThat(e.getErrorDetail().errorCode()).isEqualTo(InventoryErrorCode.INSUFFICIENT_STOCK.getCode()));
+
+            // 確認：足りる品目も含めて、在庫数が変わらず、調整履歴が増えない
+            assertThat(stockQueryRepository.findQuantity(plenty)).contains(5);
+            assertThat(stockQueryRepository.findQuantity(scarce)).contains(1);
+            assertThat(adjustmentCount(plenty)).isEqualTo(1);
+            assertThat(adjustmentCount(scarce)).isEqualTo(1);
         }
     }
 
@@ -576,6 +656,26 @@ class StockOrderApiTest {
         clock.setInstant(EXPIRES_AT.plusSeconds(1));
         reservations.reserve(new ReservationHolderId(UUID.randomUUID()), Map.of(scarce, 1), EXPIRES_AT.plus(Duration.ofMinutes(30)));
         return holder;
+    }
+
+    /**
+     * バリアントの調整履歴の件数を数える。
+     *
+     * @param variantId バリアント ID
+     * @return 調整履歴の件数
+     */
+    private int adjustmentCount(VariantId variantId) {
+        return stockQueryRepository.findAdjustments(variantId, PageRequest.of(1, 50)).orElseThrow().items().size();
+    }
+
+    /**
+     * 注文による調整を作る。
+     *
+     * @param delta 増減量
+     * @return 在庫調整
+     */
+    private StockAdjustment orderAdjustment(int delta) {
+        return StockAdjustment.forOrder(new StockAdjustmentId(UUID.randomUUID()), delta, StockAdjustmentReason.ORDER, orderId, ORDER_NUMBER, NOW);
     }
 
     /**

@@ -321,6 +321,26 @@ class InventoryApiTest {
 
         @ParameterizedTest(name = "「{0}」")
         @ValueSource(strings = {"ORDER", "ORDER_CANCELLATION"})
+        @DisplayName("AC-107 注文に由来する理由の調整を拒否したときのエラーコードは INVALID_REQUEST")
+        void rejectsOrderReasonsWithErrorCode(String reason) throws Exception {
+            // 操作と確認：INVALID_REQUEST
+            adjust(variantId, 1, reason, null)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+        }
+
+        @Test
+        @DisplayName("AC-46 メモなしで調整すると、応答のメモは null で、理由は選んだ値")
+        void adjustsWithoutMemo() throws Exception {
+            // 操作と確認：メモは null、理由は入荷
+            adjust(variantId, 1, "ARRIVAL", null)
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.memo").value(nullValue()))
+                    .andExpect(jsonPath("$.reason").value("ARRIVAL"));
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @ValueSource(strings = {"ORDER", "ORDER_CANCELLATION"})
         @DisplayName("AC-107 注文に由来する理由の調整では、在庫数は変わらない")
         void keepsQuantityForOrderReasons(String reason) throws Exception {
             // 操作：注文に由来する理由で調整を送る

@@ -162,6 +162,35 @@ class StockReservationApiTest {
             // 操作と確認：販売可能数が在庫数と同じ 5
             assertThat(api.sellableQuantities(List.of(variant), null)).containsEntry(variant, 5);
         }
+
+        @Test
+        @DisplayName("BR-11 期限の 1 秒前の引当は、販売可能数の計算に含める")
+        void countsReservationOneSecondBeforeExpiry() {
+            // 準備：在庫数 5 のうち 2 を引き当て、期限の 1 秒前になる
+            var variant = new VariantId(inventory.stockNewVariant(productId, 5));
+            reserveInTransaction(new ReservationHolderId(UUID.randomUUID()), Map.of(variant, 2), EXPIRES_AT);
+            clock.setInstant(EXPIRES_AT.minusSeconds(1));
+
+            // 操作と確認：販売可能数が 3（引当を数える）
+            assertThat(api.sellableQuantities(List.of(variant), null)).containsEntry(variant, 3);
+        }
+
+        @Test
+        @DisplayName("AC-84 期限が切れた後に同じ持ち主が再び引き当てると、新しい引当の分だけ販売可能数が減る")
+        void reservesAgainAfterExpiry() {
+            // 準備：在庫数 5 のうち 2 を引き当て、期限が切れる
+            var variant = new VariantId(inventory.stockNewVariant(productId, 5));
+            var holder = new ReservationHolderId(UUID.randomUUID());
+            reserveInTransaction(holder, Map.of(variant, 2), EXPIRES_AT);
+            clock.setInstant(EXPIRES_AT);
+
+            // 操作：同じ持ち主が 1 を引き当てる
+            var shortages = reserveInTransaction(holder, Map.of(variant, 1), EXPIRES_AT.plus(Duration.ofMinutes(15)));
+
+            // 確認：引き当てられ、販売可能数が 4（新しい引当の 1 だけ減る）
+            assertThat(shortages).isEmpty();
+            assertThat(api.sellableQuantities(List.of(variant), null)).containsEntry(variant, 4);
+        }
     }
 
     @Nested

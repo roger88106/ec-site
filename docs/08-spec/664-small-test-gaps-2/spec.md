@@ -161,7 +161,7 @@
   - 依存：なし
   - 範囲：`DbErrorDetailLogTest`、`ErrorResponseTest`、`DbConflictResponseTest` と、そのテスト用のコントローラー
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
-- [ ] **T664-01-05** inventory の API とイベントの統合テストを追加する（DC-664-3）。
+- [x] **T664-01-05** inventory の API とイベントの統合テストを追加する（DC-664-3）。
   - 依存：なし
   - 範囲：`StockOrderApiTest`、`StockReservationApiTest`、`InventoryApiTest`、`CatalogEventHandlerTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する

@@ -297,6 +297,26 @@ class CatalogEventHandlerTest {
             await().atMost(TIMEOUT).until(() -> stockCount(first) == 0);
             assertThat(stockCount(other)).isEqualTo(1);
         }
+
+        @Test
+        @DisplayName("同じ商品の削除のイベントを 2 回受けても、例外にならず、イベントの処理が終わる")
+        void handlesDeletionTwice() {
+            // 準備：在庫のある商品の削除のイベント
+            var productId = UUID.randomUUID();
+            var variantId = UUID.randomUUID();
+            register(productId, variantId);
+            var first = ProductDeleted.of(NOW, new ProductId(productId));
+            var second = ProductDeleted.of(NOW.plusSeconds(1), new ProductId(productId));
+
+            // 操作：同じ商品の削除のイベントを 2 回発行する（記録を別にするため、発生時刻をずらす）
+            publish(first);
+            publish(second);
+
+            // 確認：どちらのリスナーも失敗せずに終わり（失敗すると未完了で残る）、在庫が消えている
+            asyncEvents.awaitPublishedThenHandled(first::equals);
+            asyncEvents.awaitPublishedThenHandled(second::equals);
+            assertThat(stockCount(variantId)).isZero();
+        }
     }
 
     @Nested

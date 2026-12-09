@@ -157,7 +157,7 @@
   - 依存：なし
   - 範囲：`MoneyTest`、`CurrentOperatorTest`（新規）、`MessageResolverTest`（新規）、`ErrorDetailTest`（新規）
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
-- [ ] **T664-01-04** common の統合テストを追加する（DC-664-2）。
+- [x] **T664-01-04** common の統合テストを追加する（DC-664-2）。
   - 依存：なし
   - 範囲：`DbErrorDetailLogTest`、`ErrorResponseTest`、`DbConflictResponseTest` と、そのテスト用のコントローラー
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する

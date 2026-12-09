@@ -2,6 +2,7 @@ package com.ecsite.common.error;
 
 import com.ecsite.common.persistence.ConstraintViolationTranslator;
 import com.ecsite.support.config.IntegrationTest;
+import com.jayway.jsonpath.JsonPath;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -105,6 +106,22 @@ class DbErrorDetailLogTest {
         // 確認：想定外のエラーのログはあるが、行の値は出ない
         assertThat(output.getAll()).contains("システムエラーが発生しました。").contains("db_error_detail_check_code_key");
         assertThat(output.getAll()).doesNotContain(ROW_VALUE);
+    }
+
+    @Test
+    @DisplayName("想定外の例外を記録する error のログに、応答と同じ traceId が出る")
+    void unexpectedErrorLogHasResponseTraceId(CapturedOutput output) throws Exception {
+        // 操作：想定外のエラー（500）を起こし、応答の traceId を読む
+        var response = mockMvc.perform(get(BASE + "/raw")).andExpect(status().isInternalServerError())
+                .andReturn().getResponse().getContentAsString();
+        String traceId = JsonPath.read(response, "$.traceId");
+
+        // 確認：error のログの行に、同じ traceId がある
+        var line = output.getAll().lines()
+                .filter(l -> l.contains("システムエラーが発生しました。"))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("システムエラーのログの行がない"));
+        assertThat(line).contains("ERROR", "traceId=" + traceId);
     }
 
     // ============================== テスト用の Controller ==============================

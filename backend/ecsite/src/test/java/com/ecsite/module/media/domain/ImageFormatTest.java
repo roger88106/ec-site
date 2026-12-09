@@ -205,6 +205,8 @@ class ImageFormatTest {
                 Arguments.of("動画の ftyp（isom）", ftyp("isom", "isom", "mp41")),
                 Arguments.of("QuickTime の ftyp", ftyp("qt  ", "qt  ")),
                 Arguments.of("ftyp の途中で切れたもの", bytes(0, 0, 0, 0x1C, 'f', 't', 'y')),
+                Arguments.of("RIFF で始まる AVI", bytes('R', 'I', 'F', 'F', 36, 0, 0, 0, 'A', 'V', 'I', ' ')),
+                Arguments.of("RIFF で始まる WAV", bytes('R', 'I', 'F', 'F', 36, 0, 0, 0, 'W', 'A', 'V', 'E')),
                 Arguments.of("GIF", bytes('G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0, 0)),
                 Arguments.of("空", new byte[0]));
     }

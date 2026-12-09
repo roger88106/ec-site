@@ -4,6 +4,7 @@ import com.ecsite.common.model.id.OrderId;
 import com.ecsite.module.shipping.api.ShippingApi;
 import com.ecsite.module.shipping.api.model.ShipmentSummary;
 import com.ecsite.module.shipping.domain.Carrier;
+import com.ecsite.module.shipping.domain.ShippingErrorCode;
 import com.ecsite.module.shipping.event.DeliveryStatusChanged;
 import com.ecsite.module.shipping.event.DeliveryStatusChanged.Status;
 import com.ecsite.module.shipping.infrastructure.mock.MockCarrier;
@@ -24,6 +25,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
+import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -199,6 +201,45 @@ class DeliveryStatusChangedEventTest {
                     .containsExactly(
                             tuple(orderId, null, Status.SHIPPED, NOW),
                             tuple(orderId, Status.SHIPPED, Status.DELIVERED, minutes(3)));
+        }
+
+        @Test
+        @DisplayName("返送の後に、配達完了の通知が届いても、イベントが出ない")
+        void doesNotEmitOnDeliveredAfterReturned() throws Exception {
+            // 準備：出荷を作り、3 分後に返品を通知する
+            var orderId = new OrderId(UUID.randomUUID());
+            shippingApi.create(orderId, ShipmentSummary.Carrier.YAMATO, TRACKING_NUMBER, NOW);
+            at(3);
+            notifyStatus("返品");
+
+            // 操作：4 分後に、配達完了を通知する
+            at(4);
+            notifyStatus("配達完了");
+
+            // 確認：作成と、返送のイベントだけ
+            assertThat(events.stream(DeliveryStatusChanged.class))
+                    .extracting(DeliveryStatusChanged::orderId, DeliveryStatusChanged::from, DeliveryStatusChanged::to,
+                            DeliveryStatusChanged::occurredAt)
+                    .containsExactly(
+                            tuple(orderId, null, Status.SHIPPED, NOW),
+                            tuple(orderId, Status.SHIPPED, Status.RETURNED, minutes(3)));
+        }
+
+        @Test
+        @DisplayName("同じ注文の出荷を重ねて作ろうとしても、2 回目ではイベントが出ない")
+        void doesNotEmitOnDuplicateCreate() {
+            // 準備：出荷を作る
+            var orderId = new OrderId(UUID.randomUUID());
+            shippingApi.create(orderId, ShipmentSummary.Carrier.YAMATO, TRACKING_NUMBER, NOW);
+
+            // 操作：同じ注文に、もう一度作ろうとする（業務のエラーになる）
+            assertBusinessError(() -> shippingApi.create(orderId, ShipmentSummary.Carrier.SAGAWA, "112233445566", NOW),
+                    ShippingErrorCode.SHIPMENT_ALREADY_EXISTS);
+
+            // 確認：1 回目の作成のイベントだけ
+            assertThat(events.stream(DeliveryStatusChanged.class))
+                    .extracting(DeliveryStatusChanged::orderId, DeliveryStatusChanged::from, DeliveryStatusChanged::to)
+                    .containsExactly(tuple(orderId, null, Status.SHIPPED));
         }
     }
 

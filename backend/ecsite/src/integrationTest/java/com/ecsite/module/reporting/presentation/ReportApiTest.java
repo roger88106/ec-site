@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -254,6 +255,22 @@ class ReportApiTest {
             // 操作と確認：入力の誤り
             mockMvc.perform(get(REPORTS + "/sales-trend?" + APRIL))
                     .andExpect(status().isBadRequest());
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @ValueSource(strings = {
+                "to=2031-04-30&granularity=MONTH&basis=ORDER",
+                "from=2031-04-01&granularity=MONTH&basis=ORDER",
+                "from=2031-4-1&to=2031-04-30&granularity=MONTH&basis=ORDER",
+                "from=2031-04-01&to=2031-04-31&granularity=MONTH&basis=ORDER",
+                "from=20310401&to=2031-04-30&granularity=MONTH&basis=ORDER",
+        })
+        @DisplayName("注文基準を明示しても、from か to がなければ、または日付の形が誤っていれば 400")
+        void orderBasisWithInvalidPeriod(String query) throws Exception {
+            // 操作と確認：入力の誤り（エラーコードは今の値で固定する）
+            mockMvc.perform(get(REPORTS + "/sales-trend?" + query))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
         }
     }
 

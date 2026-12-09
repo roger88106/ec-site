@@ -85,6 +85,25 @@ class JooqShipmentRepositoryTest {
         }
 
         @Test
+        @DisplayName("BR-19 上限（30 桁）の送り状番号の出荷を保存すると、そのまま再取得でき、配送業者と送り状番号で引ける")
+        void savesAndFindsMaxLengthTrackingNumber() {
+            // 準備：上限の桁数の送り状番号の出荷
+            var digits = "7".repeat(TrackingNumber.MAX_LENGTH);
+            var shipment = shipment(new OrderId(UUID.randomUUID()), Carrier.YAMATO, digits);
+
+            // 操作：保存する
+            repository.insert(shipment);
+
+            // 確認：桁数が上限で、注文 ID でも、配送業者と送り状番号でも同じ出荷を引ける
+            assertThat(digits).hasSize(TrackingNumber.MAX_LENGTH);
+            assertThat(repository.findAllByOrderIds(List.of(shipment.orderId())))
+                    .singleElement()
+                    .satisfies(found -> assertThat(found.trackingNumber().value()).isEqualTo(digits));
+            assertThat(repository.findAllByTrackingForUpdate(Carrier.YAMATO, TrackingNumber.of(digits)))
+                    .extracting(Shipment::id).containsExactly(shipment.id());
+        }
+
+        @Test
         @DisplayName("BR-23 同じ注文に出荷を重ねて保存すると、業務のエラーになる")
         void rejectsSecondShipmentForOrder() {
             // 準備：出荷を保存する

@@ -71,4 +71,17 @@ class ShippingPropertiesTest {
         var actual = name.equals("occurred-at-max-age") ? properties.occurredAtMaxAge() : properties.occurredAtFutureTolerance();
         assertThat(actual).isEqualTo(Duration.ofMillis(1));
     }
+
+    @Test
+    @DisplayName("文字列にした結果に、通知の秘密の鍵を含まない")
+    void toStringDoesNotContainWebhookSecret() {
+        // 準備：特徴のある秘密の鍵を持つ設定
+        var properties = new ShippingProperties("s3cr3t-key-value", Duration.ofDays(30), Duration.ofMinutes(5));
+
+        // 操作：文字列にする
+        var actual = properties.toString();
+
+        // 確認：秘密の鍵を含まない
+        assertThat(actual).doesNotContain("s3cr3t-key-value");
+    }
 }

@@ -8,6 +8,7 @@ import com.ecsite.module.shipping.domain.Carrier;
 import com.ecsite.module.shipping.domain.DeliveryStatus;
 import com.ecsite.module.shipping.domain.ShippingErrorCode;
 import com.ecsite.module.shipping.infrastructure.mock.TestCarrierTracking;
+import com.ecsite.support.MutableClock;
 import com.ecsite.support.async.AsyncEvents;
 import com.ecsite.support.config.IntegrationTest;
 import org.jooq.DSLContext;
@@ -20,10 +21,12 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Predicate;
 
 import static com.ecsite.jooq.shipping.Tables.SHIPMENT;
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
@@ -88,6 +91,9 @@ class ShippingApiTest {
 
     @Autowired
     AsyncEvents asyncEvents;
+
+    @Autowired
+    MutableClock clock;
 
     // ============================== テスト ==============================
 
@@ -240,6 +246,32 @@ class ShippingApiTest {
             // 確認：最初の出荷の依頼が処理された後も、作れなかった出荷の追跡は始まっていない
             asyncEvents.awaitPublishedThenHandled(event -> TrackingRequests.isFor(event, List.of("88832223", "88845556")));
             assertThat(tracking.started()).doesNotContain(new TestCarrierTracking.Started(Carrier.SAGAWA, "88845556"));
+        }
+
+        @Test
+        @DisplayName("AC-174 追跡の開始が失敗しても出荷は残り、イベントを再発行すると追跡が始まる")
+        void startsTrackingByResubmissionWhenStartFails() {
+            // 準備：この送り状番号を追跡する最初の 1 回だけ、失敗させる
+            var orderId = new OrderId(UUID.randomUUID());
+            var started = new TestCarrierTracking.Started(Carrier.YAMATO, "88962223");
+            Predicate<Object> requested = event -> TrackingRequests.isFor(event, List.of("88962223"));
+            tracking.failNextStart("88962223", new IllegalStateException("connection refused"));
+
+            // 操作：出荷を作り、追跡の開始の失敗を待つ
+            createShipment(orderId, ShipmentSummary.Carrier.YAMATO, "8896-2223", SHIPPED_AT);
+            asyncEvents.awaitFailed(requested);
+
+            // 確認：出荷は残り、追跡は始まっていない
+            assertThat(shippingApi.find(List.of(orderId))).extracting(ShipmentSummary::orderId).containsExactly(orderId);
+            assertThat(tracking.started()).doesNotContain(started);
+
+            // 操作：再発行のジョブと同じく、発行から 5 分より前のこのテストのイベントを再発行する
+            clock.advance(Duration.ofMinutes(6));
+            asyncEvents.resubmit(requested);
+
+            // 確認：追跡が始まり、イベントが完了する
+            asyncEvents.awaitHandled(requested);
+            assertThat(tracking.started()).contains(started);
         }
 
         @Test

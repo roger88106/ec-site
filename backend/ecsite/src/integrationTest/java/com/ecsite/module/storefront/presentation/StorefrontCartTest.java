@@ -25,6 +25,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
+import static com.ecsite.jooq.catalog.Tables.VARIANT;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
@@ -327,6 +329,50 @@ class StorefrontCartTest {
         }
 
         @Test
+        @DisplayName("AC-80 公開期間が終わった商品の品目は、購入できないと示され、合計に含めず、注文できない")
+        void marksItemWhosePublicationEnded() throws Exception {
+            // 準備：公開期間の終わりを 1 日後に設定した商品と、買える商品を入れたカート
+            var ended = catalog.product(standard, "期間が終わる", 1000).publish();
+            var ok = catalog.product(standard, "買える", 1000).publish();
+            inventory.stock(ended.variantIds.getFirst(), 5);
+            inventory.stock(ok.variantIds.getFirst(), 5);
+            add(ended.variantIds.getFirst(), 1);
+            add(ok.variantIds.getFirst(), 1);
+            var publishEnd = clock.instant().plus(Duration.ofDays(1));
+            ended.period(null, publishEnd);
+
+            // 操作：公開期間の終わりの日時ちょうどになる
+            clock.setInstant(publishEnd);
+
+            // 確認：期間が終わった品目は購入できず、合計は買える品目だけで、注文できない
+            showCart()
+                    .andExpect(jsonPath("$.items[*].purchasable", contains(false, true)))
+                    .andExpect(jsonPath("$.items[*].unpurchasableReason", contains("NOT_SHOWN", null)))
+                    .andExpect(jsonPath("$.amounts.itemsTotal").value(1100))
+                    .andExpect(jsonPath("$.orderable").value(false));
+        }
+
+        @Test
+        @DisplayName("AC-80 存在しなくなったバリアントの品目は、品目に含めず、合計に含めず、注文できない")
+        void omitsItemOfDeletedVariant() throws Exception {
+            // 準備：2 つのバリアントを持つ商品の 1 つ目と、買える商品を入れたカート。1 つ目のバリアントを削除する
+            var product = catalog.product(standard, "削除する", 1000, "色").variant("白").variant("黒").publish();
+            var ok = catalog.product(standard, "買える", 1000).publish();
+            inventory.stock(product.variantIds.getFirst(), 5);
+            inventory.stock(ok.variantIds.getFirst(), 5);
+            add(product.variantIds.getFirst(), 1);
+            add(ok.variantIds.getFirst(), 1);
+            removeVariant(product.variantIds.getFirst());
+
+            // 操作と確認：削除したバリアントの品目は出ず、合計は買える品目だけで、注文できない
+            showCart()
+                    .andExpect(jsonPath("$.items", hasSize(1)))
+                    .andExpect(jsonPath("$.items[0].variantId").value(ok.variantIds.getFirst().toString()))
+                    .andExpect(jsonPath("$.amounts.itemsTotal").value(1100))
+                    .andExpect(jsonPath("$.orderable").value(false));
+        }
+
+        @Test
         @DisplayName("AC-80 購入できなくなった品目は、合計に含めない")
         void excludesFromTotals() throws Exception {
             // 準備：購入できない 4 品目と、税込 1,100 円を 2 つの買える品目のカート
@@ -478,6 +524,18 @@ class StorefrontCartTest {
         suspended.suspend(0);
         inventory.adjust(soldOut.variantIds.getFirst(), -3);
         inventory.adjust(short_.variantIds.getFirst(), -2);
+    }
+
+    /**
+     * バリアントの行を削除し、行がないことを確認する。
+     *
+     * <p>表示されたことのある商品のバリアントは、管理の API では削除できないので、DB から直接削除する。
+     *
+     * @param variantId バリアント ID
+     */
+    private void removeVariant(UUID variantId) {
+        dsl.deleteFrom(VARIANT).where(VARIANT.ID.eq(variantId)).execute();
+        assertThat(dsl.fetchCount(VARIANT, VARIANT.ID.eq(variantId))).isZero();
     }
 
     /**

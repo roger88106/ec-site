@@ -136,6 +136,21 @@ class VariantSalesQueryTest {
         }
 
         @Test
+        @DisplayName("販売数量が同じとき、商品カタログにないバリアントの行は、カタログのバリアントの後ろに並ぶ")
+        void placesUncatalogedVariantAfterCatalogedOnTie() {
+            // 準備：写しにだけあり、商品カタログにないバリアントを、黒・M と同じ 5 枚で加える
+            var uncataloged = UUID.randomUUID();
+            new ReportTestData(dsl).order("ACCEPTED", "2031-04-09").line(shirt.id, uncataloged, 5).insert();
+
+            // 操作：注文基準で集計する
+            var report = service.variants(query(Basis.ORDER, false));
+
+            // 確認：数量の降順で、同じ 5 枚では黒・M が先、カタログにないバリアントが後ろ
+            assertThat(report.variants()).extracting(VariantSales::variantId)
+                    .containsExactly(new VariantId(blackM()), new VariantId(uncataloged), new VariantId(whiteM()), new VariantId(whiteL()));
+        }
+
+        @Test
         @DisplayName("AC-202 バリアントに、バリアント品番と軸の値を添える")
         void addsVariantCodeAndAxisValues() {
             // 操作：注文基準で集計する

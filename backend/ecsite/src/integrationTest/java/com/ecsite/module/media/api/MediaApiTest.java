@@ -6,13 +6,16 @@ import com.ecsite.common.persistence.AdvisoryLockSpace;
 import com.ecsite.common.persistence.AdvisoryLocks;
 import com.ecsite.module.media.api.model.ImageUpload;
 import com.ecsite.module.media.api.model.PreparedImage;
+import com.ecsite.module.media.application.AssetReleases;
 import com.ecsite.module.media.application.MediaService;
 import com.ecsite.module.media.application.port.ImageConverter;
 import com.ecsite.module.media.application.port.ObjectStorage;
 import com.ecsite.module.media.application.port.PendingAssetRepository;
+import com.ecsite.module.media.domain.ImageFormat;
 import com.ecsite.module.media.domain.MediaErrorCode;
 import com.ecsite.support.LogCapture;
 import com.ecsite.support.MutableClock;
+import com.ecsite.support.async.AsyncEvents;
 import com.ecsite.support.async.Concurrently;
 import com.ecsite.support.async.LockWaits;
 import com.ecsite.support.config.IntegrationTest;
@@ -45,6 +48,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -57,6 +61,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Predicate;
 
 import static com.ecsite.jooq.common.Tables.EVENT_PUBLICATION;
 import static com.ecsite.jooq.media.Tables.ASSET;
@@ -93,7 +98,7 @@ class MediaApiTest {
     /**
      * 画像の大きさの上限（10MB）
      */
-    private static final int MAX_BYTES = 10 * 1024 * 1024;
+    private static final int MAX_BYTES = Math.toIntExact(ImageFormat.MAX_BYTES);
 
     /**
      * 対象外の形式のファイルの先頭
@@ -170,6 +175,9 @@ class MediaApiTest {
 
     @Autowired
     MutableClock clock;
+
+    @Autowired
+    AsyncEvents asyncEvents;
 
     @BeforeEach
     void setUp() {
@@ -485,6 +493,90 @@ class MediaApiTest {
 
             // 操作と確認：別の範囲から用意すると、業務のエラー IMAGE_UPLOAD_NOT_FOUND で拒否される
             assertBusinessError(() -> media.prepareImage(scope(), upload.uploadId()), MediaErrorCode.IMAGE_UPLOAD_NOT_FOUND);
+        }
+
+        @Test
+        @DisplayName("AC-39 ちょうど 10MB のファイルは、大きさで拒否せず、用意できる")
+        void preparesFileOfMaxSize() throws Exception {
+            // 準備：PNG の後ろを埋めた、上限と同じ大きさのファイルを、アップロードのバケットに直接置く
+            var scope = scope();
+            var uploadId = putIncoming(scope, pngPaddedTo(MAX_BYTES));
+
+            // 操作：用意する
+            var prepared = media.prepareImage(scope, uploadId);
+
+            // 確認：配信のバケットにファイルがある
+            var storageKey = storageKeyOf(prepared.assetId());
+            assertThat(storageKey).startsWith("assets/");
+            assertThat(getPublished(storageKey).statusCode()).isEqualTo(200);
+
+            // 後片付け：配信のファイルを削除する
+            media.discardImage(prepared);
+        }
+
+        @Test
+        @DisplayName("変換できないファイルを拒否したとき、配信のバケットに書かない")
+        void doesNotPublishUnconvertibleFile() throws Exception {
+            // 準備：壊れた HEIC をアップロードする
+            var scope = scope();
+            var upload = uploaded(scope, "image/heic", TestImages.of("broken.heic"));
+
+            // 操作：用意する
+            assertBusinessError(() -> media.prepareImage(scope, upload.uploadId()), MediaErrorCode.IMAGE_CONVERSION_FAILED);
+
+            // 確認：配信のバケットに書いていない
+            verify(storage, never()).putPublished(anyString(), any(), anyString());
+        }
+
+        @Test
+        @DisplayName("中身が対象の画像でないファイルを拒否したとき、配信のバケットに書かない")
+        void doesNotPublishInvalidFile() throws Exception {
+            // 準備：GIF を PNG と申告してアップロードする
+            var scope = scope();
+            var upload = uploaded(scope, PNG_TYPE, GIF);
+
+            // 操作：用意する
+            assertBusinessError(() -> media.prepareImage(scope, upload.uploadId()), MediaErrorCode.INVALID_IMAGE_FILE);
+
+            // 確認：配信のバケットに書いていない
+            verify(storage, never()).putPublished(anyString(), any(), anyString());
+        }
+
+        @Test
+        @DisplayName("10MB を超えるファイルを拒否したとき、配信のバケットに書かない")
+        void doesNotPublishOversizedFile() {
+            // 準備：PNG で始まる、上限より 1 バイト大きいファイルを、アップロードのバケットに直接置く
+            var scope = scope();
+            var uploadId = putIncoming(scope, pngPaddedTo(MAX_BYTES + 1));
+
+            // 操作：用意する
+            assertBusinessError(() -> media.prepareImage(scope, uploadId), MediaErrorCode.IMAGE_TOO_LARGE);
+
+            // 確認：配信のバケットに書いていない
+            verify(storage, never()).putPublished(anyString(), any(), anyString());
+        }
+
+        @Test
+        @DisplayName("受け付けていない uploadId を拒否したとき、配信のバケットに書かない")
+        void doesNotPublishUnknownUploadId() {
+            // 操作：用意する
+            assertBusinessError(() -> media.prepareImage(scope(), new UploadId(UUID.randomUUID())), MediaErrorCode.IMAGE_UPLOAD_NOT_FOUND);
+
+            // 確認：配信のバケットに書いていない
+            verify(storage, never()).putPublished(anyString(), any(), anyString());
+        }
+
+        @Test
+        @DisplayName("別の範囲のアップロードを拒否したとき、配信のバケットに書かない")
+        void doesNotPublishUploadOfOtherScope() throws Exception {
+            // 準備：ある範囲でアップロードする
+            var upload = uploaded(scope(), PNG_TYPE, TestImages.png());
+
+            // 操作：別の範囲から用意する
+            assertBusinessError(() -> media.prepareImage(scope(), upload.uploadId()), MediaErrorCode.IMAGE_UPLOAD_NOT_FOUND);
+
+            // 確認：配信のバケットに書いていない
+            verify(storage, never()).putPublished(anyString(), any(), anyString());
         }
     }
 
@@ -1301,6 +1393,31 @@ class MediaApiTest {
         }
 
         @Test
+        @DisplayName("手放した後に配信のファイルの削除が失敗しても、イベントを再発行すると、ファイルが消える")
+        void deletesFileByResubmissionWhenDeleteFails() throws Exception {
+            // 準備：登録したアセットと、その配信の URL。最初の削除だけ失敗させる
+            var assetId = confirmed();
+            var url = media.urls(List.of(assetId)).get(assetId);
+            doThrow(SdkClientException.create("connection refused")).doCallRealMethod().when(storage).deletePublished(storageKeyOf(assetId));
+            Predicate<Object> released = event -> AssetReleases.isFor(event, assetId);
+
+            // 操作：トランザクションの中で手放し、削除の失敗を待つ
+            transactionTemplate.executeWithoutResult(status -> media.release(List.of(assetId)));
+            asyncEvents.awaitFailed(released);
+
+            // 確認：配信のファイルが残っている
+            assertThat(get(url).statusCode()).isEqualTo(200);
+
+            // 操作：再発行のジョブと同じく、発行から 5 分より前のこのテストのイベントを再発行する
+            clock.advance(Duration.ofMinutes(6));
+            asyncEvents.resubmit(released);
+
+            // 確認：配信のファイルが消え、イベントが完了する
+            await().atMost(TIMEOUT).untilAsserted(() -> assertThat(get(url).statusCode()).isEqualTo(404));
+            asyncEvents.awaitHandled(released);
+        }
+
+        @Test
         @DisplayName("すでにないアセットを手放しても成功する")
         void ignoresReleasedAsset() throws Exception {
             // 準備：登録して、手放したアセット
@@ -1468,6 +1585,33 @@ class MediaApiTest {
             return invocation.callRealMethod();
         }).when(storage).putPublished(anyString(), any(), anyString());
         return storageKeys;
+    }
+
+    /**
+     * PNG の後ろを 0 で埋めて、指定の大きさにする。
+     *
+     * @param size 大きさ（バイト）
+     * @return ファイルの中身
+     */
+    private static byte[] pngPaddedTo(int size) {
+        var body = new byte[size];
+        var png = TestImages.png();
+        System.arraycopy(png, 0, body, 0, png.length);
+        return body;
+    }
+
+    /**
+     * 受付を通さずに、アップロードのバケットへファイルを直接置く。
+     *
+     * @param scope 範囲
+     * @param body  ファイルの中身
+     * @return 受付 ID
+     */
+    private UploadId putIncoming(String scope, byte[] body) {
+        var uploadId = new UploadId(UUID.randomUUID());
+        s3.putObject(request -> request.bucket(TestcontainersConfig.INCOMING_BUCKET).key(scope + "/" + uploadId.value()),
+                RequestBody.fromBytes(body));
+        return uploadId;
     }
 
     /**

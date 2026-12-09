@@ -94,7 +94,7 @@
 | まとまり | ファイル |
 |----------|----------|
 | テスト | 下の tasks の範囲のファイル。統合テストは `backend/ecsite/src/integrationTest/java/com/ecsite/module/<モジュール>/` の下、単体テストは `backend/ecsite/src/test/` の下 |
-| テストの補助 | `backend/ecsite/src/testFixtures/java/com/ecsite/module/shipping/infrastructure/mock/TestCarrierTracking.java` |
+| テストの補助 | `backend/ecsite/src/testFixtures/java/com/ecsite/module/shipping/infrastructure/mock/TestCarrierTracking.java`、共有の状態を戻す拡張 `backend/ecsite/src/integrationTest/java/com/ecsite/support/config/SharedStateReset.java`、media の統合テストの補助 `AssetReleases`（新規） |
 | spec | `docs/08-spec/523-small-test-gaps/spec.md` |
 
 ## 非機能要件
@@ -172,11 +172,11 @@
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
 - [x] **T523-01-09** reporting の単体テストを追加する（DC-523-7）。
   - 依存：なし
-  - 範囲：`ReportPeriodTest`、単体の `VariantSalesQueryTest`
+  - 範囲：`ReportPeriodTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
 - [x] **T523-01-10** reporting の統合テストを追加する（DC-523-7）。
   - 依存：なし
-  - 範囲：`ReportCollectionTest`、`ReportApiTest`
+  - 範囲：`ReportCollectionTest`、`ReportApiTest`、統合の `VariantSalesQueryTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
 - [ ] **T523-01-11** spec の最後のレビュー。指摘を修正し、draft の pull request を作る（DC-523-8、DC-523-9）。
   - 依存：T523-01-01〜10

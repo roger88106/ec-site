@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -208,8 +209,8 @@ class CartCleanupJobTest {
             var cart = cartWithItem(LONG_AGO);
             var retained = jobWithRetention(RETENTION);
 
-            // 操作：期限から保存期間の 1 秒前に片付ける
-            clock.setInstant(LONG_AGO.plus(CART_LIFETIME).plus(RETENTION).minusSeconds(1));
+            // 操作：期限から保存期間の 1 マイクロ秒前に片付ける
+            clock.setInstant(LONG_AGO.plus(CART_LIFETIME).plus(RETENTION).minus(1, ChronoUnit.MICROS));
             retained.cleanUp();
 
             // 確認：カートが残る
@@ -223,8 +224,8 @@ class CartCleanupJobTest {
             var cart = cartWithItem(LONG_AGO);
             var retained = jobWithRetention(RETENTION);
 
-            // 操作：期限から保存期間の 1 秒後に片付ける
-            clock.setInstant(LONG_AGO.plus(CART_LIFETIME).plus(RETENTION).plusSeconds(1));
+            // 操作：期限から保存期間の 1 マイクロ秒後に片付ける
+            clock.setInstant(LONG_AGO.plus(CART_LIFETIME).plus(RETENTION).plus(1, ChronoUnit.MICROS));
             retained.cleanUp();
 
             // 確認：カートがない

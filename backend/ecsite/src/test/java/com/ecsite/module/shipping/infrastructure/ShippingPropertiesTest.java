@@ -73,7 +73,7 @@ class ShippingPropertiesTest {
     }
 
     @Test
-    @DisplayName("DC-523-6 文字列にした結果に、通知の秘密の鍵を含まない")
+    @DisplayName("文字列にした結果に、通知の秘密の鍵を含まない")
     void toStringDoesNotContainWebhookSecret() {
         // 準備：特徴のある秘密の鍵を持つ設定
         var properties = new ShippingProperties("s3cr3t-key-value", Duration.ofDays(30), Duration.ofMinutes(5));

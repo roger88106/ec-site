@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import static com.ecsite.jooq.cart.Tables.CART_;
@@ -267,8 +268,8 @@ class JooqCartRepositoryTest {
             var cart = Cart.create(new CartId(UUID.randomUUID()), LONG_AGO);
             repository.create(cart);
 
-            // 操作：最後の変更の日時の 1 秒後を基準に削除する
-            repository.deleteUpdatedBefore(LONG_AGO.plusSeconds(1), DELETE_LIMIT);
+            // 操作：最後の変更の日時の 1 マイクロ秒後を基準に削除する
+            repository.deleteUpdatedBefore(LONG_AGO.plus(1, ChronoUnit.MICROS), DELETE_LIMIT);
 
             // 確認：カートは削除されている
             assertThat(repository.findById(cart.id())).isEmpty();

@@ -42,6 +42,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -55,6 +56,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.when;
 
 /**
@@ -151,6 +153,7 @@ class ReportCollectionTest {
      * 写しの商品名の上限の文字数
      *
      * <p>列の定義（varchar(200)）と商品カタログの商品名の上限に合わせる。
+     * 本番の定数 {@code Product.NAME_MAX_LENGTH} は別のモジュールの非公開で見えないので、ここに置く。
      */
     private static final int PRODUCT_NAME_MAX_LENGTH = 200;
 
@@ -158,6 +161,7 @@ class ReportCollectionTest {
      * 写しの品番の上限の文字数
      *
      * <p>列の定義（varchar(32)）と商品カタログの品番の上限に合わせる。
+     * 本番の定数 {@code CodeFormat.MAX_LENGTH} は別のモジュールの非公開で見えないので、ここに置く。
      */
     private static final int CODE_MAX_LENGTH = 32;
 
@@ -165,6 +169,7 @@ class ReportCollectionTest {
      * 年齢の上限
      *
      * <p>注文の年齢の制約（0〜120）に合わせる。
+     * 本番の定数 {@code BuyerProfile.MAX_AGE} は別のモジュールの非公開で見えないので、ここに置く。
      */
     private static final int MAX_BUYER_AGE = 120;
 
@@ -547,7 +552,7 @@ class ReportCollectionTest {
     @DisplayName("NFR-14 商品カタログの取得が失敗したら写しを作らず、未完了のイベントの再発行で再作成する")
     void retriesWhenCatalogFails() {
         // 準備：商品カタログが、1 回目は失敗し、2 回目は商品 ID を返す。注文の API は支払待ちの注文を返す
-        when(catalogApi.findVariants(anyCollection()))
+        when(catalogApi.findVariants(argThat((Collection<VariantId> ids) -> ids.contains(new VariantId(variantId)))))
                 .thenThrow(new IllegalStateException("商品カタログが失敗した"))
                 .thenReturn(Map.of(new VariantId(variantId), variantDetail()));
         orderIs(snapshot(OrderStatusChanged.Status.PENDING_PAYMENT, null, null));

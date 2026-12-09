@@ -22,6 +22,8 @@ class AssetKeysTest {
 
     /**
      * 範囲の長さの上限
+     *
+     * <p>本番は正規表現 {@code AssetKeys.SCOPE} の中の値で定数がないので、ここに置く。
      */
     private static final int MAX_SCOPE_LENGTH = 64;
 

@@ -153,7 +153,7 @@
   - 依存：なし
   - 範囲：`ProductStatusApiTest`、`ProductListApiTest`、`CategoryApiTest`、`ProductVariantApiTest`、`PriceInclTaxFieldTest`、`CatalogApiProductTest`（新規）、`ProductImageApiTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
-- [ ] **T664-01-03** common の単体テストを追加する（DC-664-2）。
+- [x] **T664-01-03** common の単体テストを追加する（DC-664-2）。
   - 依存：なし
   - 範囲：`MoneyTest`、`CurrentOperatorTest`（新規）、`MessageResolverTest`（新規）、`ErrorDetailTest`（新規）
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する

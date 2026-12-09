@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * 金額の単体テスト
@@ -66,6 +67,16 @@ class MoneyTest {
 
             // 確認：元の金額は 1,800 円のまま
             assertThat(original).isEqualTo(Money.of(1_800));
+        }
+
+        @Test
+        @DisplayName("合計が long の範囲を超えるときは ArithmeticException になる")
+        void overflowThrows() {
+            // 準備：long の最大値の金額
+            var max = Money.of(Long.MAX_VALUE);
+
+            // 操作と確認：1 円を加算すると桁あふれで ArithmeticException
+            assertThatThrownBy(() -> max.plus(Money.of(1))).isInstanceOf(ArithmeticException.class);
         }
     }
 

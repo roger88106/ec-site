@@ -588,6 +588,19 @@ class CarrierWebhookTest {
             // 操作と確認：JSON の null を、正しい鍵で署名して送ると 400
             send(signed("null")).andExpect(status().isBadRequest());
         }
+
+        @Test
+        @DisplayName("BR-22 署名が合っても、本文がない通知は 400 で、配送状態を変えない")
+        void rejectsEmptyBody() throws Exception {
+            // 準備：出荷済みの出荷
+            var shipment = shipped();
+
+            // 操作と確認：空の本文を、正しい鍵で署名して送ると 400
+            send(signed("")).andExpect(status().isBadRequest());
+
+            // 確認：出荷済みのまま
+            assertThat(statusOf(shipment)).isEqualTo(DeliveryStatus.SHIPPED);
+        }
     }
 
     // ============================== 確認の補助 ==============================

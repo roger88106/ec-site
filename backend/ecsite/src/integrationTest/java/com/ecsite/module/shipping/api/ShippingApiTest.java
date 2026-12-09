@@ -12,7 +12,6 @@ import com.ecsite.support.MutableClock;
 import com.ecsite.support.async.AsyncEvents;
 import com.ecsite.support.config.IntegrationTest;
 import org.jooq.DSLContext;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -95,14 +94,6 @@ class ShippingApiTest {
 
     @Autowired
     MutableClock clock;
-
-    /**
-     * 失敗させる設定が、次のテストに残らないようにする。
-     */
-    @AfterEach
-    void clearTrackingFailures() {
-        tracking.clearFailures();
-    }
 
     // ============================== テスト ==============================
 

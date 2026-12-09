@@ -13,7 +13,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *
  * <p>本番の mock（{@link MockCarrierTracking}）を包み、追跡を始めた送り状番号を記録する。記録はメモリで、テストは 1 インスタンスで動かす前提のため。本番の jar に入れないため、テストで共有するソースに置く。
  *
- * <p>送り状番号を指定して、追跡の開始を 1 回だけ失敗させられる（{@link #failNextStart}）。使ったテストは、テストの後に {@link #clearFailures()} で戻す。
+ * <p>送り状番号を指定して、追跡の開始を 1 回だけ失敗させられる（{@link #failNextStart}）。設定は、共有の拡張 SharedStateReset が毎回 {@link #clearFailures()} で戻す。
  */
 public class TestCarrierTracking implements CarrierTracking {
 
@@ -70,7 +70,7 @@ public class TestCarrierTracking implements CarrierTracking {
     /**
      * 失敗させる設定を全て取り除く。
      *
-     * <p>使われなかった設定が次のテストに残らないように、{@link #failNextStart} を使ったテストの後に呼ぶ。
+     * <p>使われなかった設定が次のテストに残らないように、共有の拡張 SharedStateReset が毎回呼ぶ。
      */
     public void clearFailures() {
         failures.clear();

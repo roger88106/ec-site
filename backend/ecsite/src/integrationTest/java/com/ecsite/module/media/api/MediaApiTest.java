@@ -6,10 +6,12 @@ import com.ecsite.common.persistence.AdvisoryLockSpace;
 import com.ecsite.common.persistence.AdvisoryLocks;
 import com.ecsite.module.media.api.model.ImageUpload;
 import com.ecsite.module.media.api.model.PreparedImage;
+import com.ecsite.module.media.application.AssetReleases;
 import com.ecsite.module.media.application.MediaService;
 import com.ecsite.module.media.application.port.ImageConverter;
 import com.ecsite.module.media.application.port.ObjectStorage;
 import com.ecsite.module.media.application.port.PendingAssetRepository;
+import com.ecsite.module.media.domain.ImageFormat;
 import com.ecsite.module.media.domain.MediaErrorCode;
 import com.ecsite.support.LogCapture;
 import com.ecsite.support.MutableClock;
@@ -96,7 +98,7 @@ class MediaApiTest {
     /**
      * 画像の大きさの上限（10MB）
      */
-    private static final int MAX_BYTES = 10 * 1024 * 1024;
+    private static final int MAX_BYTES = Math.toIntExact(ImageFormat.MAX_BYTES);
 
     /**
      * 対象外の形式のファイルの先頭
@@ -1394,9 +1396,8 @@ class MediaApiTest {
             // 準備：登録したアセットと、その配信の URL。最初の削除だけ失敗させる
             var assetId = confirmed();
             var url = media.urls(List.of(assetId)).get(assetId);
-            doThrow(SdkClientException.create("connection refused")).doCallRealMethod().when(storage).deletePublished(anyString());
-            Predicate<Object> released = event -> event.getClass().getSimpleName().equals("AssetReleased")
-                    && event.toString().contains(assetId.value().toString());
+            doThrow(SdkClientException.create("connection refused")).doCallRealMethod().when(storage).deletePublished(storageKeyOf(assetId));
+            Predicate<Object> released = event -> AssetReleases.isFor(event, assetId);
 
             // 操作：トランザクションの中で手放し、削除の失敗を待つ
             transactionTemplate.executeWithoutResult(status -> media.release(List.of(assetId)));

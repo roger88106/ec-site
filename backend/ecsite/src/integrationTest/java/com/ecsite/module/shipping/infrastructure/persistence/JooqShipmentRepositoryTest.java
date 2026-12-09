@@ -95,7 +95,7 @@ class JooqShipmentRepositoryTest {
             repository.insert(shipment);
 
             // 確認：桁数が上限で、注文 ID でも、配送業者と送り状番号でも同じ出荷を引ける
-            assertThat(digits).hasSize(30);
+            assertThat(digits).hasSize(TrackingNumber.MAX_LENGTH);
             assertThat(repository.findAllByOrderIds(List.of(shipment.orderId())))
                     .singleElement()
                     .satisfies(found -> assertThat(found.trackingNumber().value()).isEqualTo(digits));

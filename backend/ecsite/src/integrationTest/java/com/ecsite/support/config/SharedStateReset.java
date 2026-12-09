@@ -3,6 +3,7 @@ package com.ecsite.support.config;
 import com.ecsite.module.catalog.infrastructure.directory.TaxRateScheduleCaches;
 import com.ecsite.module.member.application.MemberIdCache;
 import com.ecsite.module.payment.infrastructure.mock.TestPaymentGateway;
+import com.ecsite.module.shipping.infrastructure.mock.TestCarrierTracking;
 import com.ecsite.support.MutableClock;
 import org.junit.jupiter.api.extension.BeforeEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
@@ -17,6 +18,7 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
  * <ul>
  *   <li>時計：{@link TestClockConfig#INITIAL_INSTANT} に戻す</li>
  *   <li>決済の mock（{@link TestPaymentGateway}）：テストだけで使う状態を空にする。決済の mock を使わない設定では、ないので戻さない</li>
+ *   <li>物流サービスの追跡（{@link TestCarrierTracking}）：失敗させる設定を取り除く。この追跡を使わない設定では、ないので戻さない</li>
  *   <li>税率のキャッシュ：捨てる（次の取得で税モジュールから取得し直す）</li>
  *   <li>会員 ID のキャッシュ：捨てる（ロールバックするテストで消えた会員の ID が残らないようにするため）</li>
  * </ul>
@@ -29,6 +31,7 @@ public final class SharedStateReset implements BeforeEachCallback {
         var applicationContext = SpringExtension.getApplicationContext(context);
         applicationContext.getBean(MutableClock.class).setInstant(TestClockConfig.INITIAL_INSTANT);
         applicationContext.getBeanProvider(TestPaymentGateway.class).ifAvailable(TestPaymentGateway::reset);
+        applicationContext.getBeanProvider(TestCarrierTracking.class).ifAvailable(TestCarrierTracking::clearFailures);
         TaxRateScheduleCaches.evict(applicationContext);
         applicationContext.getBean(MemberIdCache.class).evict();
     }

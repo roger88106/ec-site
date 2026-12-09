@@ -260,7 +260,7 @@ class CartApiTest {
     class AddQuantityLimit {
 
         @ParameterizedTest(name = "「{0}」")
-        @ValueSource(ints = {0, 11})
+        @ValueSource(ints = {0, MAX_QUANTITY + 1})
         @DisplayName("AC-75 1〜10 の外の数量は入れられない")
         void rejectsQuantityOutOfRange(int quantity) throws Exception {
             // 準備：在庫が 20 のバリアント
@@ -276,7 +276,7 @@ class CartApiTest {
         }
 
         @ParameterizedTest(name = "「{0}」")
-        @ValueSource(ints = {1, 10})
+        @ValueSource(ints = {1, MAX_QUANTITY})
         @DisplayName("AC-75 範囲の端の数量は入れられる")
         void acceptsQuantityAtBoundary(int quantity) throws Exception {
             // 準備：在庫が 20 のバリアント
@@ -461,7 +461,7 @@ class CartApiTest {
         }
 
         @ParameterizedTest(name = "「{0}」")
-        @ValueSource(ints = {0, 11})
+        @ValueSource(ints = {0, MAX_QUANTITY + 1})
         @DisplayName("AC-78 変更後の数量が 1〜10 の外なら変えられない")
         void rejectsQuantityOutOfRange(int quantity) throws Exception {
             // 準備：在庫が 3 のバリアントを 1 個入れたカート
@@ -478,7 +478,7 @@ class CartApiTest {
         }
 
         @ParameterizedTest(name = "「{0}」")
-        @ValueSource(ints = {1, 10})
+        @ValueSource(ints = {1, MAX_QUANTITY})
         @DisplayName("AC-78 変更後の数量が範囲の端なら変えられる")
         void changesToQuantityAtBoundary(int quantity) throws Exception {
             // 準備：在庫が 20 のバリアントを 5 個入れたカート

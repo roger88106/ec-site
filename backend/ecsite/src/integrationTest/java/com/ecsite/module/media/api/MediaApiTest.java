@@ -505,7 +505,7 @@ class MediaApiTest {
             // 操作：用意する
             var prepared = media.prepareImage(scope, uploadId);
 
-            // 確認：配信のファイルを置けている
+            // 確認：配信のファイルがある
             assertThat(storageKeyOf(prepared.assetId())).startsWith("assets/");
 
             // 後片付け：配信のファイルを削除する
@@ -555,7 +555,7 @@ class MediaApiTest {
         }
 
         @Test
-        @DisplayName("アップロードのない uploadId を拒否したとき、配信のバケットに書かない")
+        @DisplayName("受け付けていない uploadId を拒否したとき、配信のバケットに書かない")
         void doesNotPublishUnknownUploadId() {
             // 操作：用意する
             assertBusinessError(() -> media.prepareImage(scope(), new UploadId(UUID.randomUUID())), MediaErrorCode.IMAGE_UPLOAD_NOT_FOUND);

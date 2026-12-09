@@ -185,7 +185,7 @@ class S3ObjectStorageFailureTest {
         }
 
         @Test
-        @DisplayName("受付の大きさの取得で権限がない（403）ときは、大きさが空にならず、S3 の例外のまま")
+        @DisplayName("受付のファイルの大きさの取得で権限がない（403）ときは、大きさが空にならず、S3 の例外のまま")
         void forbiddenOnFindUploadSizeIsNotEmpty() {
             // 準備：403 を返す
             status.set(403);

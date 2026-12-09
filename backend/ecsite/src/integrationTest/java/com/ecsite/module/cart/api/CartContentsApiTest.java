@@ -138,7 +138,7 @@ class CartContentsApiTest {
     }
 
     @Nested
-    @DisplayName("品目の除去（カートがないとき・期限切れのとき）")
+    @DisplayName("品目の削除（カートがないとき・期限切れのとき）")
     class RemoveItemsOfMissingOrExpired {
 
         @Test
@@ -148,7 +148,7 @@ class CartContentsApiTest {
             var cartId = new CartId(UUID.randomUUID());
             var eventsBefore = events.stream(CartChanged.class).count();
 
-            // 操作：トランザクションの中で除く（例外にならない）
+            // 操作：トランザクションの中で削除する（例外にならない）
             inTransaction(() -> api.removeItems(cartId, List.of(new VariantId(UUID.randomUUID())), clock.instant()));
 
             // 確認：カートは作られず、イベントも増えない
@@ -164,7 +164,7 @@ class CartContentsApiTest {
             var versionBefore = dsl.select(CART_.VERSION).from(CART_).where(CART_.ID.eq(cart.cartId().value())).fetchOne(CART_.VERSION);
             var eventsBefore = events.stream(CartChanged.class).count();
 
-            // 操作：入れた品目を除く（例外にならない）
+            // 操作：入れた品目を削除する（例外にならない）
             inTransaction(() -> api.removeItems(cart.cartId(), List.of(cart.variantId()), clock.instant()));
 
             // 確認：バージョンも品目の行も変わらず、イベントも増えない

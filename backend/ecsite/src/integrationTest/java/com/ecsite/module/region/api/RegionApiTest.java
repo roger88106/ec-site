@@ -106,7 +106,7 @@ class RegionApiTest {
         }
 
         @Test
-        @DisplayName("ないコードは空")
+        @DisplayName("存在しないコードは空")
         void emptyForUnknownCode() {
             // 操作と確認：48 は都道府県にない
             assertThat(regionApi.findPrefecture("48")).isEmpty();
@@ -125,7 +125,7 @@ class RegionApiTest {
         }
 
         @Test
-        @DisplayName("ないコードは空")
+        @DisplayName("存在しないコードは空")
         void emptyForUnknownCode() {
             // 操作と確認：空
             assertThat(regionApi.findMunicipality("99999")).isEmpty();

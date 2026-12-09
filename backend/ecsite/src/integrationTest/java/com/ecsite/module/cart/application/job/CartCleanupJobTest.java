@@ -205,7 +205,7 @@ class CartCleanupJobTest {
         @Test
         @DisplayName("AC-81 保存期間（1 日）がたっていないカートは、期限が切れていても残る")
         void keepsExpiredCartWithinRetention() {
-            // 準備：ほかのテストが使わない古い時刻に変えたカートと、保存期間を 1 日にしたジョブ
+            // 準備：最後の変更の日時を、他のテストが使わない古い時刻にしたカートと、保存期間を 1 日にしたジョブ
             var cart = cartWithItem(LONG_AGO);
             var retained = jobWithRetention(RETENTION);
 
@@ -220,7 +220,7 @@ class CartCleanupJobTest {
         @Test
         @DisplayName("AC-81 期限から保存期間（1 日）がたったカートは削除される")
         void deletesCartAfterRetention() {
-            // 準備：ほかのテストが使わない古い時刻に変えたカートと、保存期間を 1 日にしたジョブ
+            // 準備：最後の変更の日時を、他のテストが使わない古い時刻にしたカートと、保存期間を 1 日にしたジョブ
             var cart = cartWithItem(LONG_AGO);
             var retained = jobWithRetention(RETENTION);
 

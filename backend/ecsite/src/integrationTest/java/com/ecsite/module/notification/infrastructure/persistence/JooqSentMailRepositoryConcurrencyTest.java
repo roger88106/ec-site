@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 送ったメールの記録のリポジトリの、同時に呼んだときの統合テスト
  *
  * <p>2 つのトランザクションが別のスレッドで動くので、コミットが必要で、テストのトランザクションは使わない。
- * 注文 ID がテストごとに違うので、テストが作った行は消さず、他のテストとデータが分かれる。
+ * テストが作った行は削除しない。注文 ID がテストごとに違うので、他のテストのデータと重ならない。
  */
 @IntegrationTest
 class JooqSentMailRepositoryConcurrencyTest {
@@ -45,7 +45,7 @@ class JooqSentMailRepositoryConcurrencyTest {
     // ============================== テスト ==============================
 
     @Test
-    @DisplayName("同じ注文と種類を 2 つのトランザクションで同時に記録しても、記録は 1 件だけで、記録できるのは 1 つだけ")
+    @DisplayName("同じ注文と種類を 2 つのトランザクションで同時に記録しても、記録できるのは片方だけで、行は 1 件になる")
     void recordsOnceWhenCalledConcurrently() throws Exception {
         // 準備：同じ注文
         var orderId = UUID.randomUUID();

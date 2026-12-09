@@ -23,7 +23,7 @@ class AssetKeysTest {
     /**
      * 範囲の長さの上限
      *
-     * <p>本番は正規表現 {@code AssetKeys.SCOPE} の中の値で定数がないので、ここに置く。
+     * <p>本番の上限は正規表現 {@code AssetKeys.SCOPE} に直接書いてあり、定数がないので、ここに置く。
      */
     private static final int MAX_SCOPE_LENGTH = 64;
 
@@ -54,7 +54,7 @@ class AssetKeysTest {
 
     @ParameterizedTest(name = "「{0}」")
     @ValueSource(strings = {"ａｂｃ", "１２３", "scope／x", "scope/x", ""})
-    @DisplayName("範囲が全角の英数字・区切り・空なら、拒否する")
+    @DisplayName("範囲が全角の英数字か区切りを含むとき、または空のとき、拒否する")
     void rejectsInvalidScope(String scope) {
         // 操作と確認：使えない文字や空の範囲は拒否する
         assertThatThrownBy(() -> AssetKeys.upload(scope, UPLOAD_ID))

@@ -2,6 +2,7 @@ package com.ecsite.module.payment.infrastructure.stripe;
 
 import com.ecsite.support.TestSettings;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.context.properties.bind.BindException;
@@ -34,6 +35,19 @@ class StripePropertiesTest {
             "secret-key", "sk_test_dummy", "webhook-secret", "whsec_dummy");
 
     // ============================== テスト ==============================
+
+    @Test
+    @DisplayName("文字列にした結果に、秘密の値（secret key と webhook の secret）を含まず、伏せ字を含む")
+    void toStringMasksSecrets() {
+        // 準備：必須の値（テスト用の仮の鍵）を当てはめた設定
+        var properties = TestSettings.bindValidated(PREFIX, StripeProperties.class, REQUIRED);
+
+        // 操作：文字列にする
+        var text = properties.toString();
+
+        // 確認：秘密の値を含まず、伏せ字を含む
+        assertThat(text).doesNotContain("sk_test_dummy", "whsec_dummy").contains("***");
+    }
 
     @ParameterizedTest(name = "「{0}」が {1}")
     @CsvSource({

@@ -177,7 +177,7 @@
   - 依存：なし
   - 範囲：`CancellationApiTest`、`AdminOrderApiTest`、`StoreOrderShipmentApiTest`、`JooqOrderRepositoryTest`、`PlaceOrderAddressApiTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
-- [ ] **T664-01-09** payment の単体テストを追加する（DC-664-5）。
+- [x] **T664-01-09** payment の単体テストを追加する（DC-664-5）。
   - 依存：なし
   - 範囲：`StripePaymentGatewayTest`、`StripePropertiesTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する

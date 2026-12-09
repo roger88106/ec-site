@@ -165,7 +165,7 @@
   - 依存：なし
   - 範囲：`StockOrderApiTest`、`StockReservationApiTest`、`InventoryApiTest`、`CatalogEventHandlerTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
-- [ ] **T664-01-06** inventory の Repository の統合テストを追加する（DC-664-3）。
+- [x] **T664-01-06** inventory の Repository の統合テストを追加する（DC-664-3）。
   - 依存：なし
   - 範囲：`JooqStockReservationRepositoryTest`、`JooqStockItemRepositoryTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する

@@ -151,6 +151,22 @@ class ProductPublicationTest {
         }
 
         @Test
+        @DisplayName("AC-31 公開を拒否された商品は、商品・バリアント・状態・バージョンが変わらず、イベントも登録されない")
+        void changesNothingWhenPublishRejected() {
+            // 準備：バリアントのない商品（公開は拒否される）と、拒否される前の状態の写し
+            var product = productWithoutVariant();
+            var before = product.toSnapshot();
+
+            // 操作と確認（前提）：公開が拒否される
+            assertBusinessError(() -> product.publish(NOW), ProductErrorCode.PRODUCT_HAS_NO_VARIANTS);
+
+            // 確認：商品・バリアント・状態・バージョンが拒否の前と同じで、イベントがない
+            assertThat(product.toSnapshot()).usingRecursiveComparison().isEqualTo(before);
+            assertThat(product.toSnapshot().version()).isEqualTo(before.version());
+            assertThat(product.pullEvents()).isEmpty();
+        }
+
+        @Test
         @DisplayName("公開中の商品を公開しても、初回表示日時は変わらない")
         void keepsFirstShownAtWhenAlreadyPublished() {
             // 準備：公開中の商品
@@ -808,6 +824,22 @@ class ProductPublicationTest {
 
             // 操作と確認：業務のエラー PRODUCT_ALREADY_SHOWN で拒否される
             assertBusinessError(() -> product.delete(NOW.plus(ONE_DAY)), ProductErrorCode.PRODUCT_ALREADY_SHOWN);
+        }
+
+        @Test
+        @DisplayName("AC-33 削除を拒否された商品は、商品・バリアント・状態・バージョンが変わらず、イベントも登録されない")
+        void changesNothingWhenDeleteRejected() {
+            // 準備：今日公開して表示された商品（削除は拒否される）と、拒否される前の状態の写し
+            var product = publishedProduct();
+            var before = product.toSnapshot();
+
+            // 操作と確認（前提）：削除が拒否される
+            assertBusinessError(() -> product.delete(NOW), ProductErrorCode.PRODUCT_ALREADY_SHOWN);
+
+            // 確認：商品・バリアント・状態・バージョンが拒否の前と同じで、イベントがない
+            assertThat(product.toSnapshot()).usingRecursiveComparison().isEqualTo(before);
+            assertThat(product.toSnapshot().version()).isEqualTo(before.version());
+            assertThat(product.pullEvents()).isEmpty();
         }
 
         @Test

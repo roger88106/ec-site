@@ -145,7 +145,7 @@
 
 実装は実装役（汎用）に 1 タスクずつ任せる。
 
-- [ ] **T664-01-01** catalog の単体テストを追加する（DC-664-1）。
+- [x] **T664-01-01** catalog の単体テストを追加する（DC-664-1）。
   - 依存：なし
   - 範囲：`ProductImageTest`、`CategoryTest`、`ProductPublicationTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する

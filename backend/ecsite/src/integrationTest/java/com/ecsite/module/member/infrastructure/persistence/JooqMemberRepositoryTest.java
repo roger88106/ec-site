@@ -68,6 +68,20 @@ class JooqMemberRepositoryTest {
     }
 
     @Test
+    @DisplayName("IdP のアカウントの ID は、列の上限の 255 文字でも保存して探せる")
+    void savesAndFindsSubjectAtColumnLimit() {
+        // 準備：255 文字（列 idp_subject の上限）のアカウントの ID の会員
+        var subject = "s".repeat(255);
+        var member = new Member(new MemberId(UUID.randomUUID()), subject, CREATED_AT);
+
+        // 操作：保存する
+        repository.createOrGetId(member);
+
+        // 確認：255 文字のままの ID で、その会員 ID が見つかる
+        assertThat(repository.findIdByIdpSubject(subject)).contains(member.id());
+    }
+
+    @Test
     @DisplayName("会員のいない IdP のアカウントの ID には、空を返す")
     void findsNothingForUnknownSubject() {
         // 準備：別のアカウントの会員を保存する

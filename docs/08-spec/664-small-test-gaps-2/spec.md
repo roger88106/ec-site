@@ -189,7 +189,7 @@
   - 依存：なし
   - 範囲：`TaxCategoryTest`、`ConsumptionTaxCalculationTest`、`JooqTaxCategoryRepositoryTest`、`TaxCategoryApiTest`、`TaxRateApiTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
-- [ ] **T664-01-12** member の統合テストを追加する（DC-664-7）。
+- [x] **T664-01-12** member の統合テストを追加する（DC-664-7）。
   - 依存：なし
   - 範囲：`JooqMemberRepositoryTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する

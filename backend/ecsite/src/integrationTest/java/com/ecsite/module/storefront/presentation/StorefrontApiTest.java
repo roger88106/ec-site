@@ -357,8 +357,10 @@ class StorefrontApiTest {
             // 操作：開始日時になる
             clock.setInstant(PUBLISH_START);
 
-            // 確認：詳細が見られる
-            mockMvc.perform(get(BASE + "/products/" + products.reserved().id)).andExpect(status().isOk());
+            // 確認：予約公開の商品の詳細が見られる
+            mockMvc.perform(get(BASE + "/products/" + products.reserved().id))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(products.reserved().id.toString()));
         }
 
         @Test

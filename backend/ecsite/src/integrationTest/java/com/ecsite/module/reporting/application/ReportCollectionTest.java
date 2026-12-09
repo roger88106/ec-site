@@ -41,6 +41,8 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -54,6 +56,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.when;
 
 /**
@@ -145,6 +148,30 @@ class ReportCollectionTest {
      * 送料の消費税
      */
     private static final long SHIPPING_TAX = 90;
+
+    /**
+     * 写しの商品名の上限の文字数
+     *
+     * <p>列の定義（varchar(200)）と商品カタログの商品名の上限に合わせる。
+     * 本番の定数 {@code Product.NAME_MAX_LENGTH} は別のモジュールの非公開で見えないので、ここに置く。
+     */
+    private static final int PRODUCT_NAME_MAX_LENGTH = 200;
+
+    /**
+     * 写しの品番の上限の文字数
+     *
+     * <p>列の定義（varchar(32)）と商品カタログの品番の上限に合わせる。
+     * 本番の定数 {@code CodeFormat.MAX_LENGTH} は別のモジュールの非公開で見えないので、ここに置く。
+     */
+    private static final int CODE_MAX_LENGTH = 32;
+
+    /**
+     * 年齢の上限
+     *
+     * <p>注文の年齢の制約（0〜120）に合わせる。
+     * 本番の定数 {@code BuyerProfile.MAX_AGE} は別のモジュールの非公開で見えないので、ここに置く。
+     */
+    private static final int MAX_BUYER_AGE = 120;
 
     // ============================== Bean ==============================
 
@@ -474,6 +501,82 @@ class ReportCollectionTest {
         }
     }
 
+    @Nested
+    @DisplayName("日付の境界と項目の上限")
+    class Boundaries {
+
+        @Test
+        @DisplayName("BR-24 注文日時が日本時間の 0:00 ちょうどならその日、1 マイクロ秒前なら前日の注文になり、集計の対象が分かれる")
+        void splitsOrderedOnAtJapanMidnight() {
+            // 準備：日本時間の 2026-10-08 0:00 ちょうどの注文日時と、その 1 マイクロ秒前（2026-10-07）
+            var midnight = Instant.parse("2026-10-07T15:00:00Z");
+            var before = midnight.minus(1, ChronoUnit.MICROS);
+
+            // 操作：2 件の注文を集める
+            var midnightId = collectOrderedAt(midnight);
+            var beforeId = collectOrderedAt(before);
+
+            // 確認：注文日が、ちょうどは 10-08、直前は 10-07
+            assertThat(orderedOnOf(midnightId)).isEqualTo(LocalDate.of(2026, 10, 8));
+            assertThat(orderedOnOf(beforeId)).isEqualTo(LocalDate.of(2026, 10, 7));
+
+            // 確認：1 日だけの期間では、その日の 1 件だけを数える
+            assertThat(quantityOnDay(LocalDate.of(2026, 10, 8))).isEqualTo(QUANTITY);
+            assertThat(quantityOnDay(LocalDate.of(2026, 10, 7))).isEqualTo(QUANTITY);
+        }
+
+        @Test
+        @DisplayName("AC-223 上限の長さの商品名・品番と年齢 120 を、写しに保存して読み戻せる")
+        void keepsMaximumLengthValues() {
+            // 準備：上限の長さの商品名・品番と、年齢 120 の注文
+            var name = "名".repeat(PRODUCT_NAME_MAX_LENGTH);
+            var productCode = "P".repeat(CODE_MAX_LENGTH);
+            var variantCode = "V".repeat(CODE_MAX_LENGTH);
+            orderIs(snapshot(OrderStatusChanged.Status.PENDING_PAYMENT, null, null, ORDERED_AT, MAX_BUYER_AGE,
+                    productCode, variantCode, name));
+
+            // 操作：注文の成立のイベントを届ける
+            publish(placed());
+            var order = awaitOrder(OrderStatusChanged.Status.PENDING_PAYMENT);
+
+            // 確認：年齢と、明細の商品名・品番を、そのまま読み戻せる
+            assertThat(order.get(SALES_ORDER.BUYER_AGE)).isEqualTo((short) MAX_BUYER_AGE);
+            assertThat(dsl.selectFrom(SALES_ORDER_LINE).where(SALES_ORDER_LINE.ORDER_ID.eq(orderId)).fetch())
+                    .extracting(SalesOrderLineRecord::getProductName, SalesOrderLineRecord::getProductCode,
+                            SalesOrderLineRecord::getVariantCode)
+                    .containsExactly(tuple(name, productCode, variantCode));
+        }
+    }
+
+    @Test
+    @DisplayName("NFR-14 商品カタログの取得が失敗したら写しを作らず、未完了のイベントの再発行で再作成する")
+    void retriesWhenCatalogFails() {
+        // 準備：商品カタログが、1 回目は失敗し、2 回目は商品 ID を返す。注文の API は支払待ちの注文を返す
+        when(catalogApi.findVariants(argThat((Collection<VariantId> ids) -> ids.contains(new VariantId(variantId)))))
+                .thenThrow(new IllegalStateException("商品カタログが失敗した"))
+                .thenReturn(Map.of(new VariantId(variantId), variantDetail()));
+        orderIs(snapshot(OrderStatusChanged.Status.PENDING_PAYMENT, null, null));
+        var event = placed();
+
+        // 操作：注文の成立のイベントを届け、失敗するのを待つ
+        publish(event);
+        asyncEvents.awaitFailed(event::equals);
+
+        // 確認（前提）：失敗した処理は、写しも明細も履歴も残さない
+        assertThat(order()).isEmpty();
+        assertThat(lineProductIds()).isEmpty();
+        assertThat(history()).isEmpty();
+
+        // 操作：再発行のジョブ（発行から 5 分より前のもの）と同じく、このテストのイベントを再発行する
+        clock.advance(Duration.ofMinutes(6));
+        asyncEvents.resubmit(event::equals);
+
+        // 確認：写しができ、明細の商品 ID は商品カタログが返したもの。履歴は 1 行
+        awaitOrder(OrderStatusChanged.Status.PENDING_PAYMENT);
+        assertThat(lineProductIds()).containsExactly(productId);
+        assertThat(history()).hasSize(1);
+    }
+
     @Test
     @DisplayName("NFR-14 注文の API が失敗したら写しを作らず、未完了のイベントの再発行で再作成する")
     void retriesFailedEvent() {
@@ -647,6 +750,43 @@ class ReportCollectionTest {
     }
 
     /**
+     * 指定の注文日時の注文を、新しい注文 ID で集め、写しができるのを待つ。
+     *
+     * @param orderedAt 注文日時
+     * @return 注文 ID
+     */
+    private UUID collectOrderedAt(Instant orderedAt) {
+        orderId = UUID.randomUUID();
+        orderIs(snapshot(OrderStatusChanged.Status.ACCEPTED, null, null, orderedAt, BUYER_AGE, "P-1", "P-1-W", "T シャツ"));
+        publish(OrderStatusChanged.of(orderedAt, new OrderId(orderId), OrderStatusChanged.Status.PENDING_PAYMENT,
+                OrderStatusChanged.Status.ACCEPTED, null, null));
+        awaitOrder(OrderStatusChanged.Status.ACCEPTED);
+        return orderId;
+    }
+
+    /**
+     * 注文の写しの注文日を読む。
+     *
+     * @param id 注文 ID
+     * @return 注文日
+     */
+    private LocalDate orderedOnOf(UUID id) {
+        return dsl.select(SALES_ORDER.ORDERED_ON).from(SALES_ORDER).where(SALES_ORDER.ORDER_ID.eq(id)).fetchOne(SALES_ORDER.ORDERED_ON);
+    }
+
+    /**
+     * このテストの商品の、注文基準の販売数量を、1 日だけの期間で求める。
+     *
+     * @param day 日
+     * @return 販売数量。その日の注文がなければ 0
+     */
+    private long quantityOnDay(LocalDate day) {
+        var report = salesTrend.trend(new SalesTrendQuery(new ReportPeriod(day, day), Granularity.MONTH, Basis.ORDER,
+                new SalesScope(new ProductId(productId), false, false)));
+        return report.points().stream().mapToLong(TrendPoint::quantity).sum();
+    }
+
+    /**
      * 注文の API が返す、注文の今の写しを決める。
      *
      * @param snapshot 注文の今の写し
@@ -667,14 +807,33 @@ class ReportCollectionTest {
      */
     private OrderSnapshot snapshot(OrderStatusChanged.Status status, Instant cancelledAt,
                                    OrderStatusChanged.CancellationKind cancellationKind) {
+        return snapshot(status, cancelledAt, cancellationKind, ORDERED_AT, BUYER_AGE, "P-1", "P-1-W", "T シャツ");
+    }
+
+    /**
+     * 注文の写しを、注文日時・年齢・明細の商品名と品番を指定して作る。
+     *
+     * @param status           状態
+     * @param cancelledAt      キャンセルの日時。キャンセルでなければ null
+     * @param cancellationKind キャンセルの種類。キャンセルでなければ null
+     * @param orderedAt        注文日時
+     * @param age              注文時の年齢
+     * @param productCode      商品の品番
+     * @param variantCode      バリアントの品番
+     * @param productName      商品名
+     * @return 注文の写し
+     */
+    private OrderSnapshot snapshot(OrderStatusChanged.Status status, Instant cancelledAt,
+                                   OrderStatusChanged.CancellationKind cancellationKind, Instant orderedAt, int age,
+                                   String productCode, String variantCode, String productName) {
         var cancellation = cancelledAt == null ? null
                 : new OrderSnapshot.Cancellation(cancelledAt, cancellationKind, true);
         var amounts = new Amounts(Money.of(TOTAL_AMOUNT - SHIPPING_FEE), Money.of(SHIPPING_FEE), Money.of(TOTAL_AMOUNT),
                 List.of(new TaxAmount(BigDecimal.TEN, Money.of(TOTAL_AMOUNT), Money.of(TAX_TOTAL))));
-        return new OrderSnapshot(new OrderId(orderId), ORDER_NUMBER, new MemberId(UUID.randomUUID()), ORDERED_AT, status, cancellation,
-                POSTAL_CODE, PREFECTURE_CODE, BUYER_AGE, OrderSnapshot.Gender.FEMALE,
+        return new OrderSnapshot(new OrderId(orderId), ORDER_NUMBER, new MemberId(UUID.randomUUID()), orderedAt, status, cancellation,
+                POSTAL_CODE, PREFECTURE_CODE, age, OrderSnapshot.Gender.FEMALE,
                 amounts, Money.of(SHIPPING_TAX),
-                List.of(new OrderSnapshot.Line(1, new VariantId(variantId), "P-1", "P-1-W", "T シャツ",
+                List.of(new OrderSnapshot.Line(1, new VariantId(variantId), productCode, variantCode, productName,
                         List.of(new AxisValue("色", "白")), QUANTITY, BigDecimal.TEN,
                         Money.of(SUBTOTAL_EXCL_TAX / QUANTITY), Money.of(SUBTOTAL_INCL_TAX))));
     }

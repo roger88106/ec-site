@@ -565,21 +565,28 @@ class CarrierWebhookTest {
 
         @ParameterizedTest(name = "「{0}」を欠く")
         @ValueSource(strings = {"carrier", "trackingNumber", "status", "occurredAt"})
-        @DisplayName("BR-22 署名が合っても、項目を 1 つ欠いた通知は 400")
+        @DisplayName("BR-22 署名が合っても、項目を 1 つ欠いた通知は 400 で、配送状態を変えない")
         void rejectsBodyMissingOneField(String missing) throws Exception {
-            // 準備：欠く項目以外の 3 つを持つ本文
-            var fields = new LinkedHashMap<String, String>();
-            fields.put("carrier", "YAMATO");
-            fields.put("trackingNumber", ShippingTestData.trackingNumber());
-            fields.put("status", "配達中");
-            fields.put("occurredAt", NOW.plus(Duration.ofMinutes(3)).toString());
-            fields.remove(missing);
-            var body = fields.entrySet().stream()
-                    .map(field -> "\"%s\":\"%s\"".formatted(field.getKey(), field.getValue()))
-                    .collect(Collectors.joining(",", "{", "}"));
+            // 準備：出荷済みの出荷と、その送り状番号で、欠く項目以外の 3 つを持つ本文
+            var shipment = shipped();
+            var body = bodyMissing(shipment, missing);
 
             // 操作と確認：正しい鍵で署名して送ると 400
             send(signed(body)).andExpect(status().isBadRequest());
+
+            // 確認：出荷済みのまま
+            assertThat(statusOf(shipment)).isEqualTo(DeliveryStatus.SHIPPED);
+        }
+
+        @Test
+        @DisplayName("BR-22 項目を全て持つ通知は、同じ組み立てで受け付ける（欠いた通知の 400 の対照）")
+        void acceptsBodyWithAllFields() throws Exception {
+            // 準備：出荷済みの出荷と、項目を全て持つ本文
+            var shipment = shipped();
+            var body = bodyMissing(shipment, null);
+
+            // 操作と確認：正しい鍵で署名して送ると 200
+            send(signed(body)).andExpect(status().isOk());
         }
 
         @Test
@@ -705,6 +712,25 @@ class CarrierWebhookTest {
     private static String body(String carrier, String trackingNumber, String statusName, Instant occurredAt) {
         return "{\"carrier\":\"%s\",\"trackingNumber\":\"%s\",\"status\":\"%s\",\"occurredAt\":\"%s\"}"
                 .formatted(carrier, trackingNumber, statusName, occurredAt);
+    }
+
+    /**
+     * 項目を 1 つ欠いた通知の本文を作る。
+     *
+     * @param shipment 出荷
+     * @param missing  欠く項目の名前。null なら全ての項目を持つ
+     * @return 本文の JSON
+     */
+    private static String bodyMissing(Created shipment, String missing) {
+        var fields = new LinkedHashMap<String, String>();
+        fields.put("carrier", "YAMATO");
+        fields.put("trackingNumber", shipment.trackingNumber());
+        fields.put("status", "配達中");
+        fields.put("occurredAt", NOW.plus(Duration.ofMinutes(3)).toString());
+        fields.remove(missing);
+        return fields.entrySet().stream()
+                .map(field -> "\"%s\":\"%s\"".formatted(field.getKey(), field.getValue()))
+                .collect(Collectors.joining(",", "{", "}"));
     }
 
     /**

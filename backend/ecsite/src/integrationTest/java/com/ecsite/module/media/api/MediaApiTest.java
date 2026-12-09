@@ -497,7 +497,7 @@ class MediaApiTest {
 
         @Test
         @DisplayName("AC-39 ちょうど 10MB のファイルは、大きさで拒否せず、用意できる")
-        void preparesFileOfMaxSize() {
+        void preparesFileOfMaxSize() throws Exception {
             // 準備：PNG の後ろを埋めた、上限と同じ大きさのファイルを、アップロードのバケットに直接置く
             var scope = scope();
             var uploadId = putIncoming(scope, pngPaddedTo(MAX_BYTES));
@@ -505,8 +505,10 @@ class MediaApiTest {
             // 操作：用意する
             var prepared = media.prepareImage(scope, uploadId);
 
-            // 確認：配信のファイルがある
-            assertThat(storageKeyOf(prepared.assetId())).startsWith("assets/");
+            // 確認：配信のバケットにファイルがある
+            var storageKey = storageKeyOf(prepared.assetId());
+            assertThat(storageKey).startsWith("assets/");
+            assertThat(getPublished(storageKey).statusCode()).isEqualTo(200);
 
             // 後片付け：配信のファイルを削除する
             media.discardImage(prepared);

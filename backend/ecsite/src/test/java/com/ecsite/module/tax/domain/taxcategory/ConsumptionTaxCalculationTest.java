@@ -65,6 +65,27 @@ class ConsumptionTaxCalculationTest {
         }
 
         @Test
+        @DisplayName("BR-8 12 桁の税込金額でも、桁を失わずに切り捨てる")
+        void handlesTwelveDigitAmount() {
+            // 操作：8.25% の 999,999,999,999 円の消費税額を計算する
+            var taxes = TaxCalculator.consumptionTaxes(List.of(taxable("8.25", 999_999_999_999L)));
+
+            // 確認：999,999,999,999 × 8.25 / 108.25 = 76,212,471,131.56... を切り捨てた 76,212,471,131 円
+            assertThat(taxes).containsExactly(
+                    new ConsumptionTax(rate("8.25"), Money.of(999_999_999_999L), Money.of(76_212_471_131L)));
+        }
+
+        @Test
+        @DisplayName("BR-8 0 円の税込金額の消費税額は 0 円")
+        void zeroAmountHasZeroTax() {
+            // 操作：10% の 0 円の消費税額を計算する
+            var taxes = TaxCalculator.consumptionTaxes(List.of(taxable("10", 0)));
+
+            // 確認：対象の合計も消費税額も 0 円の、10% の 1 件
+            assertThat(taxes).containsExactly(new ConsumptionTax(rate("10"), Money.ZERO, Money.ZERO));
+        }
+
+        @Test
         @DisplayName("BR-8 対象がなければ空")
         void emptyWhenNoTaxable() {
             // 操作と確認：空の入力からは空の一覧

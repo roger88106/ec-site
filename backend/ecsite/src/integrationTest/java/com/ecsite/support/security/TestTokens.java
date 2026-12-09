@@ -27,7 +27,7 @@ import java.util.UUID;
  * テスト用の access token
  *
  * <p>IdP（Keycloak）を起動せず、realm ごとのテストの鍵で署名した token を作る。バックエンドは、
- * {@link TestSecurityConfig} が差し替えた公開鍵で署名を確認し、本番と同じ issuer・audience・有効期限・権限の処理を通す。
+ * {@link TestSecurityConfig} が差し替えた公開鍵で署名を確認し、本番と同じ issuer・audience・有効期限・subject・権限の処理を通す。
  * token の中身は Keycloak が発行するものに合わせる（権限は {@code resource_access.ec-admin-api.roles}）。
  * <pre>{@code
  * mockMvc.perform(get("/api/admin/products").with(TestTokens.operator("product:read").bearer()))
@@ -243,7 +243,7 @@ public final class TestTokens {
         private String audience;
         private RSAKey key;
         @Nullable
-        private UUID subject;
+        private String subject;
         private String familyName;
         private String givenName;
         private String email;
@@ -257,7 +257,7 @@ public final class TestTokens {
             this.issuer = issuer;
             this.audience = audience;
             this.key = key;
-            this.subject = subject;
+            this.subject = subject.toString();
             this.familyName = familyName;
             this.givenName = givenName;
         }
@@ -269,6 +269,17 @@ public final class TestTokens {
          * @return this
          */
         public Builder subject(UUID subject) {
+            this.subject = subject.toString();
+            return this;
+        }
+
+        /**
+         * アカウントの ID（{@code sub}）に、UUID に限らない任意の文字列を設定する。
+         *
+         * @param subject {@code sub} に載せる文字列（空の文字列や空白だけの値を作るため）
+         * @return this
+         */
+        public Builder subject(String subject) {
             this.subject = subject;
             return this;
         }
@@ -404,7 +415,7 @@ public final class TestTokens {
             var claims = new JWTClaimsSet.Builder()
                     .issuer(issuer)
                     .audience(audience)
-                    .subject(subject == null ? null : subject.toString())
+                    .subject(subject)
                     .issueTime(Date.from(issuedAt))
                     .expirationTime(Date.from(expiresAt))
                     .claim("typ", "Bearer")

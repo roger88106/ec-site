@@ -1,6 +1,7 @@
 package com.ecsite.config.security;
 
 import jakarta.servlet.DispatcherType;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -18,6 +19,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
@@ -35,6 +37,7 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
@@ -295,9 +298,22 @@ class SecurityConfig {
     }
 
     /**
+     * token の subject（IdP のアカウントの ID）があるかを判定する。
+     *
+     * <p>空の文字列と空白だけの subject は、token の持ち主（会員・運営者）を特定できないので、ないものとする。
+     *
+     * @param subject token の subject
+     * @return subject があって空白でなければ true
+     */
+    static boolean hasSubject(@Nullable String subject) {
+        return subject != null && !subject.isBlank();
+    }
+
+    /**
      * realm の token の decoder を作る。
      *
-     * <p>署名に加え、issuer・audience・有効期限を確認する。鍵は最初の検証のときに取る。
+     * <p>署名に加え、issuer・audience・有効期限・subject を確認する。鍵は最初の検証のときに取る。
+     * 検証に失敗した token は、ほかの無効な token と同じく認証の失敗になる。
      * IdP の設定を取得できず decoder を作れないときは、鍵を取得できないときと同じ検証の処理の失敗（{@link JwtException}）にする。
      *
      * @param realm realm の設定
@@ -305,13 +321,17 @@ class SecurityConfig {
      * @return decoder
      */
     private static JwtDecoder decoder(SecurityProperties.Realm realm, RealmKeys keys) {
+        var validators = new ArrayList<OAuth2TokenValidator<Jwt>>();
+        validators.add(JwtValidators.createDefaultWithIssuer(realm.issuerUri()));
+        validators.add(new JwtClaimValidator<Collection<String>>(JwtClaimNames.AUD,
+                audience -> audience != null && audience.contains(realm.audience())));
+        // subject のない token は、token の持ち主（会員・運営者）を特定できないので、realm によらず無効な token とする
+        validators.add(new JwtClaimValidator<String>(JwtClaimNames.SUB, SecurityConfig::hasSubject));
+        var validator = new DelegatingOAuth2TokenValidator<>(validators);
         // 起動のときに IdP が動いていなくてもよいように、鍵は最初の検証のときに取る。作れなければ、次のリクエストで再作成する
         var lazy = new SupplierJwtDecoder(() -> {
             var decoder = keys.decoder(realm.issuerUri());
-            decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                    JwtValidators.createDefaultWithIssuer(realm.issuerUri()),
-                    new JwtClaimValidator<Collection<String>>(JwtClaimNames.AUD,
-                            audience -> audience != null && audience.contains(realm.audience()))));
+            decoder.setJwtValidator(validator);
             return decoder;
         });
         return token -> {

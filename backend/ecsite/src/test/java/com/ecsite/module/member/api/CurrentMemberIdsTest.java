@@ -171,13 +171,13 @@ class CurrentMemberIdsTest {
     }
 
     @Nested
-    @DisplayName("subject のない token でログインしているとき")
+    @DisplayName("token の検証を通らない、subject のない token を直接受けたとき")
     class WithoutSubject {
 
         @Test
         @DisplayName("require と find は NullPointerException で失敗し、会員を作らない")
         void failsWithNullPointerAndCreatesNoMember() {
-            // 準備：subject のない token でログインする
+            // 準備：検証を通った会員の token には subject があるので、検証を通らない token を直接入れる
             loginWithoutSubject();
 
             // 操作と確認：どちらも NullPointerException（メッセージは確認しない）
@@ -193,6 +193,8 @@ class CurrentMemberIdsTest {
 
     /**
      * subject のない token でログインしている状態にする。
+     *
+     * <p>店舗 API の token の検証は subject のない token を拒否するので、この状態は検証を通らずに直接作る。
      */
     private static void loginWithoutSubject() {
         var jwt = Jwt.withTokenValue("token").header("alg", "none").claim("scope", "none")

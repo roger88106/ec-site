@@ -392,6 +392,51 @@ class AdminOrderApiTest {
             assertThat(items).allSatisfy(item -> assertThat(orderedDate(item))
                     .isBetween(LocalDate.of(2026, 12, 8), LocalDate.of(2026, 12, 9)));
         }
+
+        @Test
+        @DisplayName("AC-98 キャンセル申請中の状態で絞り込める")
+        void filtersByCancellationRequested() throws Exception {
+            // 準備：12 月 9 日の受付の注文に、消費者がキャンセルを申請する
+            clock.setInstant(DEC_9);
+            var requested = orders.placeOrder(variantId, 1);
+            orders.requestCancellation(requested, REQUEST_REASON);
+
+            // 操作：キャンセル申請中で絞り込む
+            var items = lists.listAll("status", "CANCELLATION_REQUESTED");
+
+            // 確認：申請した注文だけで、全ての行がキャンセル申請中
+            assertThat(idsOf(items, dec8, dec9, requested)).containsExactly(requested.toString());
+            assertThat(items).allSatisfy(item -> assertThat(item.get("status")).isEqualTo("CANCELLATION_REQUESTED"));
+        }
+
+        @Test
+        @DisplayName("AC-98 状態と注文日を組み合わせると、両方に合う注文だけになる")
+        void combinesStatusAndOrderedDate() throws Exception {
+            // 操作：キャンセルで、12 月 9 日からと、12 月 8 日までの 2 通りに絞り込む
+            var fromDec9 = lists.listAll("status", "CANCELLED", "orderedFrom", "2026-12-09");
+            var toDec8 = lists.listAll("status", "CANCELLED", "orderedTo", "2026-12-08");
+
+            // 確認：キャンセルの注文は 12 月 9 日のものだけなので、前者はそれ 1 件、後者は自分の注文がない
+            assertThat(idsOf(fromDec9, dec8, dec9)).containsExactly(dec9.toString());
+            assertThat(idsOf(toDec8, dec8, dec9)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("AC-98 状態・注文日・注文番号を組み合わせると、全てに合う注文だけになる")
+        void combinesStatusDateAndOrderNumber() throws Exception {
+            // 準備：12 月 9 日のキャンセルの注文の番号
+            var number = orderNumber(dec9);
+
+            // 操作：全ての条件が合う絞り込みと、状態だけが合わない絞り込み
+            var matching = lists.listAll("status", "CANCELLED", "orderedFrom", "2026-12-09",
+                    "orderedTo", "2026-12-09", "orderNumber", number);
+            var otherStatus = lists.listAll("status", "ACCEPTED", "orderedFrom", "2026-12-09",
+                    "orderedTo", "2026-12-09", "orderNumber", number);
+
+            // 確認：全てが合えばその注文だけ、状態が違えば自分の注文はない
+            assertThat(idsOf(matching, dec8, dec9)).containsExactly(dec9.toString());
+            assertThat(idsOf(otherStatus, dec8, dec9)).isEmpty();
+        }
     }
 
     @Nested

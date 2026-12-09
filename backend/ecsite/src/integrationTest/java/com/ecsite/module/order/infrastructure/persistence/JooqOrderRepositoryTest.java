@@ -31,6 +31,7 @@ import com.ecsite.module.order.domain.quote.QuoteItem;
 import com.ecsite.module.order.domain.quote.TaxAmount;
 import com.ecsite.module.order.domain.quote.VariantInfo;
 import com.ecsite.module.order.event.OrderStatusChanged;
+import com.ecsite.module.payment.domain.payment.PaymentAmountRange;
 import com.ecsite.support.async.AsyncEvents;
 import com.ecsite.support.config.IntegrationTest;
 import org.jooq.DSLContext;
@@ -128,6 +129,11 @@ class JooqOrderRepositoryTest {
     private static final VariantId TEA_VARIANT_ID = new VariantId(UUID.randomUUID());
 
     /**
+     * 上限の注文の 3 行目（端数の行）のバリアント ID
+     */
+    private static final VariantId ADJUST_VARIANT_ID = new VariantId(UUID.randomUUID());
+
+    /**
      * 標準の税率（%）
      */
     private static final BigDecimal STANDARD_RATE = BigDecimal.TEN;
@@ -198,7 +204,27 @@ class JooqOrderRepositoryTest {
     private static final String MAX_NAME = "高価な商品";
 
     /**
-     * 上限の税抜単価
+     * 上限の注文の 2 行目の商品の品番（バリアント品番も同じ）
+     */
+    private static final String MAX_QUANTITY_CODE = "MAX-2";
+
+    /**
+     * 上限の注文の 2 行目の商品名
+     */
+    private static final String MAX_QUANTITY_NAME = "大量の商品";
+
+    /**
+     * 上限の注文の 3 行目の商品の品番（バリアント品番も同じ）
+     */
+    private static final String MAX_ADJUST_CODE = "MAX-3";
+
+    /**
+     * 上限の注文の 3 行目の商品名
+     */
+    private static final String MAX_ADJUST_NAME = "端数の商品";
+
+    /**
+     * 上限の税抜単価（1 行目。数量は 1 個）
      */
     private static final Money MAX_PRICE_EXCL_TAX = Money.of(9_999_999);
 
@@ -208,14 +234,39 @@ class JooqOrderRepositoryTest {
     private static final Money MAX_PRICE_INCL_TAX = Money.of(10_999_998);
 
     /**
-     * 上限の数量
+     * 上限の数量（2 行目）
      */
     private static final int MAX_QUANTITY = 10;
 
     /**
-     * 上限の注文の小計（税込単価 × 上限の数量）
+     * 上限の数量の行の税抜単価
+     *
+     * <p>上限の単価と上限の数量は 1 行では総額の上限に収まらないので、別の行にする。税込単価が 8,899,900 円（10%、1 円未満は切り捨て）になる額。
      */
-    private static final Money MAX_SUBTOTAL = Money.of(109_999_980);
+    private static final Money MAX_QUANTITY_PRICE_EXCL_TAX = Money.of(8_090_819);
+
+    /**
+     * 上限の数量の行の税込単価（10%）
+     */
+    private static final Money MAX_QUANTITY_PRICE_INCL_TAX = Money.of(8_899_900);
+
+    /**
+     * 上限の数量の行の小計（税込単価 × 上限の数量）
+     */
+    private static final Money MAX_QUANTITY_SUBTOTAL = Money.of(88_999_000);
+
+    /**
+     * 端数の行の税抜単価（3 行目）
+     *
+     * <p>総額を、注文の総額の上限（99,999,999 円、{@code PaymentAmountRange.STANDARD}）ちょうどにするための 1 円の行。
+     * 総額 99,999,999 円は、小計 99,998,999 円（10,999,998 + 88,999,000 + 1）に送料 1,000 円を加えた額。
+     */
+    private static final Money MAX_ADJUST_PRICE_EXCL_TAX = Money.of(1);
+
+    /**
+     * 端数の行の税込単価（10%、1 円未満は切り捨て）
+     */
+    private static final Money MAX_ADJUST_PRICE_INCL_TAX = Money.of(1);
 
     /**
      * 標準の注文のメールアドレス
@@ -271,16 +322,33 @@ class JooqOrderRepositoryTest {
     private static final BuyerProfile MAX_BUYER_PROFILE = new BuyerProfile(120, Gender.OTHER);
 
     /**
-     * 上限の注文の明細（税抜単価 9,999,999 円（税込 10,999,998 円）を数量 10 個）
+     * 上限の注文の 1 行目（上限の税抜単価 9,999,999 円（税込 10,999,998 円）を 1 個）
      */
     private static final OrderLine MAX_LINE = new OrderLine(1, SHIRT_VARIANT_ID, MAX_CODE, MAX_CODE, MAX_NAME, List.of(),
-            MAX_PRICE_EXCL_TAX, STANDARD_RATE, MAX_PRICE_INCL_TAX, MAX_QUANTITY, MAX_SUBTOTAL);
+            MAX_PRICE_EXCL_TAX, STANDARD_RATE, MAX_PRICE_INCL_TAX, 1, MAX_PRICE_INCL_TAX);
+
+    /**
+     * 上限の注文の 2 行目（税抜単価 8,090,819 円（税込 8,899,900 円）を上限の数量 10 個）
+     */
+    private static final OrderLine MAX_QUANTITY_LINE = new OrderLine(2, TEA_VARIANT_ID, MAX_QUANTITY_CODE, MAX_QUANTITY_CODE,
+            MAX_QUANTITY_NAME, List.of(), MAX_QUANTITY_PRICE_EXCL_TAX, STANDARD_RATE, MAX_QUANTITY_PRICE_INCL_TAX,
+            MAX_QUANTITY, MAX_QUANTITY_SUBTOTAL);
+
+    /**
+     * 上限の注文の 3 行目（総額を上限ちょうどにする、税込 1 円の商品 1 個）
+     */
+    private static final OrderLine MAX_ADJUST_LINE = new OrderLine(3, ADJUST_VARIANT_ID, MAX_ADJUST_CODE, MAX_ADJUST_CODE,
+            MAX_ADJUST_NAME, List.of(), MAX_ADJUST_PRICE_EXCL_TAX, STANDARD_RATE, MAX_ADJUST_PRICE_INCL_TAX, 1,
+            MAX_ADJUST_PRICE_INCL_TAX);
 
     /**
      * 上限の注文の金額の内訳
+     *
+     * <p>小計 99,998,999 円（10,999,998 + 88,999,000 + 1）に送料 1,000 円を加えた総額は、上限の 99,999,999 円。
+     * 全て税率 10% なので、消費税額は総額 × 10 / 110 の切り捨て（9,090,909 円）。
      */
-    private static final Amounts MAX_AMOUNTS = new Amounts(Money.of(109_999_980), Money.of(1000), Money.of(110_000_980), List.of(
-            new TaxAmount(BigDecimal.TEN, Money.of(110_000_980), Money.of(10_000_089))));
+    private static final Amounts MAX_AMOUNTS = new Amounts(Money.of(99_998_999), Money.of(1000), Money.of(99_999_999), List.of(
+            new TaxAmount(BigDecimal.TEN, Money.of(99_999_999), Money.of(9_090_909))));
 
     // ============================== Bean ==============================
 
@@ -536,7 +604,7 @@ class JooqOrderRepositoryTest {
     class MaxValues {
 
         @Test
-        @DisplayName("domain の上限の値（氏名・住所・メールアドレス・年齢・数量・単価）の注文を、そのまま保存して再構築できる")
+        @DisplayName("上限の値（氏名・住所・メールアドレス・年齢・数量・単価・総額）の注文を、そのまま保存して再構築できる")
         void savesMaxValues() {
             // 準備：各項目が domain の上限の注文
             var checkoutId = new CheckoutId(UUID.randomUUID());
@@ -745,8 +813,8 @@ class JooqOrderRepositoryTest {
      * <p>確認すること（期待値は定数）：
      * <ul>
      *   <li>注文 ID、注文番号、注文手続き ID、会員 ID、注文日時</li>
-     *   <li>明細（{@link #MAX_LINE} の 1 行）</li>
-     *   <li>金額の内訳（{@link #MAX_AMOUNTS}）</li>
+     *   <li>明細（{@link #MAX_LINE}・{@link #MAX_QUANTITY_LINE}・{@link #MAX_ADJUST_LINE} の 3 行）</li>
+     *   <li>金額の内訳（{@link #MAX_AMOUNTS}）と、総額が注文の総額の上限ちょうどであること</li>
      *   <li>送料の消費税（{@link #SHIPPING_TAX}）</li>
      *   <li>254 文字のメールアドレス、上限の長さのお届け先、120 歳の年齢と性別</li>
      * </ul>
@@ -758,8 +826,9 @@ class JooqOrderRepositoryTest {
      */
     private static void assertMaxContent(Order.Snapshot restored, OrderId orderId, CheckoutId checkoutId, String orderNumber) {
         assertOrderIdentity(restored, orderId, checkoutId, orderNumber);
-        assertThat(restored.lines()).containsExactly(MAX_LINE);
+        assertThat(restored.lines()).containsExactly(MAX_LINE, MAX_QUANTITY_LINE, MAX_ADJUST_LINE);
         assertThat(restored.amounts()).isEqualTo(MAX_AMOUNTS);
+        assertThat(restored.amounts().total()).isEqualTo(PaymentAmountRange.STANDARD.max());
         assertThat(restored.shippingTax()).isEqualTo(SHIPPING_TAX);
         assertThat(restored.email()).isEqualTo(MAX_EMAIL);
         assertThat(restored.shippingAddress()).isEqualTo(MAX_ADDRESS);
@@ -894,7 +963,7 @@ class JooqOrderRepositoryTest {
     /**
      * 各項目が domain の上限の注文を作る。
      *
-     * <p>値は {@link #MAX_LINE}・{@link #MAX_AMOUNTS}・{@link #MAX_EMAIL}・{@link #MAX_ADDRESS}・{@link #MAX_BUYER_PROFILE}。
+     * <p>値は {@link #MAX_LINE}・{@link #MAX_QUANTITY_LINE}・{@link #MAX_ADJUST_LINE}・{@link #MAX_AMOUNTS}・{@link #MAX_EMAIL}・{@link #MAX_ADDRESS}・{@link #MAX_BUYER_PROFILE}。
      *
      * @param checkoutId  注文手続き ID
      * @param orderNumber 注文番号
@@ -903,8 +972,14 @@ class JooqOrderRepositoryTest {
     private static Order maxOrder(CheckoutId checkoutId, String orderNumber) {
         var variant = new VariantInfo(SHIRT_VARIANT_ID, new ProductId(UUID.randomUUID()), MAX_CODE, MAX_CODE, MAX_NAME, List.of(),
                 MAX_PRICE_EXCL_TAX, new TaxCategoryId(UUID.randomUUID()), null, true, false);
-        var item = QuoteItem.of(variant, MAX_QUANTITY, MAX_QUANTITY, STANDARD_RATE, MAX_PRICE_INCL_TAX);
+        var item = QuoteItem.of(variant, 1, MAX_QUANTITY, STANDARD_RATE, MAX_PRICE_INCL_TAX);
+        var quantityVariant = new VariantInfo(TEA_VARIANT_ID, new ProductId(UUID.randomUUID()), MAX_QUANTITY_CODE, MAX_QUANTITY_CODE,
+                MAX_QUANTITY_NAME, List.of(), MAX_QUANTITY_PRICE_EXCL_TAX, new TaxCategoryId(UUID.randomUUID()), null, true, false);
+        var quantityItem = QuoteItem.of(quantityVariant, MAX_QUANTITY, MAX_QUANTITY, STANDARD_RATE, MAX_QUANTITY_PRICE_INCL_TAX);
+        var adjustVariant = new VariantInfo(ADJUST_VARIANT_ID, new ProductId(UUID.randomUUID()), MAX_ADJUST_CODE, MAX_ADJUST_CODE,
+                MAX_ADJUST_NAME, List.of(), MAX_ADJUST_PRICE_EXCL_TAX, new TaxCategoryId(UUID.randomUUID()), null, true, false);
+        var adjustItem = QuoteItem.of(adjustVariant, 1, MAX_QUANTITY, STANDARD_RATE, MAX_ADJUST_PRICE_INCL_TAX);
         return Order.place(new OrderId(UUID.randomUUID()), OrderNumber.of(orderNumber), checkoutId, MEMBER_ID, ORDERED_AT,
-                new Quote(List.of(item), MAX_AMOUNTS, SHIPPING_TAX, true), MAX_EMAIL, MAX_ADDRESS, MAX_BUYER_PROFILE);
+                new Quote(List.of(item, quantityItem, adjustItem), MAX_AMOUNTS, SHIPPING_TAX, true), MAX_EMAIL, MAX_ADDRESS, MAX_BUYER_PROFILE);
     }
 }

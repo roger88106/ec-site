@@ -202,6 +202,39 @@ class PlaceOrderAddressApiTest {
         }
 
         @Test
+        @DisplayName("AC-86 サロゲートペアを含む氏名と住所は、code point で数え、上限の 50 文字と 200 文字で注文できる")
+        void acceptsMaxLengthsWithSurrogatePairs() throws Exception {
+            // 操作と確認：絵文字（UTF-16 で 2 文字）だけの 50 文字の氏名と 200 文字の住所の注文は 201
+            fixture.placeWith(checkoutId, bodyWith("😀".repeat(50), "😀".repeat(200))).andExpect(status().isCreated());
+        }
+
+        @Test
+        @DisplayName("AC-86 サロゲートペアを含む氏名が上限を 1 文字超える 51 文字なら、氏名の欄を示す 400 で、注文を作らない")
+        void rejectsNameOverMaxWithSurrogatePairs() throws Exception {
+            // 操作と確認：絵文字だけの 51 文字の氏名は 400 で、氏名の欄を示す
+            fixture.placeWith(checkoutId, bodyWith("😀".repeat(51), "千代田 1-1"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"))
+                    .andExpect(jsonPath("$.errors[0].field").value("shippingAddress.name"));
+
+            // 確認：注文がない
+            fixture.expectNotPlaced(checkoutId);
+        }
+
+        @Test
+        @DisplayName("AC-86 サロゲートペアを含む住所が上限を 1 文字超える 201 文字なら、住所の欄を示す 400 で、注文を作らない")
+        void rejectsAddressOverMaxWithSurrogatePairs() throws Exception {
+            // 操作と確認：絵文字だけの 201 文字の住所は 400 で、住所の欄を示す
+            fixture.placeWith(checkoutId, bodyWith("山田 太郎", "😀".repeat(201)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"))
+                    .andExpect(jsonPath("$.errors[0].field").value("shippingAddress.address"));
+
+            // 確認：注文がない
+            fixture.expectNotPlaced(checkoutId);
+        }
+
+        @Test
         @DisplayName("AC-86 下限の 1 文字の氏名と住所で注文できる")
         void acceptsMinLengths() throws Exception {
             // 操作と確認：1 文字の氏名と住所の注文は 201

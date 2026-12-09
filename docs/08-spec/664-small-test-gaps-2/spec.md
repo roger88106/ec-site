@@ -149,7 +149,7 @@
   - 依存：なし
   - 範囲：`ProductImageTest`、`CategoryTest`、`ProductPublicationTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する
-- [ ] **T664-01-02** catalog の統合テストを追加する（DC-664-1）。
+- [x] **T664-01-02** catalog の統合テストを追加する（DC-664-1）。
   - 依存：なし
   - 範囲：`ProductStatusApiTest`、`ProductListApiTest`、`CategoryApiTest`、`ProductVariantApiTest`、`PriceInclTaxFieldTest`、`CatalogApiProductTest`（新規）、`ProductImageApiTest`
   - 確認方法：テストが通る。期待値を一時的に変えて失敗することを確認する

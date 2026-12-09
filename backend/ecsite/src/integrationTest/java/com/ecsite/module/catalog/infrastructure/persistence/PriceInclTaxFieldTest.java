@@ -29,6 +29,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Transactional
 class PriceInclTaxFieldTest {
 
+    // ============================== 定数 ==============================
+
+    /**
+     * 税抜価格の上限（円）
+     *
+     * <p>{@code PriceExclTax.MAX_YEN} と同じ値。本番の定数は private で、統合テストから見えないので、ここに置く。
+     * 商品の登録で受け付ける最大の税抜価格なので、DB に入る税抜価格の上限になる。
+     */
+    private static final long MAX_PRICE_EXCL_TAX = 9_999_999;
+
     // ============================== Bean ==============================
 
     @Autowired
@@ -54,6 +64,23 @@ class PriceInclTaxFieldTest {
 
         // 確認：税モジュールの計算と同じ
         assertThat(sql).isEqualTo(TaxCalculator.priceInclTax(Money.of(priceExclTax), RatePercent.of(ratePercent)).yen());
+    }
+
+    @ParameterizedTest(name = "上限の税抜 9,999,999 円、率 {0}%")
+    @CsvSource({"8", "10", "0"})
+    @DisplayName("税抜価格の上限でも、税込価格の SQL の式は、税モジュールの計算と同じ結果になる")
+    void matchesTaxCalculatorAtMaxPrice(BigDecimal ratePercent) {
+        // 準備：税抜価格が上限の商品を DB に入れる
+        var taxCategoryId = UUID.randomUUID();
+        var productId = insertProduct(taxCategoryId, MAX_PRICE_EXCL_TAX);
+
+        // 操作：その税区分の率を埋め込んだ SQL の式で、税込価格を求める
+        var sql = dsl.select(PriceInclTaxField.of(Map.of(new TaxCategoryId(taxCategoryId), ratePercent)))
+                .from(PRODUCT).where(PRODUCT.ID.eq(productId))
+                .fetchOne().value1();
+
+        // 確認：税モジュールの計算と同じ
+        assertThat(sql).isEqualTo(TaxCalculator.priceInclTax(Money.of(MAX_PRICE_EXCL_TAX), RatePercent.of(ratePercent)).yen());
     }
 
     // ============================== 準備の補助 ==============================

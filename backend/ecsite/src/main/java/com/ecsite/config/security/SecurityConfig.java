@@ -40,6 +40,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * 認証と認可の設定
@@ -188,7 +189,9 @@ class SecurityConfig {
     @Order(1)
     SecurityFilterChain adminFilterChain(HttpSecurity http, SecurityProperties properties, RealmKeys keys,
                                          AdminOperationPermissions permissions, SecurityProblemResponder responder) throws Exception {
-        return resourceServerChain(http, responder, "/api/admin/**", properties.admin(), keys,
+        // 運営者の ID は subject から UUID で作るので、管理 API だけ正規形式の UUID でない subject を拒む（会員は subject を文字列のまま使う）
+        var subjectIsUuid = new JwtClaimValidator<String>(JwtClaimNames.SUB, SecurityConfig::isCanonicalUuid);
+        return resourceServerChain(http, responder, "/api/admin/**", decoder(properties.admin(), keys, List.of(subjectIsUuid)),
                 new PermissionConverter(properties.admin().audience()), new AdminPermissionAuthorizationManager(permissions));
     }
 
@@ -208,7 +211,7 @@ class SecurityConfig {
     @Order(2)
     SecurityFilterChain storeFilterChain(HttpSecurity http, SecurityProperties properties, RealmKeys keys,
                                          StoreOperationSecurity security, SecurityProblemResponder responder) throws Exception {
-        return resourceServerChain(http, responder, "/api/store/**", properties.store(), keys,
+        return resourceServerChain(http, responder, "/api/store/**", decoder(properties.store(), keys, List.of()),
                 jwt -> List.<GrantedAuthority>of(), new StoreTokenAuthorizationManager(security));
     }
 
@@ -264,15 +267,14 @@ class SecurityConfig {
      * @param http                 HttpSecurity
      * @param responder            認証・認可の失敗の応答
      * @param pathPattern          この filter chain が扱うパス
-     * @param realm                realm の設定
-     * @param keys                 realm の署名の鍵
+     * @param decoder              realm の token の decoder
      * @param authoritiesConverter token から権限を取り出す変換
      * @param authorizationManager リクエストごとの認可
      * @return filter chain
      * @throws Exception 設定の失敗
      */
     private static SecurityFilterChain resourceServerChain(
-            HttpSecurity http, SecurityProblemResponder responder, String pathPattern, SecurityProperties.Realm realm, RealmKeys keys,
+            HttpSecurity http, SecurityProblemResponder responder, String pathPattern, JwtDecoder decoder,
             Converter<Jwt, Collection<GrantedAuthority>> authoritiesConverter,
             AuthorizationManager<RequestAuthorizationContext> authorizationManager) throws Exception {
         var authenticationConverter = new JwtAuthenticationConverter();
@@ -281,7 +283,7 @@ class SecurityConfig {
                 .securityMatcher(pathPattern)
                 .oauth2ResourceServer(resourceServer -> resourceServer
                         .jwt(jwt -> jwt
-                                .decoder(decoder(realm, keys))
+                                .decoder(decoder)
                                 .jwtAuthenticationConverter(authenticationConverter))
                         .authenticationEntryPoint(responder)
                         .accessDeniedHandler(responder)
@@ -310,23 +312,46 @@ class SecurityConfig {
     }
 
     /**
+     * token の subject が、小文字の正規形式の UUID かを判定する。
+     *
+     * <p>UUID として解析して文字列に戻した値が、元の値と一致するときだけ正規形式とする。
+     * Java の UUID の解析は、桁の足りない形や大文字を含む形など、正規形式でない値も受け付ける。
+     * 解析できるかだけで判定すると、別の subject が同じ運営者の ID になり、記録の上で運営者を区別できないため。
+     *
+     * @param subject token の subject
+     * @return subject が小文字の正規形式の UUID なら true（null と、UUID として解析できない値は false）
+     */
+    static boolean isCanonicalUuid(@Nullable String subject) {
+        if (subject == null) {
+            return false;
+        }
+        try {
+            return UUID.fromString(subject).toString().equals(subject);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    /**
      * realm の token の decoder を作る。
      *
-     * <p>署名に加え、issuer・audience・有効期限・subject を確認する。鍵は最初の検証のときに取る。
+     * <p>署名に加え、issuer・audience・有効期限・subject の有無と、realm ごとの追加の検証を確認する。鍵は最初の検証のときに取る。
      * 検証に失敗した token は、ほかの無効な token と同じく認証の失敗になる。
      * IdP の設定を取得できず decoder を作れないときは、鍵を取得できないときと同じ検証の処理の失敗（{@link JwtException}）にする。
      *
-     * @param realm realm の設定
-     * @param keys  realm の署名の鍵
+     * @param realm           realm の設定
+     * @param keys            realm の署名の鍵
+     * @param realmValidators realm ごとの追加の検証
      * @return decoder
      */
-    private static JwtDecoder decoder(SecurityProperties.Realm realm, RealmKeys keys) {
+    private static JwtDecoder decoder(SecurityProperties.Realm realm, RealmKeys keys, List<OAuth2TokenValidator<Jwt>> realmValidators) {
         var validators = new ArrayList<OAuth2TokenValidator<Jwt>>();
         validators.add(JwtValidators.createDefaultWithIssuer(realm.issuerUri()));
         validators.add(new JwtClaimValidator<Collection<String>>(JwtClaimNames.AUD,
                 audience -> audience != null && audience.contains(realm.audience())));
         // subject のない token は、token の持ち主（会員・運営者）を特定できないので、realm によらず無効な token とする
         validators.add(new JwtClaimValidator<String>(JwtClaimNames.SUB, SecurityConfig::hasSubject));
+        validators.addAll(realmValidators);
         var validator = new DelegatingOAuth2TokenValidator<>(validators);
         // 起動のときに IdP が動いていなくてもよいように、鍵は最初の検証のときに取る。作れなければ、次のリクエストで再作成する
         var lazy = new SupplierJwtDecoder(() -> {

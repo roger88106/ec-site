@@ -351,6 +351,10 @@ class JooqPaymentRepositoryTest {
             var restored = repository.findById(payment.id()).orElseThrow();
             assertThat(restored.status()).isEqualTo(PaymentStatus.AUTHORIZED);
             assertThat(restored.toSnapshot().version()).isEqualTo(VERSION_AFTER_UPDATE);
+
+            // 確認：拒否された更新の期限切れのイベントは、この注文で発行されていない
+            assertThat(events.stream(PaymentExpired.class)).extracting(PaymentExpired::orderId)
+                    .doesNotContain(payment.orderId());
         }
     }
 

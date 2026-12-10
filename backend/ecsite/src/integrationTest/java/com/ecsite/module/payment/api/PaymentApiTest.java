@@ -26,6 +26,7 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -486,11 +487,11 @@ class PaymentApiTest {
         }
 
         @Test
-        @DisplayName("期限の 1 秒前の未払いの注文は、支払える")
-        void includesUnpaidJustBeforeDeadline() {
-            // 準備：未払いの支払と、期限の 1 秒前の時計
+        @DisplayName("期限の 1 マイクロ秒前の未払いの注文は、支払える")
+        void includesUnpaidOneMicroBeforeDeadline() {
+            // 準備：未払いの支払と、期限の 1 マイクロ秒前の時計
             var orderId = payments.created(ORDERED_AT);
-            clock.setInstant(DEADLINE.minusSeconds(1));
+            clock.setInstant(DEADLINE.minus(1, ChronoUnit.MICROS));
 
             // 操作と確認：期限の前なら、返す
             assertThat(paymentApi.findPayableOrderIds(List.of(new OrderId(orderId)))).containsExactly(new OrderId(orderId));

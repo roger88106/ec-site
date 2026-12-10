@@ -238,8 +238,9 @@ class StripePaymentGatewayTest {
                     StripeApiStub.error("invalid_request_error", "payment_intent_unexpected_state"));
             respond("GET /v1/payment_intents/" + INTENT_ID, 200, intent(intentStatus));
 
-            // 操作と確認：予期しないエラー
+            // 操作と確認：予期しないエラーになり、読み直しの GET を送った
             assertSystemError(() -> gateway.capture(captureRequest()), CommonErrorCode.SYSTEM_ERROR);
+            assertThat(requests()).extracting(Request::key).endsWith("GET /v1/payment_intents/" + INTENT_ID);
         }
 
         @Test
@@ -512,8 +513,9 @@ class StripePaymentGatewayTest {
                     StripeApiStub.error("invalid_request_error", "checkout_session_not_open"));
             respond("GET /v1/checkout/sessions/" + SESSION_ID, 200, session("open"));
 
-            // 操作と確認：予期しないエラー
+            // 操作と確認：予期しないエラーになり、読み直しの GET を送った
             assertSystemError(() -> gateway.closePage(SESSION_ID), CommonErrorCode.SYSTEM_ERROR);
+            assertThat(requests()).extracting(Request::key).endsWith("GET /v1/checkout/sessions/" + SESSION_ID);
         }
 
         @Test

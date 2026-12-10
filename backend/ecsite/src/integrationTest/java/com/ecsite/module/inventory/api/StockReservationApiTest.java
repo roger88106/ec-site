@@ -21,6 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -164,12 +165,12 @@ class StockReservationApiTest {
         }
 
         @Test
-        @DisplayName("BR-11 期限の 1 秒前の引当は、販売可能数の計算に含める")
-        void countsReservationOneSecondBeforeExpiry() {
-            // 準備：在庫数 5 のうち 2 を引き当て、期限の 1 秒前になる
+        @DisplayName("BR-11 期限の 1 マイクロ秒前の引当は、販売可能数の計算に含める")
+        void countsReservationOneMicroBeforeExpiry() {
+            // 準備：在庫数 5 のうち 2 を引き当て、期限の 1 マイクロ秒前になる
             var variant = new VariantId(inventory.stockNewVariant(productId, 5));
             reserveInTransaction(new ReservationHolderId(UUID.randomUUID()), Map.of(variant, 2), EXPIRES_AT);
-            clock.setInstant(EXPIRES_AT.minusSeconds(1));
+            clock.setInstant(EXPIRES_AT.minus(1, ChronoUnit.MICROS));
 
             // 操作と確認：販売可能数が 3（引当を数える）
             assertThat(api.sellableQuantities(List.of(variant), null)).containsEntry(variant, 3);

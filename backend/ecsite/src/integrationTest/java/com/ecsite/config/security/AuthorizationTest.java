@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -108,6 +109,17 @@ class AuthorizationTest {
         return Stream.of(
                 Arguments.of("空の文字列", ""),
                 Arguments.of("空白だけ", " "));
+    }
+
+    /**
+     * UUID の文字列の解析が受け付けても、小文字の正規形式でない subject の場合
+     *
+     * @return 場合の名前と subject
+     */
+    static Stream<Arguments> nonCanonicalUuidSubjects() {
+        return Stream.of(
+                Arguments.of("桁の足りない形", "1-1-1-1-1"),
+                Arguments.of("大文字を含む UUID", "0000000A-0000-0000-0000-000000000001"));
     }
 
     // ============================== テスト ==============================
@@ -262,6 +274,64 @@ class AuthorizationTest {
             var historyAfter = mockMvc.perform(get(adjustments)).andExpect(status().isOk())
                     .andReturn().getResponse().getContentAsString();
             assertThat(historyAfter).isEqualTo(historyBefore);
+        }
+
+        @Test
+        @DisplayName("AC-667-1 税区分の一覧は、UUID の形式でない subject の運営者の token で 401")
+        void rejectsTaxCategoriesWithNonUuidSubject() throws Exception {
+            // 操作と確認：UUID の形式でない subject の管理者の token で呼ぶと、「ログインが必要」で、Bearer の token を求める
+            expectUnauthenticatedWithBearer(mockMvc.perform(
+                    get(TAX_CATEGORIES).with(TestTokens.administrator().subject("operator-1").bearer())));
+        }
+
+        @Test
+        @DisplayName("AC-667-1 自分の権限の一覧も、UUID の形式でない subject の運営者の token で 401")
+        void rejectsOwnPermissionsWithNonUuidSubject() throws Exception {
+            // 操作と確認：UUID の形式でない subject の管理者の token で呼ぶと、「ログインが必要」で、Bearer の token を求める
+            expectUnauthenticatedWithBearer(mockMvc.perform(
+                    get("/api/admin/me").with(TestTokens.administrator().subject("operator-1").bearer())));
+        }
+
+        @Test
+        @DisplayName("AC-667-1 在庫の調整も、UUID の形式でない subject の運営者の token で 401 になり、在庫数と調整の履歴は変わらない")
+        void rejectsStockAdjustmentWithNonUuidSubject() throws Exception {
+            // 準備：在庫が 5 のバリアント
+            ShippingTaxCategory.ensure(dsl);
+            var catalog = new CatalogTestData(mockMvc, clock);
+            var variantId = new InventoryTestData(stockItemRepository, clock)
+                    .stockedVariant(catalog, catalog.taxCategory("標準", "10"), "商品", 5);
+            var adjustments = "/api/admin/inventory/variants/" + variantId + "/adjustments";
+            var historyBefore = mockMvc.perform(get(adjustments)).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+
+            // 操作と確認：UUID の形式でない subject の管理者の token で在庫を調整すると、「ログインが必要」
+            expectUnauthenticatedWithBearer(mockMvc.perform(
+                    post(adjustments).with(TestTokens.administrator().subject("operator-1").bearer())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"delta": 3, "reason": "ARRIVAL", "memo": null}""")));
+
+            // 確認：在庫数と調整の履歴は、拒否の前と変わらない
+            InventoryTestData.expectQuantity(mockMvc, variantId, 5);
+            var historyAfter = mockMvc.perform(get(adjustments)).andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            assertThat(historyAfter).isEqualTo(historyBefore);
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @MethodSource("com.ecsite.config.security.AuthorizationTest#nonCanonicalUuidSubjects")
+        @DisplayName("AC-667-1 UUID の文字列の解析が受け付ける形でも、正規形式でない subject の運営者の token は 401")
+        void rejectsUuidParsableNonCanonicalSubject(String caseName, String subject) throws Exception {
+            // 操作と確認：税区分の一覧を呼ぶと、「ログインが必要」で、Bearer の token を求める
+            expectUnauthenticatedWithBearer(mockMvc.perform(
+                    get(TAX_CATEGORIES).with(TestTokens.administrator().subject(subject).bearer())));
+        }
+
+        private void expectUnauthenticatedWithBearer(ResultActions result)
+                throws Exception {
+            result.andExpect(status().isUnauthorized())
+                    .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                    .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));
         }
     }
 

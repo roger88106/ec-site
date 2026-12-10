@@ -9,6 +9,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
@@ -261,6 +262,31 @@ class ProductListApiTest {
             listInScope("code", code)
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.totalItems").value(0));
+        }
+    }
+
+    @Nested
+    @DisplayName("空白だけの条件")
+    class BlankFilters {
+
+        @ParameterizedTest(name = "{0}の条件が「{1}」")
+        @CsvSource(delimiter = '|', textBlock = """
+                code | ' '
+                code | '   '
+                name | ' '
+                name | '   '
+                """)
+        @DisplayName("空白だけの品番・商品名の条件は無視し、絞り込まずに全件を返す（今の振る舞いを固定する）")
+        void ignoresBlankCondition(String name, String blank) throws Exception {
+            // 準備：品番も商品名も異なる商品 2 つ
+            var first = catalog.draft("A-001", taxCategoryId, "商品 1", scope).id.toString();
+            var second = catalog.draft("B-001", taxCategoryId, "商品 2", scope).id.toString();
+
+            // 操作と確認：空白だけの条件を指定しても、2 つの商品が全て返る
+            listInScope(name, blank)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[*].id", containsInAnyOrder(first, second)))
+                    .andExpect(jsonPath("$.totalItems").value(2));
         }
     }
 

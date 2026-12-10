@@ -15,8 +15,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -38,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 税区分 API の受け入れテスト
  *
  * <p>現在時刻は {@link MutableClock} で 2026-10-08 00:00（日本時間）に固定する。
- * 適用開始の日時は日本時間のオフセット付きで送る。テストごとにロールバックする。
+ * 適用開始の日時は日本時間のオフセット付きで送る。テストごとにロールバックする（名称が重複した後の状態を確認するテストを除く）。
  */
 @IntegrationTest
 @Transactional
@@ -113,7 +115,7 @@ class TaxCategoryApiTest {
         @Test
         @DisplayName("名称が空なら 400")
         void rejectsEmptyName() throws Exception {
-            // 操作と確認：入力の形の誤りとして、エラーコード INVALID_REQUEST が返る
+            // 操作と確認：入力形式の誤りとして、エラーコード INVALID_REQUEST が返る
             createCategory("")
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -142,7 +144,7 @@ class TaxCategoryApiTest {
         @Test
         @DisplayName("名称が上限を 1 文字超えれば 400")
         void rejectsNameOverMaximum() throws Exception {
-            // 操作と確認：入力の形の誤りとして、エラーコード INVALID_REQUEST が返る
+            // 操作と確認：入力形式の誤りとして、エラーコード INVALID_REQUEST が返る
             createCategory("あ".repeat(NAME_MAX_LENGTH + 1))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -252,7 +254,7 @@ class TaxCategoryApiTest {
             // 準備：税率のない税区分
             var id = createdCategoryId(NAME);
 
-            // 操作と確認：入力の形の誤りとして、エラーコード INVALID_REQUEST が返る
+            // 操作と確認：入力形式の誤りとして、エラーコード INVALID_REQUEST が返る
             replaceRates(id, 0, "[]")
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -264,8 +266,21 @@ class TaxCategoryApiTest {
             // 準備：税率のない税区分
             var id = createdCategoryId(NAME);
 
-            // 操作と確認：入力の形の誤りとして、エラーコード INVALID_REQUEST が返る
+            // 操作と確認：入力形式の誤りとして、エラーコード INVALID_REQUEST が返る
             replaceRates(id, 0, "[null]")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+        }
+
+        @Test
+        @DisplayName("率が空の税率を含む一覧は 400")
+        void rejectsNullRatePercent() throws Exception {
+            // 準備：税率のない税区分
+            var id = createdCategoryId(NAME);
+
+            // 操作と確認：入力形式の誤りとして、エラーコード INVALID_REQUEST が返る
+            replaceRates(id, 0, """
+                    [{"ratePercent": null}]""")
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
         }
@@ -468,7 +483,7 @@ class TaxCategoryApiTest {
 
         @ParameterizedTest(name = "「{0}」")
         @ValueSource(strings = {"0", "99.99"})
-        @DisplayName("AC-7 0% 以上 100% 未満の率は登録できる")
+        @DisplayName("AC-7 0% 以上 100% 未満の率は登録でき、取得するとその率が返る")
         void acceptsRateInRange(String ratePercent) throws Exception {
             // 準備：税率のない税区分
             var id = createdCategoryId(NAME);
@@ -477,6 +492,13 @@ class TaxCategoryApiTest {
             replaceRates(id, 0, """
                     [{"ratePercent": %s}]""".formatted(ratePercent))
                     .andExpect(status().isNoContent());
+
+            // 確認：取得した税率の率が、送った率と同じ
+            var body = mockMvc.perform(get(BASE + "/" + id))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            var saved = JsonPath.<Number>read(body, "$.rates[0].ratePercent");
+            assertThat(new BigDecimal(saved.toString())).isEqualByComparingTo(ratePercent);
         }
 
         @Test
@@ -485,7 +507,7 @@ class TaxCategoryApiTest {
             // 準備：税率のない税区分
             var id = createdCategoryId(NAME);
 
-            // 操作と確認：入力の形の誤りとして、エラーコード INVALID_REQUEST が返る
+            // 操作と確認：入力形式の誤りとして、エラーコード INVALID_REQUEST が返る
             replaceRates(id, 0, """
                     [{"ratePercent": 100}]""")
                     .andExpect(status().isBadRequest())
@@ -498,7 +520,7 @@ class TaxCategoryApiTest {
             // 準備：税率のない税区分
             var id = createdCategoryId(NAME);
 
-            // 操作と確認：入力の形の誤りとして、エラーコード INVALID_REQUEST が返る
+            // 操作と確認：入力形式の誤りとして、エラーコード INVALID_REQUEST が返る
             replaceRates(id, 0, """
                     [{"ratePercent": -1}]""")
                     .andExpect(status().isBadRequest())
@@ -516,6 +538,125 @@ class TaxCategoryApiTest {
                     [{"ratePercent": 8.125}]""")
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_RATE_PERCENT"));
+        }
+    }
+
+    @Nested
+    @DisplayName("既存の税率の指定")
+    class ExistingRateReference {
+
+        @Test
+        @DisplayName("税区分にない税率の ID を含む一覧は 400")
+        void rejectsUnknownRateId() throws Exception {
+            // 準備：10% を持つ税区分
+            var id = createdCategoryId(NAME);
+            replaceRates(id, 0, """
+                    [{"ratePercent": 10}]""").andExpect(status().isNoContent());
+
+            // 操作と確認：この税区分にない ID を指定すると、エラーコード INVALID_TAX_RATE_ID が返る
+            replaceRates(id, 1, """
+                    [{"id": "%s", "ratePercent": 10}]""".formatted(UUID.randomUUID()))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_TAX_RATE_ID"));
+        }
+
+        @Test
+        @DisplayName("同じ税率の ID を 2 回含む一覧は 400")
+        void rejectsDuplicatedRateId() throws Exception {
+            // 準備：10% を持つ税区分
+            var id = createdCategoryId(NAME);
+            var baseRateId = createdBaseRateId(id);
+
+            // 操作と確認：同じ ID を 2 件に指定すると、エラーコード INVALID_TAX_RATE_ID が返る
+            replaceRates(id, 1, """
+                    [
+                      {"id": "%s", "ratePercent": 10, "effectiveTo": "2027-04-01T00:00:00+09:00"},
+                      {"id": "%s", "ratePercent": 10, "effectiveFrom": "2027-04-01T00:00:00+09:00"}
+                    ]""".formatted(baseRateId, baseRateId))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_TAX_RATE_ID"));
+        }
+    }
+
+    @Nested
+    @DisplayName("拒否後の状態")
+    class AfterRejection {
+
+        @Test
+        @DisplayName("AC-3 期間に途切れがあって拒否された後も、税率とバージョンは変わらない")
+        void keepsRatesAfterGapRejected() throws Exception {
+            // 準備：開始済みの 10% を持つ税区分（バージョン 1）
+            var id = createdCategoryId(NAME);
+            var baseRateId = createdBaseRateId(id);
+
+            // 操作：1 日の途切れがある一覧で置き換え、エラーコード TAX_RATE_PERIODS_GAP で拒否される
+            replaceRates(id, 1, """
+                    [
+                      {"id": "%s", "ratePercent": 10, "effectiveTo": "2027-04-01T00:00:00+09:00"},
+                      {"ratePercent": 8, "effectiveFrom": "2027-04-02T00:00:00+09:00"}
+                    ]""".formatted(baseRateId))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("TAX_RATE_PERIODS_GAP"));
+
+            // 確認：税率とバージョンが、置き換えの前のまま
+            assertBaseRateOnly(id, baseRateId);
+        }
+
+        @Test
+        @DisplayName("AC-5 現在より前の日時を設定して拒否された後、税率とバージョンは変わらない")
+        void keepsRatesAfterPastDateTimeRejected() throws Exception {
+            // 準備：開始済みの 10% を持つ税区分（バージョン 1）
+            var id = createdCategoryId(NAME);
+            var baseRateId = createdBaseRateId(id);
+
+            // 操作：終了を現在の 1 分前にする一覧で置き換え、エラーコード TAX_RATE_PAST_DATETIME で拒否される
+            replaceRates(id, 1, """
+                    [
+                      {"id": "%s", "ratePercent": 10, "effectiveTo": "2026-10-07T23:59:00+09:00"},
+                      {"ratePercent": 8, "effectiveFrom": "2026-10-07T23:59:00+09:00"}
+                    ]""".formatted(baseRateId))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("TAX_RATE_PAST_DATETIME"));
+
+            // 確認：税率とバージョンが、置き換えの前のまま
+            assertBaseRateOnly(id, baseRateId);
+        }
+
+        @Test
+        @DisplayName("AC-5 開始済みの税率の率を変えて拒否された後、税率とバージョンは変わらない")
+        void keepsRatesAfterStartedRateChangeRejected() throws Exception {
+            // 準備：開始済みの 10% を持つ税区分（バージョン 1）
+            var id = createdCategoryId(NAME);
+            var baseRateId = createdBaseRateId(id);
+
+            // 操作：率を 8% に変える一覧で置き換え、エラーコード TAX_RATE_STARTED_UNCHANGEABLE で拒否される
+            replaceRates(id, 1, """
+                    [{"id": "%s", "ratePercent": 8}]""".formatted(baseRateId))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("TAX_RATE_STARTED_UNCHANGEABLE"));
+
+            // 確認：税率とバージョンが、置き換えの前のまま
+            assertBaseRateOnly(id, baseRateId);
+        }
+
+        @Test
+        @Transactional(propagation = Propagation.NOT_SUPPORTED)
+        @DisplayName("AC-1 名称の重複で登録が拒否された後、同じ名称の既存の税区分の税率とバージョンは変わらない")
+        void keepsExistingCategoryAfterDuplicatedNameRejected() throws Exception {
+            // 準備：開始済みの 10% を持つ税区分（バージョン 1）
+            // 一意制約違反は DB のトランザクションを中断させ、テストのトランザクションの中では後の取得ができないので、
+            // ロールバックせずにリクエストごとにコミットする。他のテストと重ならないよう、名称に実行ごとの値を付ける
+            var name = NAME + " " + UUID.randomUUID().toString().substring(0, 8);
+            var id = createdCategoryId(name);
+            var baseRateId = createdBaseRateId(id);
+
+            // 操作：同じ名称の税区分を登録し、エラーコード TAX_CATEGORY_NAME_ALREADY_EXISTS で拒否される
+            createCategory(name)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.errorCode").value("TAX_CATEGORY_NAME_ALREADY_EXISTS"));
+
+            // 確認：既存の税区分の税率とバージョンが、登録の前のまま
+            assertBaseRateOnly(id, baseRateId);
         }
     }
 
@@ -621,7 +762,46 @@ class TaxCategoryApiTest {
                 .andExpect(jsonPath("$.currentRatePercent").value(expectedRatePercent));
     }
 
+    /**
+     * 税区分が、{@link #createdBaseRateId(UUID)} で設定した 10% だけを、バージョン 1 で持つことを確認する。
+     *
+     * <p>確認すること：
+     * <ul>
+     *   <li>200 が返る</li>
+     *   <li>バージョンが 1（初めの設定の 1 回）</li>
+     *   <li>税率が 1 件</li>
+     *   <li>その税率の ID が、設定した税率の ID</li>
+     *   <li>その税率の率が 10%</li>
+     *   <li>その税率の開始と終了が空白</li>
+     * </ul>
+     *
+     * @param id         税区分 ID
+     * @param baseRateId 設定した税率の ID（登録のときに振られるので、定数にできない）
+     */
+    private void assertBaseRateOnly(UUID id, String baseRateId) throws Exception {
+        mockMvc.perform(get(BASE + "/" + id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(1))
+                .andExpect(jsonPath("$.rates.length()").value(1))
+                .andExpect(jsonPath("$.rates[0].id").value(baseRateId))
+                .andExpect(jsonPath("$.rates[0].ratePercent").value(10))
+                .andExpect(jsonPath("$.rates[0].effectiveFrom").value(nullValue()))
+                .andExpect(jsonPath("$.rates[0].effectiveTo").value(nullValue()));
+    }
+
     // ============================== 準備の補助 ==============================
+
+    /**
+     * 税率のない税区分に、10%（開始・終了とも空白）を設定して、その税率の ID を返す。
+     *
+     * @param id 税区分 ID（バージョンは 0。設定の後は 1）
+     * @return 設定した税率の ID
+     */
+    private String createdBaseRateId(UUID id) throws Exception {
+        replaceRates(id, 0, """
+                [{"ratePercent": 10}]""").andExpect(status().isNoContent());
+        return rateIds(id)[0];
+    }
 
     /**
      * 税区分を登録する。

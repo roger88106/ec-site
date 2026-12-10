@@ -6,6 +6,7 @@ import com.ecsite.module.inventory.domain.stock.LockedStock;
 import com.ecsite.module.inventory.domain.stock.port.StockItemRepository;
 import com.ecsite.module.inventory.domain.stock.port.StockReservationRepository;
 import com.ecsite.module.inventory.domain.stock.vo.StockItemId;
+import com.ecsite.support.async.AsyncEvents;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.data.InventoryTestData;
 import com.ecsite.support.persistence.QueryPlans;
@@ -15,12 +16,18 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static com.ecsite.jooq.inventory.Tables.STOCK_ITEM;
 import static com.ecsite.jooq.inventory.Tables.STOCK_RESERVATION;
@@ -29,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 引当のリポジトリの統合テスト
  *
- * <p>テストごとにロールバックする。
+ * <p>行のロックを確認するテスト以外は、テストごとにロールバックする。
  */
 @IntegrationTest
 @Transactional
@@ -66,6 +73,9 @@ class JooqStockReservationRepositoryTest {
 
     @Autowired
     DSLContext dsl;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void setUp() {
@@ -304,9 +314,71 @@ class JooqStockReservationRepositoryTest {
             assertThat(repository.sumActiveReservations(List.of(stock), new ReservationHolderId(UUID.randomUUID()), LONG_AGO.minusSeconds(5)))
                     .containsOnly(Map.entry(stock, 2));
         }
+
+        @Test
+        @DisplayName("別のトランザクションがロックしている期限切れの引当は飛ばし、ロックされていない期限切れの引当だけを削除する")
+        void skipsReservationsLockedByAnotherTransaction() throws Exception {
+            // 準備：コミット済みの期限切れの引当 2 つ（別のトランザクションからも見える）
+            var requiresNew = new TransactionTemplate(transactionManager);
+            requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            var stock = requiresNew.execute(status -> createStock(new VariantId(UUID.randomUUID()), 0));
+            var lockedHolder = new ReservationHolderId(UUID.randomUUID());
+            var freeHolder = new ReservationHolderId(UUID.randomUUID());
+            requiresNew.executeWithoutResult(status -> {
+                repository.insert(lockedHolder, Map.of(stock, 1), LONG_AGO.minusSeconds(20), LONG_AGO.minusSeconds(100));
+                repository.insert(freeHolder, Map.of(stock, 1), LONG_AGO.minusSeconds(10), LONG_AGO.minusSeconds(100));
+            });
+            var locked = new CountDownLatch(1);
+            var release = new CountDownLatch(1);
+            var executor = Executors.newSingleThreadExecutor();
+            try {
+                // 準備：別のスレッドのトランザクションで、1 つの引当の行をロックしたままにする
+                var locker = executor.submit(() -> requiresNew.executeWithoutResult(status -> {
+                    dsl.select(STOCK_RESERVATION.ID).from(STOCK_RESERVATION)
+                            .where(STOCK_RESERVATION.HOLDER_ID.eq(lockedHolder.value())).forUpdate().fetch();
+                    locked.countDown();
+                    awaitOrFail(release);
+                }));
+                assertThat(locked.await(AsyncEvents.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
+
+                // 操作：ロックされている間に、別のトランザクションで期限切れの引当を削除する（待たずに返る。後片付けが待たされないよう、コミットする）
+                requiresNew.executeWithoutResult(status -> repository.deleteExpiredBefore(LONG_AGO, 10));
+
+                // 確認：ロックされていない 1 つだけを消し、ロックされた引当は残る
+                assertThat(countReservations(stock)).isEqualTo(1L);
+                assertThat(dsl.fetchCount(STOCK_RESERVATION, STOCK_RESERVATION.HOLDER_ID.eq(lockedHolder.value()))).isEqualTo(1);
+
+                release.countDown();
+                locker.get(AsyncEvents.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+            } finally {
+                release.countDown();
+                executor.shutdown();
+                // ロックしたトランザクションが終わるまで待つ（残ると、後片付けの削除が待たされる）
+                executor.awaitTermination(AsyncEvents.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+                // 後片付け：コミットした引当を削除する（他のテストの期限切れの件数に影響させない）
+                requiresNew.executeWithoutResult(status ->
+                        dsl.deleteFrom(STOCK_RESERVATION).where(STOCK_RESERVATION.STOCK_ITEM_ID.eq(stock.value())).execute());
+            }
+        }
     }
 
     // ============================== 確認の補助 ==============================
+
+    /**
+     * ラッチが解放されるまで待つ。上限の時間までに解放されなければ失敗にする。
+     *
+     * @param latch 待つラッチ
+     */
+    private static void awaitOrFail(CountDownLatch latch) {
+        try {
+            if (!latch.await(AsyncEvents.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
+                throw new IllegalStateException("ラッチが上限の時間までに解放されなかった");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
 
     /**
      * 在庫の引当の行数を数える。

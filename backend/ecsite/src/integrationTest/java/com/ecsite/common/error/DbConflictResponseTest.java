@@ -261,6 +261,15 @@ class DbConflictResponseTest {
         }
     }
 
+    @Test
+    @DisplayName("原因をたどっても PostgreSQL の例外がない DB 例外は、競合にせず 500 の SYSTEM_ERROR になる")
+    void dbExceptionWithoutPostgresCauseBecomesSystemError() throws Exception {
+        // 操作と確認：原因に PSQLException がない DataAccessException は、SQLState を参照できないので SYSTEM_ERROR の 500
+        mockMvc.perform(get(BASE + "/no-postgres-cause"))
+                .andExpect(status().isInternalServerError())
+                .andExpectAll(problem("SYSTEM_ERROR", SYSTEM_ERROR));
+    }
+
     @Nested
     @DisplayName("通知のエンドポイント")
     class Webhooks {
@@ -397,6 +406,14 @@ class DbConflictResponseTest {
         @GetMapping("/raw/{sqlState}")
         void raw(@PathVariable String sqlState) {
             throw dbException(sqlState);
+        }
+
+        /**
+         * 原因に PostgreSQL の例外を持たない DB 例外を投げる
+         */
+        @GetMapping("/no-postgres-cause")
+        void noPostgresCause() {
+            throw new CannotAcquireLockException("DB のエラー", new IllegalStateException("PostgreSQL の例外ではない原因"));
         }
 
         /**

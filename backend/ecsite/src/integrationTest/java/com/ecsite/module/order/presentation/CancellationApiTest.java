@@ -357,6 +357,21 @@ class CancellationApiTest {
         }
 
         @Test
+        @DisplayName("AC-103 キャンセル済みの注文に、空白だけの理由で運営者のキャンセルを送ると、理由の確認が先で 400")
+        void checksReasonBeforeStatusWhenCancelled() throws Exception {
+            // 準備：キャンセルする
+            cancel("在庫の不備").andExpect(status().isNoContent());
+
+            // 操作と確認：空白だけの理由は、キャンセル済みでも 204 でなく 400
+            cancel("   ")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("CANCELLATION_REASON_REQUIRED"));
+
+            // 確認：在庫は 1 回分だけ戻ったまま
+            expectQuantity(STOCKED);
+        }
+
+        @Test
         @DisplayName("AC-105 キャンセル済みの注文の承認は 204 で、在庫を戻さない")
         void ignoresApprovalOfCancelledOrder() throws Exception {
             // 準備：キャンセルする

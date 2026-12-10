@@ -229,6 +229,20 @@ class StripePaymentGatewayTest {
             assertThat(gateway.capture(captureRequest())).isEqualTo(CaptureResult.AUTHORIZATION_EXPIRED);
         }
 
+        @ParameterizedTest(name = "再取得した PaymentIntent の状態 {0}")
+        @ValueSource(strings = {"requires_capture", "processing"})
+        @DisplayName("断られ、読み直した状態が確定済みでも取消済みでもなければ、予期しないエラー")
+        void rejectsUnexpectedStateAfterRejection(String intentStatus) {
+            // 準備：確定は断られ、読み直すと確定済みでも取消済みでもない
+            respond("POST /v1/payment_intents/" + INTENT_ID + "/capture", 400,
+                    StripeApiStub.error("invalid_request_error", "payment_intent_unexpected_state"));
+            respond("GET /v1/payment_intents/" + INTENT_ID, 200, intent(intentStatus));
+
+            // 操作と確認：予期しないエラーになり、読み直しの GET を送った
+            assertSystemError(() -> gateway.capture(captureRequest()), CommonErrorCode.SYSTEM_ERROR);
+            assertThat(requests()).extracting(Request::key).endsWith("GET /v1/payment_intents/" + INTENT_ID);
+        }
+
         @Test
         @DisplayName("Stripe の 5xx は、接続できない")
         void serverError() {
@@ -489,6 +503,19 @@ class StripePaymentGatewayTest {
 
             // 操作と確認：閉じた
             assertThat(gateway.closePage(SESSION_ID)).isEqualTo(CloseResult.CLOSED);
+        }
+
+        @Test
+        @DisplayName("閉じられず、読み直した状態が支払済みでも閉じた状態でもなければ（open）、予期しないエラー")
+        void rejectsUnexpectedStatusAfterRejection() {
+            // 準備：閉じられず、読み直すとまだ開いている
+            respond("POST /v1/checkout/sessions/" + SESSION_ID + "/expire", 400,
+                    StripeApiStub.error("invalid_request_error", "checkout_session_not_open"));
+            respond("GET /v1/checkout/sessions/" + SESSION_ID, 200, session("open"));
+
+            // 操作と確認：予期しないエラーになり、読み直しの GET を送った
+            assertSystemError(() -> gateway.closePage(SESSION_ID), CommonErrorCode.SYSTEM_ERROR);
+            assertThat(requests()).extracting(Request::key).endsWith("GET /v1/checkout/sessions/" + SESSION_ID);
         }
 
         @Test

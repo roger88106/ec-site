@@ -200,6 +200,20 @@ class QuoteTest {
         }
 
         @Test
+        @DisplayName("BR-8 設定の送料が 0 なら、送料は課税対象に入らず、標準税率の消費税額の行も増えない")
+        void excludesZeroShippingFeeFromTaxables() {
+            // 準備：軽減税率の品目だけと、0 円の送料（標準税率）
+            var tea = item(variant(TEA_PRICE_EXCL_TAX, true, false), 1, 10, REDUCED);
+            var free = new Shipping(Money.ZERO, STANDARD);
+
+            // 操作：見積もりを作る
+            var quote = Quote.of(List.of(tea), false, free, TAX);
+
+            // 確認：課税対象は軽減税率のお茶だけで、標準税率の行がない
+            assertThat(quote.amounts().taxes()).containsExactly(new TaxAmount(REDUCED, Money.of(1332), Money.of(98)));
+        }
+
+        @Test
         @DisplayName("DC-484-3 購入できる品目がなく送料をかけないなら、送料の消費税は 0")
         void zeroWithoutPurchasableItems() {
             // 操作：在庫切れの品目だけの見積もりを作る

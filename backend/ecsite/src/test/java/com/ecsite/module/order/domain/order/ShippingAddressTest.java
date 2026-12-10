@@ -231,6 +231,50 @@ class ShippingAddressTest {
     }
 
     @Nested
+    @DisplayName("サロゲートペアを含む氏名と住所の長さ（コードポイントで数える）")
+    class SurrogatePairLength {
+
+        /**
+         * サロゲートペアで表す 1 文字（U+20BB7、UTF-16 では 2 文字分）
+         */
+        private static final String SURROGATE = "𠮷";
+
+        @Test
+        @DisplayName("AC-86 サロゲートペアの 50 文字の氏名と 200 文字の住所は、UTF-16 では上限を超えても受け付ける")
+        void acceptsLongestByCodePoints() {
+            // 準備：コードポイントで上限ちょうどの氏名と住所
+            var name = SURROGATE.repeat(NAME_MAX_LENGTH);
+            var addressLine = SURROGATE.repeat(ADDRESS_MAX_LENGTH);
+
+            // 操作：お届け先を作る
+            var address = ShippingAddress.of(name, POSTAL_CODE_DIGITS, CHIYODA, addressLine, PHONE_DIGITS);
+
+            // 確認（前提）：UTF-16 の長さは上限の 2 倍
+            assertThat(name).hasSize(NAME_MAX_LENGTH * 2);
+
+            // 確認：切り詰めずに持つ
+            assertThat(address.name()).isEqualTo(name);
+            assertThat(address.address()).isEqualTo(addressLine);
+        }
+
+        @Test
+        @DisplayName("AC-86 サロゲートペアの 51 文字の氏名は拒否される")
+        void rejectsNameOverByOneCodePoint() {
+            // 操作と確認：業務のエラー INVALID_RECIPIENT_NAME で拒否される
+            assertBusinessError(() -> ShippingAddress.of(SURROGATE.repeat(NAME_MAX_LENGTH + 1), POSTAL_CODE_DIGITS, CHIYODA, ADDRESS_LINE, PHONE_DIGITS),
+                    OrderErrorCode.INVALID_RECIPIENT_NAME);
+        }
+
+        @Test
+        @DisplayName("AC-86 サロゲートペアの 201 文字の住所は拒否される")
+        void rejectsAddressOverByOneCodePoint() {
+            // 操作と確認：業務のエラー INVALID_ADDRESS で拒否される
+            assertBusinessError(() -> ShippingAddress.of(NAME, POSTAL_CODE_DIGITS, CHIYODA, SURROGATE.repeat(ADDRESS_MAX_LENGTH + 1), PHONE_DIGITS),
+                    OrderErrorCode.INVALID_ADDRESS);
+        }
+    }
+
+    @Nested
     @DisplayName("コンストラクターの検査")
     class ConstructorValidation {
 

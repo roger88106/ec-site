@@ -1,5 +1,6 @@
 package com.ecsite.module.catalog.domain.category;
 
+import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.model.id.CategoryId;
 import com.ecsite.module.catalog.domain.CategoryErrorCode;
 import org.junit.jupiter.api.DisplayName;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
+import static com.ecsite.support.BusinessErrorAssertions.assertSystemError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
@@ -402,6 +404,41 @@ class CategoryTest {
 
             // 確認：全ての項目がスナップショットの値になる
             assertRestoredCategory(restored);
+        }
+    }
+
+    @Nested
+    @DisplayName("復元の失敗")
+    class RestoreFailure {
+
+        @Test
+        @DisplayName("深さが 0 のスナップショットは、復元に失敗する（元の例外によらず、システムエラー RESTORE_ERROR になる）")
+        void failsToRestoreWithDepthZero() {
+            // 準備：深さが 0（範囲の外）のスナップショット
+            var snapshot = new Category.Snapshot(RESTORED_ID, null, CHILD_NAME, 0, RESTORED_DISPLAY_ORDER, RESTORED_VERSION);
+
+            // 操作と確認：システムエラー RESTORE_ERROR で失敗する
+            assertSystemError(() -> factory.restore(snapshot), CommonErrorCode.RESTORE_ERROR);
+        }
+
+        @Test
+        @DisplayName("親があるのに深さが 1 のスナップショットは、復元に失敗する（システムエラー RESTORE_ERROR）")
+        void failsToRestoreWhenParentExistsAtDepthOne() {
+            // 準備：親があるのに、深さが最上位の 1 のスナップショット
+            var snapshot = new Category.Snapshot(RESTORED_ID, RESTORED_PARENT_ID, CHILD_NAME, 1, RESTORED_DISPLAY_ORDER, RESTORED_VERSION);
+
+            // 操作と確認：システムエラー RESTORE_ERROR で失敗する
+            assertSystemError(() -> factory.restore(snapshot), CommonErrorCode.RESTORE_ERROR);
+        }
+
+        @Test
+        @DisplayName("親がないのに深さが 2 のスナップショットは、復元に失敗する（システムエラー RESTORE_ERROR）")
+        void failsToRestoreWhenNoParentAtDepthTwo() {
+            // 準備：親がないのに、深さが 2 のスナップショット
+            var snapshot = new Category.Snapshot(RESTORED_ID, null, CHILD_NAME, 2, RESTORED_DISPLAY_ORDER, RESTORED_VERSION);
+
+            // 操作と確認：システムエラー RESTORE_ERROR で失敗する
+            assertSystemError(() -> factory.restore(snapshot), CommonErrorCode.RESTORE_ERROR);
         }
     }
 

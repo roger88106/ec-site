@@ -392,6 +392,23 @@ class ProductVariantApiTest {
         }
 
         @Test
+        @DisplayName("今の並びと同じ並びで並び替えると、並びは変わらず、商品のバージョンは上がる（今の振る舞いを固定する）")
+        void incrementsVersionWhenOrderIsUnchanged() throws Exception {
+            // 準備：白・黒の順にバリアントを持つ商品（バージョン 2）
+            var id = products.product(PRODUCT_CODE, AXIS_COLOR);
+            var white = products.variantId(id, "V-WH", 0, WHITE);
+            var black = products.variantId(id, "V-BK", 1, BLACK);
+
+            // 操作：今と同じ白・黒の順で並び替える
+            products.reorderVariants(id, 2, white, black).andExpect(status().isNoContent());
+
+            // 確認：バリアントが白・黒の順のまま、バージョンが 3
+            products.getProduct(id)
+                    .andExpect(jsonPath("$.variants[*].id", contains(white.toString(), black.toString())))
+                    .andExpect(jsonPath("$.version").value(3));
+        }
+
+        @Test
         @DisplayName("並びのバリアントが足りなければ 400")
         void rejectsMissingVariant() throws Exception {
             // 準備：白・黒のバリアントを持つ商品（バージョン 2）

@@ -1,5 +1,6 @@
 package com.ecsite.module.order.application.checkout;
 
+import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.model.id.ProductId;
 import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.common.model.id.VariantId;
@@ -25,6 +26,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.ecsite.support.BusinessErrorAssertions.assertSystemError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -93,6 +95,11 @@ class QuoteQueryServiceTest {
     private final VariantId missingId = new VariantId(UUID.randomUUID());
 
     /**
+     * 送料の税区分の ID
+     */
+    private final TaxCategoryId shippingTaxCategoryId = new TaxCategoryId(UUID.randomUUID());
+
+    /**
      * 残っているバリアントだけを返す商品カタログと、全て在庫のある在庫と、税率のある税で、サービスを作る。
      */
     @BeforeEach
@@ -105,7 +112,7 @@ class QuoteQueryServiceTest {
         when(taxDirectory.ratesAt(anyCollection(), any())).thenReturn(Map.of(taxCategoryId, RATE));
         when(taxDirectory.rateAt(any(), any())).thenReturn(Optional.of(RATE));
         when(taxDirectory.priceInclTax(any(), any())).thenReturn(Money.of(1100));
-        var properties = new OrderProperties(1000, UUID.randomUUID(), Duration.ofMinutes(15), 3);
+        var properties = new OrderProperties(1000, shippingTaxCategoryId.value(), Duration.ofMinutes(15), 3);
         service = new QuoteQueryService(catalogDirectory, stockDirectory, taxDirectory, properties);
     }
 
@@ -164,6 +171,18 @@ class QuoteQueryServiceTest {
         var captor = ArgumentCaptor.<Collection<TaxCategoryId>>captor();
         verify(taxDirectory, times(1)).ratesAt(captor.capture(), eq(NOW));
         assertThat(captor.getValue()).containsExactlyInAnyOrder(standardId, reducedId);
+    }
+
+    @Test
+    @DisplayName("送料の税区分に有効な税率がなければ、設定の誤りとして、システムエラー（API では 500）になる")
+    void failsWhenShippingTaxCategoryHasNoRate() {
+        // 準備：税の腐敗防止層が、送料の税区分だけ有効な税率を返さない（他の税区分は率を返す）
+        when(taxDirectory.rateAt(eq(shippingTaxCategoryId), any())).thenReturn(Optional.empty());
+        var lines = List.of(new CartSnapshot.Line(remainingId, 1));
+
+        // 操作と確認：SYSTEM_ERROR のシステム例外になる
+        assertSystemError(() -> service.quote(lines, NOW, null), CommonErrorCode.SYSTEM_ERROR);
+        verify(taxDirectory).rateAt(eq(shippingTaxCategoryId), any());
     }
 
     /**

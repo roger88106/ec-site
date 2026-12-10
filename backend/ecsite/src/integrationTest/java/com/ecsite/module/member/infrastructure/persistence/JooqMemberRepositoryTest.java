@@ -44,6 +44,11 @@ class JooqMemberRepositoryTest {
      */
     private static final String UNKNOWN_SUBJECT = "idp-subject-none";
 
+    /**
+     * IdP のアカウント ID の上限の長さ（本番の定数がなく、DB の列 idp_subject の定義にだけあるので、jOOQ の生成コードから読む）
+     */
+    private static final int SUBJECT_MAX_LENGTH = MEMBER_.IDP_SUBJECT.getDataType().length();
+
     // ============================== Bean ==============================
 
     @Autowired
@@ -65,6 +70,20 @@ class JooqMemberRepositoryTest {
 
         // 確認：アカウントの ID で、その会員 ID が見つかる
         assertThat(repository.findIdByIdpSubject(SUBJECT)).contains(member.id());
+    }
+
+    @Test
+    @DisplayName("IdP のアカウント ID は、列の上限の 255 文字でも保存して検索できる")
+    void savesAndFindsSubjectAtColumnLimit() {
+        // 準備：255 文字（列 idp_subject の上限）のアカウントの ID の会員
+        var subject = "s".repeat(SUBJECT_MAX_LENGTH);
+        var member = new Member(new MemberId(UUID.randomUUID()), subject, CREATED_AT);
+
+        // 操作：保存する
+        repository.createOrGetId(member);
+
+        // 確認：255 文字のままの ID で、その会員 ID が見つかる
+        assertThat(repository.findIdByIdpSubject(subject)).contains(member.id());
     }
 
     @Test

@@ -147,6 +147,18 @@ class StoreOrderShipmentApiTest {
         }
 
         @Test
+        @DisplayName("AC-179 配達完了の通知で、詳細の配送状態は配達済みになる")
+        void showsDeliveredByNotification() throws Exception {
+            // 準備：配達完了の通知を送る
+            notifyStatus(Carrier.YAMATO, "配達完了");
+
+            // 操作と確認：配送状態が配達済みで、注文の状態は出荷済みのまま
+            mockMvc.perform(get("/api/store/orders/" + shipped))
+                    .andExpect(jsonPath("$.status").value("SHIPPED"))
+                    .andExpect(jsonPath("$.shipment.status").value("DELIVERED"));
+        }
+
+        @Test
         @DisplayName("AC-179 出荷していない注文の詳細は、出荷が null")
         void returnsNullShipmentWhenNotShipped() throws Exception {
             // 操作と確認：受付の注文の出荷は null

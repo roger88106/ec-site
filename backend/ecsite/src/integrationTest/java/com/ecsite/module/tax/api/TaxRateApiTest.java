@@ -9,6 +9,7 @@ import com.ecsite.module.tax.application.TaxCategoryCommandService;
 import com.ecsite.module.tax.application.model.command.CreateTaxCategoryCommand;
 import com.ecsite.module.tax.application.model.command.ReplaceTaxRatesCommand;
 import com.ecsite.module.tax.application.model.command.ReplaceTaxRatesCommand.Rate;
+import com.ecsite.module.tax.domain.TaxErrorCode;
 import com.ecsite.support.config.IntegrationTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -21,6 +22,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -239,6 +241,25 @@ class TaxRateApiTest {
             assertThat(taxes).containsExactly(
                     new ConsumptionTaxAmount(new BigDecimal("10"), Money.of(3_970), Money.of(360)),
                     new ConsumptionTaxAmount(new BigDecimal("8"), Money.of(1_332), Money.of(98)));
+        }
+
+        @Test
+        @DisplayName("AC-7 税込価格の計算に 100% 以上の率を渡すと拒否される")
+        void rejectsInvalidRateForPriceInclTax() {
+            // 操作と確認：100% の率は、業務のエラー INVALID_RATE_PERCENT で拒否される
+            assertBusinessError(() -> taxRateApi.priceInclTax(Money.of(1_000), new BigDecimal("100")), TaxErrorCode.INVALID_RATE_PERCENT);
+        }
+
+        @Test
+        @DisplayName("AC-7 消費税額の計算に 0% 未満の率を含めると拒否される")
+        void rejectsInvalidRateForConsumptionTaxes() {
+            // 準備：10% の 1,100 円と、-1% の 1,000 円
+            var taxables = List.of(
+                    new TaxableAmount(new BigDecimal("10"), Money.of(1_100)),
+                    new TaxableAmount(new BigDecimal("-1"), Money.of(1_000)));
+
+            // 操作と確認：業務のエラー INVALID_RATE_PERCENT で拒否される
+            assertBusinessError(() -> taxRateApi.consumptionTaxes(taxables), TaxErrorCode.INVALID_RATE_PERCENT);
         }
     }
 

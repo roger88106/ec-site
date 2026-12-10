@@ -97,6 +97,11 @@ class TaxCategoryTest {
     private static final String LIMITED_RATE = "8";
 
     /**
+     * 復元する税区分のバージョン
+     */
+    private static final long RESTORED_VERSION = 3;
+
+    /**
      * 税区分の生成
      */
     private final TaxCategoryFactory factory = new TaxCategoryFactory();
@@ -646,6 +651,43 @@ class TaxCategoryTest {
         }
     }
 
+    @Nested
+    @DisplayName("スナップショット")
+    class ToSnapshot {
+
+        @Test
+        @DisplayName("スナップショットは、ID・名称・税率一覧・バージョンを、税区分の値のまま持つ")
+        void holdsAllValues() {
+            // 準備：10%（〜2027-04-01）と 8%（2027-04-01〜）を持つ、復元した税区分
+            var first = rate(BASE_RATE, null, APR_2027);
+            var second = rate(LIMITED_RATE, APR_2027, null);
+            var category = restore(first, second);
+
+            // 操作：スナップショットを取得する
+            var snapshot = category.toSnapshot();
+
+            // 確認：全ての項目が、復元に使った値と同じ（税率は開始の古い順）
+            assertThat(snapshot).usingRecursiveComparison()
+                    .isEqualTo(new TaxCategory.Snapshot(CATEGORY_ID, NAME, List.of(first, second), RESTORED_VERSION));
+        }
+
+        @Test
+        @DisplayName("税率を置き換えた後のスナップショットは、置き換えた税率の一覧を持つ")
+        void reflectsReplacedRates() {
+            // 準備：10%（開始・終了とも空白）を持つ税区分を復元し、期間限定の税率に切り替える
+            var base = rate(BASE_RATE, null, null);
+            var category = restore(base);
+            switchToLimitedTimeRate(category, base.id());
+
+            // 操作：スナップショットを取得する
+            var snapshot = category.toSnapshot();
+
+            // 確認：税率の一覧が、置き換えた 3 件（10%、8%、10%）
+            assertThat(snapshot.rates()).extracting(r -> r.ratePercent().value().toPlainString())
+                    .containsExactly(BASE_RATE, LIMITED_RATE, BASE_RATE);
+        }
+    }
+
     // ============================== 確認の補助 ==============================
 
     /**
@@ -688,7 +730,7 @@ class TaxCategoryTest {
      * @return 税区分
      */
     private TaxCategory restore(TaxRate... rates) {
-        return factory.restore(new TaxCategory.Snapshot(CATEGORY_ID, NAME, List.of(rates), 3));
+        return factory.restore(new TaxCategory.Snapshot(CATEGORY_ID, NAME, List.of(rates), RESTORED_VERSION));
     }
 
     /**

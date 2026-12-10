@@ -306,6 +306,35 @@ class ProductImageTest {
         }
 
         @Test
+        @DisplayName("AC-38 2 つのバリアントの片方に画像を指定しても、もう片方の画像・販売停止・表示順は変わらない")
+        void keepsOtherVariantWhenSettingImage() {
+            // 準備：軸が 1 つで 2 つのバリアントを持ち、画像が 2 枚ある商品。もう片方は販売停止にしておく
+            var imageIds = imageIds(2);
+            var product = factory.create(new ProductId(UUID.randomUUID()), ProductCode.of("ABC-001"), "T シャツ", "", TAX_CATEGORY_ID,
+                    PriceExclTax.of(1000), Set.of(), List.of("色"));
+            var targetId = new VariantId(UUID.randomUUID());
+            var otherId = new VariantId(UUID.randomUUID());
+            product.addVariant(targetId, VariantCode.of("ABC-001-WH"), List.of("白"), NOW);
+            product.addVariant(otherId, VariantCode.of("ABC-001-BK"), List.of("黒"), NOW);
+            imageIds.forEach(imageId -> product.addImage(imageId, new AssetId(UUID.randomUUID())));
+            product.suspendVariant(otherId);
+            var otherDisplayOrder = product.variants().get(1).displayOrder();
+
+            // 操作：1 つ目のバリアントに 2 枚目の画像を指定する
+            product.setVariantImage(targetId, imageIds.get(1));
+
+            // 確認：指定したバリアントだけ画像を持ち、もう片方の画像・販売停止・表示順は指定の前のまま
+            var target = product.variants().get(0);
+            var other = product.variants().get(1);
+            assertThat(target.id()).isEqualTo(targetId);
+            assertThat(target.imageId()).isEqualTo(imageIds.get(1));
+            assertThat(other.id()).isEqualTo(otherId);
+            assertThat(other.imageId()).isNull();
+            assertThat(other.salesSuspended()).isTrue();
+            assertThat(other.displayOrder()).isEqualTo(otherDisplayOrder);
+        }
+
+        @Test
         @DisplayName("AC-38 その商品にない画像は、バリアントに指定できない")
         void rejectsForeignImage() {
             // 準備：1 枚の画像を持つ商品

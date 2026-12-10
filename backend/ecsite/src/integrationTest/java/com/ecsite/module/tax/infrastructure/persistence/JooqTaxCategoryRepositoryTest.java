@@ -70,6 +70,20 @@ class JooqTaxCategoryRepositoryTest {
      */
     private static final String NAME = "標準";
 
+    /**
+     * 税区分の名称の上限（文字）
+     *
+     * <p>ドメインの定数は別のパッケージから見えないので、ここに置く。
+     */
+    private static final int NAME_MAX_LENGTH = 50;
+
+    /**
+     * 100% 未満で、小数第 2 位までの最大の率（%）
+     *
+     * <p>RatePercent の上限と桁数は非公開なので、ここで決める。
+     */
+    private static final String MAX_RATE_PERCENT = "99.99";
+
     // ============================== Bean ==============================
 
     @Autowired
@@ -118,6 +132,42 @@ class JooqTaxCategoryRepositoryTest {
 
             // 操作と確認：業務のエラー TAX_CATEGORY_NAME_ALREADY_EXISTS で拒否される
             assertBusinessError(() -> repository.add(factory.create(new TaxCategoryId(UUID.randomUUID()), NAME)), TaxErrorCode.TAX_CATEGORY_NAME_ALREADY_EXISTS);
+        }
+    }
+
+    @Nested
+    @DisplayName("上限の値の保存")
+    class MaxValues {
+
+        @Test
+        @DisplayName("名称の上限の 50 文字（サロゲートペア）を保存して、同じ値で読み戻せる")
+        void savesMaxLengthName() {
+            // 準備：サロゲートペアの文字だけの、50 文字の名称の税区分
+            var name = "𩸽".repeat(NAME_MAX_LENGTH);
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), name);
+
+            // 操作：登録して読み戻す
+            repository.add(category);
+            var restored = repository.findById(category.id()).orElseThrow();
+
+            // 確認：名称が同じ
+            assertThat(restored.name()).isEqualTo(name);
+        }
+
+        @Test
+        @DisplayName("率の上限の 99.99% を保存して、同じ値で読み戻せる")
+        void savesMaxRatePercent() {
+            // 準備：99.99%（開始・終了とも空白）を持つ税区分を保存する
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
+            repository.add(category);
+            category.replaceRates(List.of(newDraft(MAX_RATE_PERCENT, null, null)), NOW);
+            var rateId = idsOf(category).getFirst();
+
+            // 操作：保存して読み戻す
+            var restored = saveAndReload(category);
+
+            // 確認：率が 99.99% のまま再構築される
+            assertRates(restored, draft(rateId, MAX_RATE_PERCENT, null, null));
         }
     }
 

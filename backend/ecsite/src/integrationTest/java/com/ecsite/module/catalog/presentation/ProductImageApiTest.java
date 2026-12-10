@@ -49,6 +49,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -628,6 +629,22 @@ class ProductImageApiTest {
         }
 
         @Test
+        @DisplayName("今の並びと同じ並びで並べ替えると、並びは変わらず、商品のバージョンは上がる（今の振る舞いを固定する）")
+        void incrementsVersionWhenOrderIsUnchanged() throws Exception {
+            // 準備：画像 3 枚の商品（バージョン 4）
+            var productId = productWithVariant();
+            var ids = registerImages(productId, 3);
+
+            // 操作：今と同じ順で並べ替える
+            reorder(productId, 4, ids.getFirst(), ids.get(1), ids.get(2)).andExpect(status().isNoContent());
+
+            // 確認：画像が同じ順のまま、バージョンが 5
+            var detail = detail(productId);
+            assertThat(JsonPath.<List<String>>read(detail, "$.images[*].id")).containsExactlyElementsOf(ids);
+            assertThat(JsonPath.<Integer>read(detail, "$.version")).isEqualTo(5);
+        }
+
+        @Test
         @DisplayName("並べ替えで、取得時のバージョンと一致しなければ 409")
         void rejectsStaleVersion() throws Exception {
             // 準備：画像 3 枚の商品（バージョン 4）
@@ -814,6 +831,24 @@ class ProductImageApiTest {
             for (var url : urls) {
                 assertEventuallyGone(url);
             }
+        }
+
+        @Test
+        @DisplayName("商品の削除でアセットの解放が失敗したら、商品の削除も取り消され、商品と画像が残る")
+        void keepsProductWhenReleaseFails() throws Exception {
+            // 準備：画像 2 枚の商品（バージョン 3）と、解放が失敗するメディア
+            var productId = productWithVariant();
+            registerImages(productId, 2);
+            var before = detail(productId);
+            doThrow(new IllegalStateException("アセット解放の失敗")).when(mediaDirectory).release(any());
+
+            // 操作：商品を削除する
+            mockMvc.perform(delete(BASE + "/" + productId).param("version", "3"))
+                    .andExpect(status().isInternalServerError());
+
+            // 確認：解放を試みた後で、商品の詳細（画像・バージョンを含む）が削除の前と同じ
+            verify(mediaDirectory).release(any());
+            assertThat(detail(productId)).isEqualTo(before);
         }
     }
 

@@ -140,7 +140,7 @@
   - 依存：T667-01-03
   - 範囲：コードは、検査の失敗を修正するときだけ変える
   - 確認方法：`./gradlew check` が通る。
-- [ ] **T667-01-05** バックエンドのアーキテクチャの「認証・認可」にある token の検証の箇条を更新する。管理 API では、subject が正規形式の UUID でない token も無効な token として 401 になる、と書く。AC 一覧への AC-667-1 の転記は、spec を書く commit で行うので、このタスクに入れない。
+- [x] **T667-01-05** バックエンドのアーキテクチャの「認証・認可」にある token の検証の箇条を更新する。管理 API では、subject が正規形式の UUID でない token も無効な token として 401 になる、と書く。AC 一覧への AC-667-1 の転記は、spec を書く commit で行うので、このタスクに入れない。
   - 依存：T667-01-04
   - 範囲：`docs/02-設計/backend-architecture.md`
   - 確認方法：`node scripts/ci/spec/ac-check.mjs` と `CI=true bash scripts/ci/check-all.sh` が通る。T667-01-04 と同じく、実行の前に合図を待つ。

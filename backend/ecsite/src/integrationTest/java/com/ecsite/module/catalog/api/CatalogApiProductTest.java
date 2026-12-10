@@ -21,12 +21,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 商品カタログの API の、商品を 1 件取得する {@link CatalogApi#findProduct} の統合テスト
+ * 商品カタログ API の、商品を 1 件取得する {@link CatalogApi#findProduct} の統合テスト
  *
  * <p>商品は B 側の API で作る。テストごとにロールバックする。
  *
- * <p>準備のデータと確認の期待値は、同じ定数から作る（準備した物から期待値を取り出さない）。
- * 商品品番・ID は実行ごとに作るので、確認の補助に引数で渡す。
+ * <p>準備データと期待値は、同じ定数から作る（準備したものから期待値を取り出さない）。
+ * 品番・ID は実行ごとに作るので、確認の補助メソッドに引数で渡す。
  */
 @IntegrationTest
 @Transactional
@@ -109,7 +109,7 @@ class CatalogApiProductTest {
     // ============================== テスト ==============================
 
     @Test
-    @DisplayName("商品の ID・商品名と、バリアントの ID・品番・軸の名前と値を、登録の順に返す")
+    @DisplayName("商品の ID・商品名と、バリアントの ID・品番・軸の名前と値を、登録順に返す")
     void returnsProductWithVariants() throws Exception {
         // 準備：T シャツ（白・M、黒・L）
         var product = tShirt();

@@ -505,7 +505,7 @@ class StripePaymentGatewayTest {
         }
 
         @Test
-        @DisplayName("閉じられず、読み直した状態が支払済みでも閉じていてもなければ（open）、予期しないエラー")
+        @DisplayName("閉じられず、読み直した状態が支払済みでも閉じた状態でもなければ（open）、予期しないエラー")
         void rejectsUnexpectedStatusAfterRejection() {
             // 準備：閉じられず、読み直すとまだ開いている
             respond("POST /v1/checkout/sessions/" + SESSION_ID + "/expire", 400,

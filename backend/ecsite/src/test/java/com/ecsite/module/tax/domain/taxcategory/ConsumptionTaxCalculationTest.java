@@ -65,7 +65,7 @@ class ConsumptionTaxCalculationTest {
         }
 
         @Test
-        @DisplayName("BR-8 12 桁の税込金額でも、桁を失わずに切り捨てる")
+        @DisplayName("BR-8 12 桁の税込金額でも、桁を失わずに端数を切り捨てる")
         void handlesTwelveDigitAmount() {
             // 操作：8.25% の 999,999,999,999 円の消費税額を計算する
             var taxes = TaxCalculator.consumptionTaxes(List.of(taxable("8.25", 999_999_999_999L)));

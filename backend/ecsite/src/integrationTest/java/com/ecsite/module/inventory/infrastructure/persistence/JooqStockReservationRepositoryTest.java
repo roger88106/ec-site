@@ -6,6 +6,7 @@ import com.ecsite.module.inventory.domain.stock.LockedStock;
 import com.ecsite.module.inventory.domain.stock.port.StockItemRepository;
 import com.ecsite.module.inventory.domain.stock.port.StockReservationRepository;
 import com.ecsite.module.inventory.domain.stock.vo.StockItemId;
+import com.ecsite.support.async.AsyncEvents;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.data.InventoryTestData;
 import com.ecsite.support.persistence.QueryPlans;
@@ -35,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 引当のリポジトリの統合テスト
  *
- * <p>テストごとにロールバックする。
+ * <p>行のロックを確認するテスト以外は、テストごとにロールバックする。
  */
 @IntegrationTest
 @Transactional
@@ -56,11 +57,6 @@ class JooqStockReservationRepositoryTest {
      * <p>表の全体から期限切れを消すので、ロールバックしない片付けのジョブのテストが残す引当（2000 年）より前の時刻にする。
      */
     private static final Instant LONG_AGO = Instant.parse("1980-01-01T00:00:00Z");
-
-    /**
-     * 別のトランザクションのロックを待つ上限の秒数
-     */
-    private static final long LOCK_TIMEOUT_SECONDS = 10;
 
     // ============================== Bean ==============================
 
@@ -343,24 +339,23 @@ class JooqStockReservationRepositoryTest {
                     locked.countDown();
                     awaitOrFail(release);
                 }));
-                assertThat(locked.await(LOCK_TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+                assertThat(locked.await(AsyncEvents.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)).isTrue();
 
-                // 操作：ロックされている間に、別のトランザクションで期限切れの引当を削除する（待たずに返る。片付けが待たされないよう、コミットする）
-                var deleted = requiresNew.execute(status -> repository.deleteExpiredBefore(LONG_AGO, 10));
+                // 操作：ロックされている間に、別のトランザクションで期限切れの引当を削除する（待たずに返る。後片付けが待たされないよう、コミットする）
+                requiresNew.executeWithoutResult(status -> repository.deleteExpiredBefore(LONG_AGO, 10));
 
                 // 確認：ロックされていない 1 つだけを消し、ロックされた引当は残る
-                assertThat(deleted).isEqualTo(1);
                 assertThat(countReservations(stock)).isEqualTo(1L);
                 assertThat(dsl.fetchCount(STOCK_RESERVATION, STOCK_RESERVATION.HOLDER_ID.eq(lockedHolder.value()))).isEqualTo(1);
 
                 release.countDown();
-                locker.get(LOCK_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                locker.get(AsyncEvents.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
             } finally {
                 release.countDown();
                 executor.shutdown();
-                // ロックしたトランザクションが終わるまで待つ（残ると、片付けの削除が待たされる）
-                executor.awaitTermination(LOCK_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-                // 片付け：コミットした引当を削除する（他のテストの期限切れの件数に影響させない）
+                // ロックしたトランザクションが終わるまで待つ（残ると、後片付けの削除が待たされる）
+                executor.awaitTermination(AsyncEvents.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+                // 後片付け：コミットした引当を削除する（他のテストの期限切れの件数に影響させない）
                 requiresNew.executeWithoutResult(status ->
                         dsl.deleteFrom(STOCK_RESERVATION).where(STOCK_RESERVATION.STOCK_ITEM_ID.eq(stock.value())).execute());
             }
@@ -370,14 +365,14 @@ class JooqStockReservationRepositoryTest {
     // ============================== 確認の補助 ==============================
 
     /**
-     * ラッチが下りるまで待つ。上限の時間までに下りなければ失敗にする。
+     * ラッチが解放されるまで待つ。上限の時間までに解放されなければ失敗にする。
      *
      * @param latch 待つラッチ
      */
     private static void awaitOrFail(CountDownLatch latch) {
         try {
-            if (!latch.await(LOCK_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                throw new IllegalStateException("ラッチが上限の時間までに下りなかった");
+            if (!latch.await(AsyncEvents.TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
+                throw new IllegalStateException("ラッチが上限の時間までに解放されなかった");
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

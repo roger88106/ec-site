@@ -262,9 +262,9 @@ class DbConflictResponseTest {
     }
 
     @Test
-    @DisplayName("原因の連鎖に PostgreSQL の例外がない DB の例外は、競合にせず 500 の SYSTEM_ERROR になる")
+    @DisplayName("原因をたどっても PostgreSQL の例外がない DB 例外は、競合にせず 500 の SYSTEM_ERROR になる")
     void dbExceptionWithoutPostgresCauseBecomesSystemError() throws Exception {
-        // 操作と確認：原因に PSQLException がない DataAccessException は、SQLState を見られないので SYSTEM_ERROR の 500
+        // 操作と確認：原因に PSQLException がない DataAccessException は、SQLState を参照できないので SYSTEM_ERROR の 500
         mockMvc.perform(get(BASE + "/no-postgres-cause"))
                 .andExpect(status().isInternalServerError())
                 .andExpectAll(problem("SYSTEM_ERROR", SYSTEM_ERROR));
@@ -409,7 +409,7 @@ class DbConflictResponseTest {
         }
 
         /**
-         * 原因に PostgreSQL のエラーがない DB の例外を投げる
+         * 原因に PostgreSQL の例外を持たない DB 例外を投げる
          */
         @GetMapping("/no-postgres-cause")
         void noPostgresCause() {

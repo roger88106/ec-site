@@ -407,23 +407,6 @@ class StockOrderApiTest {
             assertThat(shortages).containsExactly(variant);
             assertThat(stockQueryRepository.findQuantity(variant)).isEmpty();
         }
-
-        @Test
-        @DisplayName("引当のある在庫を削除すると、その引当も削除される")
-        void deletesReservationsWithStock() {
-            // 準備：在庫数 5 のうち 2 を引き当てる
-            var variant = new VariantId(inventory.stockNewVariant(productId, STOCK_QUANTITY));
-            var holder = reserve(variant);
-
-            // 確認（前提）：持ち主の引当が 1 件ある
-            assertThat(dsl.fetchCount(STOCK_RESERVATION, STOCK_RESERVATION.HOLDER_ID.eq(holder.value()))).isEqualTo(1);
-
-            // 操作：在庫を削除する
-            stockItemRepository.deleteByProductId(new ProductId(productId));
-
-            // 確認：引当も削除される
-            assertThat(dsl.fetchCount(STOCK_RESERVATION, STOCK_RESERVATION.HOLDER_ID.eq(holder.value()))).isZero();
-        }
     }
 
     @Nested

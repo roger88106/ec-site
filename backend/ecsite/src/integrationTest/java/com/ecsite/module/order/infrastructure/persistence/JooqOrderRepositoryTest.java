@@ -129,7 +129,7 @@ class JooqOrderRepositoryTest {
     private static final VariantId TEA_VARIANT_ID = new VariantId(UUID.randomUUID());
 
     /**
-     * 上限の注文の 3 行目（端数の行）のバリアント ID
+     * 上限の注文の 3 行目（端数調整の行）のバリアント ID
      */
     private static final VariantId ADJUST_VARIANT_ID = new VariantId(UUID.randomUUID());
 
@@ -256,7 +256,7 @@ class JooqOrderRepositoryTest {
     private static final Money MAX_QUANTITY_SUBTOTAL = Money.of(88_999_000);
 
     /**
-     * 端数の行の税抜単価（3 行目）
+     * 端数調整の行の税抜単価（3 行目）
      *
      * <p>総額を、注文の総額の上限（99,999,999 円、{@code PaymentAmountRange.STANDARD}）ちょうどにするための 1 円の行。
      * 総額 99,999,999 円は、小計 99,998,999 円（10,999,998 + 88,999,000 + 1）に送料 1,000 円を加えた額。
@@ -264,7 +264,7 @@ class JooqOrderRepositoryTest {
     private static final Money MAX_ADJUST_PRICE_EXCL_TAX = Money.of(1);
 
     /**
-     * 端数の行の税込単価（10%、1 円未満は切り捨て）
+     * 端数調整の行の税込単価（10%、1 円未満は切り捨て）
      */
     private static final Money MAX_ADJUST_PRICE_INCL_TAX = Money.of(1);
 
@@ -604,9 +604,9 @@ class JooqOrderRepositoryTest {
     class MaxValues {
 
         @Test
-        @DisplayName("上限の値（氏名・住所・メールアドレス・年齢・数量・単価・総額）の注文を、そのまま保存して再構築できる")
+        @DisplayName("上限値（氏名・住所・メールアドレス・年齢・数量・単価・総額）の注文を、そのまま保存して再構築できる")
         void savesMaxValues() {
-            // 準備：各項目が domain の上限の注文
+            // 準備：各項目が上限（domain の上限と、注文の総額の上限）の注文
             var checkoutId = new CheckoutId(UUID.randomUUID());
             var orderNumber = orderNumber();
             var order = maxOrder(checkoutId, orderNumber);
@@ -961,7 +961,7 @@ class JooqOrderRepositoryTest {
     }
 
     /**
-     * 各項目が domain の上限の注文を作る。
+     * 各項目が上限（domain の上限と、注文の総額の上限）の注文を作る。
      *
      * <p>値は {@link #MAX_LINE}・{@link #MAX_QUANTITY_LINE}・{@link #MAX_ADJUST_LINE}・{@link #MAX_AMOUNTS}・{@link #MAX_EMAIL}・{@link #MAX_ADDRESS}・{@link #MAX_BUYER_PROFILE}。
      *

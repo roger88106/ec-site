@@ -1,7 +1,6 @@
 package com.ecsite.module.order.application.checkout;
 
 import com.ecsite.common.error.CommonErrorCode;
-import com.ecsite.common.error.exception.SystemException;
 import com.ecsite.common.model.id.ProductId;
 import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.common.model.id.VariantId;
@@ -27,8 +26,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static com.ecsite.support.BusinessErrorAssertions.assertSystemError;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
@@ -170,16 +169,14 @@ class QuoteQueryServiceTest {
     }
 
     @Test
-    @DisplayName("送料の税区分に有効な税率がなければ、設定の誤りとして、システムのエラー（API では 500）になる")
+    @DisplayName("送料の税区分に有効な税率がなければ、設定の誤りとして、システムエラー（API では 500）になる")
     void failsWhenShippingTaxCategoryHasNoRate() {
-        // 準備：送料の税区分に有効な税率がない税
+        // 準備：税の腐敗防止層が、送料の税区分の有効な税率を返さない
         when(taxDirectory.rateAt(any(), any())).thenReturn(Optional.empty());
         var lines = List.of(new CartSnapshot.Line(remainingId, 1));
 
         // 操作と確認：SYSTEM_ERROR のシステム例外になる
-        assertThatThrownBy(() -> service.quote(lines, NOW, null))
-                .isInstanceOfSatisfying(SystemException.class,
-                        ex -> assertThat(ex.getErrorDetail().errorCode()).isEqualTo(CommonErrorCode.SYSTEM_ERROR.getCode()));
+        assertSystemError(() -> service.quote(lines, NOW, null), CommonErrorCode.SYSTEM_ERROR);
     }
 
     /**

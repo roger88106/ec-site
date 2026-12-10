@@ -78,7 +78,9 @@ class JooqTaxCategoryRepositoryTest {
     private static final int NAME_MAX_LENGTH = 50;
 
     /**
-     * 率の上限の 100% 未満で、小数第 2 位までの最大の率（%）
+     * 100% 未満で、小数第 2 位までの最大の率（%）
+     *
+     * <p>RatePercent の上限と桁数は非公開なので、ここで決める。
      */
     private static final String MAX_RATE_PERCENT = "99.99";
 

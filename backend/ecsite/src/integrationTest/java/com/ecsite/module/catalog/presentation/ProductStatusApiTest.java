@@ -550,9 +550,9 @@ class ProductStatusApiTest {
     /**
      * ここまでに発行された、商品カタログのイベントを返す。
      *
-     * <p>Spring Security の認証のイベントなど、他のイベントは含めない。
+     * <p>Spring Security の認証イベントなど、他のイベントは含めない。
      *
-     * @return 商品カタログのイベント（発行の順）
+     * @return 商品カタログのイベント（発行順）
      */
     private List<Object> catalogEvents() {
         return events.stream()
@@ -563,7 +563,7 @@ class ProductStatusApiTest {
     }
 
     /**
-     * 商品の詳細の本文を取得する。
+     * 商品詳細の応答本文を取得する。
      *
      * @param id 商品 ID
      * @return 応答の本文

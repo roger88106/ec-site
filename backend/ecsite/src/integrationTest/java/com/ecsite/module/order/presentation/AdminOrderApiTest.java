@@ -412,11 +412,11 @@ class AdminOrderApiTest {
         @Test
         @DisplayName("AC-98 状態と注文日を組み合わせると、両方に合う注文だけになる")
         void combinesStatusAndOrderedDate() throws Exception {
-            // 操作：キャンセルで、12 月 9 日からと、12 月 8 日までの 2 通りに絞り込む
+            // 操作：状態をキャンセルにして、12 月 9 日以降と 12 月 8 日以前の 2 通りに絞り込む
             var fromDec9 = lists.listAll("status", "CANCELLED", "orderedFrom", "2026-12-09");
             var toDec8 = lists.listAll("status", "CANCELLED", "orderedTo", "2026-12-08");
 
-            // 確認：キャンセルの注文は 12 月 9 日のものだけなので、前者はそれ 1 件、後者は自分の注文がない
+            // 確認：キャンセルの注文は 12 月 9 日のものだけなので、前者はそれ 1 件、後者はこのテストで作った注文を含まない
             assertThat(idsOf(fromDec9, dec8, dec9)).containsExactly(dec9.toString());
             assertThat(idsOf(toDec8, dec8, dec9)).isEmpty();
         }
@@ -433,7 +433,7 @@ class AdminOrderApiTest {
             var otherStatus = lists.listAll("status", "ACCEPTED", "orderedFrom", "2026-12-09",
                     "orderedTo", "2026-12-09", "orderNumber", number);
 
-            // 確認：全てが合えばその注文だけ、状態が違えば自分の注文はない
+            // 確認：全てが合えばその注文だけ、状態が違えばこのテストで作った注文を含まない
             assertThat(idsOf(matching, dec8, dec9)).containsExactly(dec9.toString());
             assertThat(idsOf(otherStatus, dec8, dec9)).isEmpty();
         }

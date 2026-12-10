@@ -18,7 +18,7 @@ class MessageResolverTest {
     // ============================== テスト ==============================
 
     @Test
-    @DisplayName("値のない名前の位置は、そのまま残る")
+    @DisplayName("差し込む値のない位置は、そのまま残る")
     void keepsPlaceholderWithoutValue() {
         // 準備：{a} と {b} がある雛形に、a の値だけを渡す
         var resolver = resolver("code.x", "A={a}, B={b}");
@@ -28,7 +28,7 @@ class MessageResolverTest {
     }
 
     @Test
-    @DisplayName("値が null の位置は、空文字になる")
+    @DisplayName("差し込む値が null の位置は、空文字になる")
     void nullValueBecomesEmpty() {
         // 準備：a の値が null
         var resolver = resolver("code.x", "A=[{a}]");
@@ -67,7 +67,7 @@ class MessageResolverTest {
      *
      * @param code     コード
      * @param template 雛形
-     * @return メッセージの取り出し
+     * @return メッセージの解決
      */
     private static MessageResolver resolver(String code, String template) {
         var messageSource = new StaticMessageSource();

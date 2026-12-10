@@ -299,16 +299,16 @@ class CatalogEventHandlerTest {
         }
 
         @Test
-        @DisplayName("同じ商品の削除のイベントを 2 回受けても、例外にならず、イベントの処理が終わる")
+        @DisplayName("同じ商品の削除イベントを 2 回受けても、例外にならず、処理が完了する")
         void handlesDeletionTwice() {
             // 準備：在庫のある商品の削除のイベント
             var productId = UUID.randomUUID();
             var variantId = UUID.randomUUID();
             register(productId, variantId);
             var first = ProductDeleted.of(NOW, new ProductId(productId));
-            var second = ProductDeleted.of(NOW.plusSeconds(1), new ProductId(productId));
+            var second = ProductDeleted.of(NOW, new ProductId(productId));
 
-            // 操作：同じ商品の削除のイベントを 2 回発行する（記録を別にするため、発生時刻をずらす）
+            // 操作：同じ商品の削除のイベントを 2 回発行する（of ごとにイベント ID が変わるので、発生時刻が同じでも別の記録になる）
             publish(first);
             publish(second);
 

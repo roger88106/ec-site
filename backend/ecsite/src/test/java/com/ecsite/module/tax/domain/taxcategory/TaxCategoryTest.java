@@ -656,7 +656,7 @@ class TaxCategoryTest {
     class ToSnapshot {
 
         @Test
-        @DisplayName("スナップショットは、ID・名称・税率の一覧・バージョンを、税区分の値のまま持つ")
+        @DisplayName("スナップショットは、ID・名称・税率一覧・バージョンを、税区分の値のまま持つ")
         void holdsAllValues() {
             // 準備：10%（〜2027-04-01）と 8%（2027-04-01〜）を持つ、復元した税区分
             var first = rate(BASE_RATE, null, APR_2027);
@@ -674,7 +674,7 @@ class TaxCategoryTest {
         @Test
         @DisplayName("税率を置き換えた後のスナップショットは、置き換えた税率の一覧を持つ")
         void reflectsReplacedRates() {
-            // 準備：10%（開始・終了とも空白）を持つ、復元した税区分を、期間限定の税率に切り替える
+            // 準備：10%（開始・終了とも空白）を持つ税区分を復元し、期間限定の税率に切り替える
             var base = rate(BASE_RATE, null, null);
             var category = restore(base);
             switchToLimitedTimeRate(category, base.id());

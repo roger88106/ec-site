@@ -51,13 +51,13 @@ class PriceInclTaxFieldTest {
             "1, 8", "1, 10", "99, 8", "99, 10", "999, 8", "999, 10", "12345, 8",
             "1000, 10", "1000, 0", "1, 0",
     })
-    @DisplayName("税込価格の SQL の式は、税モジュールの計算と同じ結果になる（1 円未満を切り捨てる）")
+    @DisplayName("税込価格の SQL 式は、税モジュールの計算と同じ結果になる（1 円未満を切り捨てる）")
     void matchesTaxCalculator(long priceExclTax, BigDecimal ratePercent) {
         // 準備：税抜価格の商品を DB に入れる
         var taxCategoryId = UUID.randomUUID();
         var productId = insertProduct(taxCategoryId, priceExclTax);
 
-        // 操作：その税区分の率を埋め込んだ SQL の式で、税込価格を求める
+        // 操作：その税区分の率を埋め込んだ SQL 式で、税込価格を求める
         var sql = dsl.select(PriceInclTaxField.of(Map.of(new TaxCategoryId(taxCategoryId), ratePercent)))
                 .from(PRODUCT).where(PRODUCT.ID.eq(productId))
                 .fetchOne().value1();
@@ -68,13 +68,13 @@ class PriceInclTaxFieldTest {
 
     @ParameterizedTest(name = "上限の税抜 9,999,999 円、率 {0}%")
     @CsvSource({"8", "10", "0"})
-    @DisplayName("税抜価格の上限でも、税込価格の SQL の式は、税モジュールの計算と同じ結果になる")
+    @DisplayName("税抜価格の上限でも、税込価格の SQL 式は、税モジュールの計算と同じ結果になる")
     void matchesTaxCalculatorAtMaxPrice(BigDecimal ratePercent) {
         // 準備：税抜価格が上限の商品を DB に入れる
         var taxCategoryId = UUID.randomUUID();
         var productId = insertProduct(taxCategoryId, MAX_PRICE_EXCL_TAX);
 
-        // 操作：その税区分の率を埋め込んだ SQL の式で、税込価格を求める
+        // 操作：その税区分の率を埋め込んだ SQL 式で、税込価格を求める
         var sql = dsl.select(PriceInclTaxField.of(Map.of(new TaxCategoryId(taxCategoryId), ratePercent)))
                 .from(PRODUCT).where(PRODUCT.ID.eq(productId))
                 .fetchOne().value1();

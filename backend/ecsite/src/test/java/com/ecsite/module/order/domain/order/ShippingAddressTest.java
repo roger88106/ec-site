@@ -231,7 +231,7 @@ class ShippingAddressTest {
     }
 
     @Nested
-    @DisplayName("サロゲートペアを含む氏名と住所の長さ（code point で数える）")
+    @DisplayName("サロゲートペアを含む氏名と住所の長さ（コードポイントで数える）")
     class SurrogatePairLength {
 
         /**
@@ -242,7 +242,7 @@ class ShippingAddressTest {
         @Test
         @DisplayName("AC-86 サロゲートペアの 50 文字の氏名と 200 文字の住所は、UTF-16 では上限を超えても受け付ける")
         void acceptsLongestByCodePoints() {
-            // 準備：code point で上限ちょうどの氏名と住所
+            // 準備：コードポイントで上限ちょうどの氏名と住所
             var name = SURROGATE.repeat(NAME_MAX_LENGTH);
             var addressLine = SURROGATE.repeat(ADDRESS_MAX_LENGTH);
 

@@ -840,7 +840,7 @@ class ProductImageApiTest {
             var productId = productWithVariant();
             registerImages(productId, 2);
             var before = detail(productId);
-            doThrow(new IllegalStateException("アセットの解放の失敗")).when(mediaDirectory).release(any());
+            doThrow(new IllegalStateException("アセット解放の失敗")).when(mediaDirectory).release(any());
 
             // 操作：商品を削除する
             mockMvc.perform(delete(BASE + "/" + productId).param("version", "3"))

@@ -1,6 +1,7 @@
 package com.ecsite.common.error;
 
 import com.ecsite.common.persistence.ConstraintViolationTranslator;
+import com.ecsite.support.LogCapture;
 import com.ecsite.support.config.IntegrationTest;
 import com.jayway.jsonpath.JsonPath;
 import org.jooq.DSLContext;
@@ -9,6 +10,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.extension.RegisterExtension;
+import org.slf4j.event.Level;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -68,6 +71,12 @@ class DbErrorDetailLogTest {
     DSLContext dsl;
 
     /**
+     * 想定外の例外を記録する GlobalExceptionHandler のログ（クラスはパッケージの外から見えないので、ロガーの名前で指定する）
+     */
+    @RegisterExtension
+    final LogCapture logs = LogCapture.of("com.ecsite.common.error.handler.GlobalExceptionHandler");
+
+    /**
      * 一意制約を持つテーブルを作り、行の値を入れる。
      */
     @BeforeEach
@@ -109,19 +118,16 @@ class DbErrorDetailLogTest {
     }
 
     @Test
-    @DisplayName("想定外の例外を記録する error のログに、応答と同じ traceId が出る")
-    void unexpectedErrorLogHasResponseTraceId(CapturedOutput output) throws Exception {
-        // 操作：想定外のエラー（500）を起こし、応答の traceId を読む
+    @DisplayName("想定外の例外を記録する ERROR ログに、応答と同じ traceId が出る")
+    void unexpectedErrorLogHasResponseTraceId() throws Exception {
+        // 操作：準備のログを捨ててから、想定外のエラー（500）を起こし、応答の traceId を読む
+        logs.clear();
         var response = mockMvc.perform(get(BASE + "/raw")).andExpect(status().isInternalServerError())
                 .andReturn().getResponse().getContentAsString();
         String traceId = JsonPath.read(response, "$.traceId");
 
-        // 確認：error のログの行に、同じ traceId がある
-        var line = output.getAll().lines()
-                .filter(l -> l.contains("システムエラーが発生しました。"))
-                .findFirst()
-                .orElseThrow(() -> new AssertionError("システムエラーのログの行がない"));
-        assertThat(line).contains("ERROR", "traceId=" + traceId);
+        // 確認：ERROR ログの文に、同じ traceId がある
+        assertThat(logs.messages(Level.ERROR)).containsExactly("システムエラーが発生しました。traceId=" + traceId);
     }
 
     // ============================== テスト用の Controller ==============================

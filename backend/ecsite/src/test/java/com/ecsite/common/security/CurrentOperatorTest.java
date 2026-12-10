@@ -13,7 +13,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 運営者の取り出しの単体テスト（氏名の組み立て）
+ * 運営者取得の単体テスト（氏名の組み立て）
  */
 class CurrentOperatorTest {
 

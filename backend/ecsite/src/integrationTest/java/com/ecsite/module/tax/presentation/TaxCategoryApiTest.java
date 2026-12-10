@@ -40,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 税区分 API の受け入れテスト
  *
  * <p>現在時刻は {@link MutableClock} で 2026-10-08 00:00（日本時間）に固定する。
- * 適用開始の日時は日本時間のオフセット付きで送る。テストごとにロールバックする（名称の重複の後の状態を確認するテストを除く）。
+ * 適用開始の日時は日本時間のオフセット付きで送る。テストごとにロールバックする（名称が重複した後の状態を確認するテストを除く）。
  */
 @IntegrationTest
 @Transactional
@@ -115,7 +115,7 @@ class TaxCategoryApiTest {
         @Test
         @DisplayName("名称が空なら 400")
         void rejectsEmptyName() throws Exception {
-            // 操作と確認：入力の形の誤りとして、エラーコード INVALID_REQUEST が返る
+            // 操作と確認：入力形式の誤りとして、エラーコード INVALID_REQUEST が返る
             createCategory("")
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -144,7 +144,7 @@ class TaxCategoryApiTest {
         @Test
         @DisplayName("名称が上限を 1 文字超えれば 400")
         void rejectsNameOverMaximum() throws Exception {
-            // 操作と確認：入力の形の誤りとして、エラーコード INVALID_REQUEST が返る
+            // 操作と確認：入力形式の誤りとして、エラーコード INVALID_REQUEST が返る
             createCategory("あ".repeat(NAME_MAX_LENGTH + 1))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -254,7 +254,7 @@ class TaxCategoryApiTest {
             // 準備：税率のない税区分
             var id = createdCategoryId(NAME);
 
-            // 操作と確認：入力の形の誤りとして、エラーコード INVALID_REQUEST が返る
+            // 操作と確認：入力形式の誤りとして、エラーコード INVALID_REQUEST が返る
             replaceRates(id, 0, "[]")
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -266,7 +266,7 @@ class TaxCategoryApiTest {
             // 準備：税率のない税区分
             var id = createdCategoryId(NAME);
 
-            // 操作と確認：入力の形の誤りとして、エラーコード INVALID_REQUEST が返る
+            // 操作と確認：入力形式の誤りとして、エラーコード INVALID_REQUEST が返る
             replaceRates(id, 0, "[null]")
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -278,7 +278,7 @@ class TaxCategoryApiTest {
             // 準備：税率のない税区分
             var id = createdCategoryId(NAME);
 
-            // 操作と確認：入力の形の誤りとして、エラーコード INVALID_REQUEST が返る
+            // 操作と確認：入力形式の誤りとして、エラーコード INVALID_REQUEST が返る
             replaceRates(id, 0, """
                     [{"ratePercent": null}]""")
                     .andExpect(status().isBadRequest())
@@ -507,7 +507,7 @@ class TaxCategoryApiTest {
             // 準備：税率のない税区分
             var id = createdCategoryId(NAME);
 
-            // 操作と確認：入力の形の誤りとして、エラーコード INVALID_REQUEST が返る
+            // 操作と確認：入力形式の誤りとして、エラーコード INVALID_REQUEST が返る
             replaceRates(id, 0, """
                     [{"ratePercent": 100}]""")
                     .andExpect(status().isBadRequest())
@@ -520,7 +520,7 @@ class TaxCategoryApiTest {
             // 準備：税率のない税区分
             var id = createdCategoryId(NAME);
 
-            // 操作と確認：入力の形の誤りとして、エラーコード INVALID_REQUEST が返る
+            // 操作と確認：入力形式の誤りとして、エラーコード INVALID_REQUEST が返る
             replaceRates(id, 0, """
                     [{"ratePercent": -1}]""")
                     .andExpect(status().isBadRequest())
@@ -579,11 +579,11 @@ class TaxCategoryApiTest {
     }
 
     @Nested
-    @DisplayName("拒否の後の状態")
+    @DisplayName("拒否後の状態")
     class AfterRejection {
 
         @Test
-        @DisplayName("AC-3 期間の間に途切れがあり拒否された後、税率とバージョンは変わらない")
+        @DisplayName("AC-3 期間に途切れがあって拒否された後も、税率とバージョンは変わらない")
         void keepsRatesAfterGapRejected() throws Exception {
             // 準備：開始済みの 10% を持つ税区分（バージョン 1）
             var id = createdCategoryId(NAME);
@@ -644,8 +644,8 @@ class TaxCategoryApiTest {
         @DisplayName("AC-1 名称の重複で登録が拒否された後、同じ名称の既存の税区分の税率とバージョンは変わらない")
         void keepsExistingCategoryAfterDuplicatedNameRejected() throws Exception {
             // 準備：開始済みの 10% を持つ税区分（バージョン 1）
-            // 一意の制約の違反は DB のトランザクションを中断させ、テストのトランザクションの中では後の取得ができないので、
-            // ロールバックせずに要求ごとに確定させる。他のテストと重ならないよう、名称に実行ごとの値を付ける
+            // 一意制約違反は DB のトランザクションを中断させ、テストのトランザクションの中では後の取得ができないので、
+            // ロールバックせずにリクエストごとにコミットする。他のテストと重ならないよう、名称に実行ごとの値を付ける
             var name = NAME + " " + UUID.randomUUID().toString().substring(0, 8);
             var id = createdCategoryId(name);
             var baseRateId = createdBaseRateId(id);

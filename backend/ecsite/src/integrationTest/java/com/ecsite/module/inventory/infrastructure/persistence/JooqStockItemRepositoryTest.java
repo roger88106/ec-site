@@ -3,6 +3,7 @@ package com.ecsite.module.inventory.infrastructure.persistence;
 import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.error.exception.BusinessException;
 import com.ecsite.common.model.id.ProductId;
+import com.ecsite.common.model.id.ReservationHolderId;
 import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.paging.PageRequest;
 import com.ecsite.common.paging.PageResult;
@@ -12,10 +13,13 @@ import com.ecsite.module.inventory.domain.InventoryErrorCode;
 import com.ecsite.module.inventory.domain.stock.StockAdjustment;
 import com.ecsite.module.inventory.domain.stock.StockAdjustmentReason;
 import com.ecsite.module.inventory.domain.stock.port.StockItemRepository;
+import com.ecsite.module.inventory.domain.stock.port.StockReservationRepository;
 import com.ecsite.module.inventory.domain.stock.vo.StockAdjustmentId;
+import com.ecsite.module.inventory.domain.stock.vo.StockItemId;
 import com.ecsite.support.async.Concurrently;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.security.TestTokens;
+import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -24,15 +28,18 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import static com.ecsite.jooq.inventory.Tables.STOCK_ITEM;
+import static com.ecsite.jooq.inventory.Tables.STOCK_RESERVATION;
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 在庫の調整の統合テスト
+ * 在庫の調整と削除の統合テスト
  *
  * <p>並行調整を確認するため、調整ごとにコミットする。ロールバックしない。
  */
@@ -62,17 +69,29 @@ class JooqStockItemRepositoryTest {
     StockQueryRepository queryRepository;
 
     @Autowired
+    StockReservationRepository reservationRepository;
+
+    @Autowired
     TransactionTemplate transactionTemplate;
+
+    @Autowired
+    DSLContext dsl;
 
     /**
      * 調整するバリアントの ID
      */
     private VariantId variantId;
 
+    /**
+     * 調整するバリアントの商品 ID
+     */
+    private ProductId productId;
+
     @BeforeEach
     void createStock() {
         variantId = new VariantId(UUID.randomUUID());
-        repository.createIfAbsent(variantId, new ProductId(UUID.randomUUID()));
+        productId = new ProductId(UUID.randomUUID());
+        repository.createIfAbsent(variantId, productId);
     }
 
     // ============================== テスト ==============================
@@ -302,7 +321,52 @@ class JooqStockItemRepositoryTest {
         }
     }
 
+    @Nested
+    @DisplayName("在庫の削除")
+    class DeleteByProduct {
+
+        @Test
+        @DisplayName("引当のある在庫を削除すると、その引当も削除される")
+        void deletesReservationsWithStock() {
+            // 準備：在庫に持ち主の引当を作る
+            var holder = new ReservationHolderId(UUID.randomUUID());
+            transactionTemplate.executeWithoutResult(status ->
+                    reservationRepository.insert(holder, Map.of(stockItemId(), 2), NOW.plusSeconds(60), NOW));
+
+            // 確認（前提）：持ち主の引当が 1 件ある
+            assertThat(countReservations(holder)).isEqualTo(1);
+
+            // 操作：商品の在庫を削除する
+            repository.deleteByProductId(productId);
+
+            // 確認：引当も削除される
+            assertThat(countReservations(holder)).isZero();
+        }
+    }
+
+    // ============================== 確認の補助 ==============================
+
+    /**
+     * 持ち主の引当の行数を数える。
+     *
+     * @param holder 持ち主 ID
+     * @return 引当の行数
+     */
+    private int countReservations(ReservationHolderId holder) {
+        return dsl.fetchCount(STOCK_RESERVATION, STOCK_RESERVATION.HOLDER_ID.eq(holder.value()));
+    }
+
     // ============================== 準備の補助 ==============================
+
+    /**
+     * 調整するバリアントの在庫 ID を取得する。
+     *
+     * @return 在庫 ID
+     */
+    private StockItemId stockItemId() {
+        return new StockItemId(dsl.select(STOCK_ITEM.ID).from(STOCK_ITEM).where(STOCK_ITEM.VARIANT_ID.eq(variantId.value()))
+                .fetchSingle(STOCK_ITEM.ID));
+    }
 
     /**
      * 調整をコミットするトランザクションで行う。

@@ -49,12 +49,12 @@ class QuoteItemTest {
     }
 
     @Test
-    @DisplayName("購入できない理由が複数あるとき、表示されないが販売停止と在庫切れより優先される")
+    @DisplayName("購入できない理由が複数あるとき、「表示されない」が「販売停止」と「在庫切れ」より優先される")
     void notShownOutranksSuspendedAndOutOfStock() {
         // 操作：表示されず、販売停止で、販売可能数もない品目を作る
         var item = QuoteItem.of(variant(false, true), 3, 0, BigDecimal.TEN, UNIT_PRICE_INCL_TAX);
 
-        // 確認：理由は表示されない
+        // 確認：理由は「表示されない」
         assertThat(item.unpurchasableReason()).isEqualTo(UnpurchasableReason.NOT_SHOWN);
     }
 

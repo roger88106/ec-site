@@ -57,12 +57,12 @@ class OrderNumberTest {
         }
 
         @Test
-        @DisplayName("BR-10 ランダムな数字の上限（999999）でも、注文番号は 6 桁の形になる")
+        @DisplayName("BR-10 乱数の上限（999999）でも、注文番号は 6 桁の形式になる")
         void keepsFormatAtRandomUpperBound() {
-            // 操作：乱数が上限の 999999 を返すときに、注文番号を作る
-            var number = OrderNumber.generate(ORDERED_AT, fixed(999_999));
+            // 操作：乱数が、渡された上限で取りうる最大の値を返すときに、注文番号を作る
+            var number = OrderNumber.generate(ORDERED_AT, atUpperBound());
 
-            // 確認：ランダムな部分が 6 桁のままで、形の検証も通る
+            // 確認：乱数部分が 6 桁のままで、形式の検証も通る
             assertThat(number.value()).isEqualTo("20261008-999999");
             assertThat(OrderNumber.of(number.value())).isEqualTo(number);
         }
@@ -99,6 +99,27 @@ class OrderNumberTest {
             @Override
             public int nextInt(int bound) {
                 return value;
+            }
+        };
+    }
+
+    /**
+     * 渡された上限で取りうる最大の値（上限 - 1）を返す乱数を作る。
+     *
+     * <p>注文番号が使う乱数の上限は非公開の定数なので、テストは上限を決めず、渡された値から作る。上限が変わると、期待値の 999999 と合わなくなる。
+     *
+     * @return 乱数
+     */
+    private static RandomGenerator atUpperBound() {
+        return new RandomGenerator() {
+            @Override
+            public long nextLong() {
+                throw new UnsupportedOperationException("注文番号は上限のある乱数だけを使う");
+            }
+
+            @Override
+            public int nextInt(int bound) {
+                return bound - 1;
             }
         };
     }

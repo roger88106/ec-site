@@ -334,14 +334,14 @@ class PaymentApiTest {
         }
 
         @Test
-        @DisplayName("登録にない支払画面の与信の成功の通知は、例外にならず、どの支払も変えずに無視する")
+        @DisplayName("未登録の支払画面についての与信成功の通知は、例外にならず、どの支払も変えずに無視する")
         void ignoresUnknownPage() {
             // 準備：支払画面を開いた未払いの支払
             var orderId = payments.created(ORDERED_AT);
             payments.openPage(orderId);
             var versionBefore = payments.versionOf(orderId);
 
-            // 操作：知らない支払画面の与信の成功の通知が届く
+            // 操作：未登録の支払画面の与信成功の通知が届く
             var unknownPageId = "cs_unknown_" + UUID.randomUUID();
             assertThatCode(() -> receiver.authorized(unknownPageId, "pi_test_unknown")).doesNotThrowAnyException();
 
@@ -460,7 +460,7 @@ class PaymentApiTest {
         }
 
         @Test
-        @DisplayName("支払える（未払いで期限の前の）注文だけを返し、支払のない注文は含まない")
+        @DisplayName("支払える（未払いで期限前の）注文だけを返し、支払のない注文は含まない")
         void findsPayableOrderIds() {
             // 準備：未払いの支払、与信済みの支払、支払のない注文
             var unpaid = payments.created(ORDERED_AT);

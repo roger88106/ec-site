@@ -321,7 +321,7 @@ class InventoryApiTest {
 
         @ParameterizedTest(name = "「{0}」")
         @ValueSource(strings = {"ORDER", "ORDER_CANCELLATION"})
-        @DisplayName("AC-107 注文に由来する理由の調整を拒否したときのエラーコードは INVALID_REQUEST")
+        @DisplayName("AC-107 注文に由来する理由での調整を拒否したときのエラーコードは INVALID_REQUEST")
         void rejectsOrderReasonsWithErrorCode(String reason) throws Exception {
             // 操作と確認：INVALID_REQUEST
             adjust(variantId, 1, reason, null)

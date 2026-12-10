@@ -452,7 +452,7 @@ class PaymentCaptureTest {
             // 準備：未払いの支払
             var orderId = payments.created(ORDERED_AT);
 
-            // 操作と確認：確定できない業務のエラー
+            // 操作と確認：確定できないことを示す業務エラー
             assertBusinessError(() -> paymentApi.capture(new OrderId(orderId)), PaymentErrorCode.PAYMENT_NOT_CAPTURABLE);
         }
 
@@ -492,7 +492,7 @@ class PaymentCaptureTest {
             var orderId = cancelledPayment(status);
             var captureCallsBefore = gateway.captureCallsOf(orderId);
 
-            // 操作と確認：確定できない業務のエラー
+            // 操作と確認：確定できないことを示す業務エラー
             assertBusinessError(() -> paymentApi.capture(new OrderId(orderId)), PaymentErrorCode.PAYMENT_NOT_CAPTURABLE);
 
             // 確認：支払の状態は変わらず、決済サービスの売上確定を呼ばない

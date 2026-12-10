@@ -189,7 +189,7 @@ class SecurityConfig {
     @Order(1)
     SecurityFilterChain adminFilterChain(HttpSecurity http, SecurityProperties properties, RealmKeys keys,
                                          AdminOperationPermissions permissions, SecurityProblemResponder responder) throws Exception {
-        // 運営者の ID は subject から UUID で作るので、管理 API だけ正規形式の UUID でない subject を拒む（会員は subject を文字列のまま使う）
+        // 運営者の ID は subject から UUID として作るので、管理 API だけ正規形式の UUID でない subject を拒む（会員は subject を文字列のまま使う）
         var subjectIsUuid = new JwtClaimValidator<String>(JwtClaimNames.SUB, SecurityConfig::isCanonicalUuid);
         return resourceServerChain(http, responder, "/api/admin/**", decoder(properties.admin(), keys, List.of(subjectIsUuid)),
                 new PermissionConverter(properties.admin().audience()), new AdminPermissionAuthorizationManager(permissions));
@@ -335,7 +335,7 @@ class SecurityConfig {
     /**
      * realm の token の decoder を作る。
      *
-     * <p>署名に加え、issuer・audience・有効期限・subject の有無と、realm ごとの追加の検証を確認する。鍵は最初の検証のときに取る。
+     * <p>署名に加え、issuer・audience・有効期限・subject の有無を確認し、realm ごとの追加の検証も行う。鍵は最初の検証のときに取る。
      * 検証に失敗した token は、ほかの無効な token と同じく認証の失敗になる。
      * IdP の設定を取得できず decoder を作れないときは、鍵を取得できないときと同じ検証の処理の失敗（{@link JwtException}）にする。
      *

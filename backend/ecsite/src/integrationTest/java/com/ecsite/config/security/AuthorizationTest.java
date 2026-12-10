@@ -383,6 +383,17 @@ class AuthorizationTest {
                     .andExpect(status().isUnauthorized())
                     .andExpectAll(problem("UNAUTHENTICATED", UNAUTHENTICATED));
         }
+
+        @Test
+        @DisplayName("AC-667-1 店舗 API は、UUID の形式でない subject の会員の token も受け付ける")
+        void acceptsMemberTokenWithNonUuidSubject() throws Exception {
+            // 準備：subject が UUID の形式でない会員の token（UUID の形式の判定は管理 API だけに適用する）
+            var token = TestTokens.member().subject("member-1");
+
+            // 操作と確認：token が不要な商品の一覧を呼ぶと、拒まれず 200
+            mockMvc.perform(get("/api/store/products").with(token.bearer()))
+                    .andExpect(status().isOk());
+        }
     }
 
     @Nested

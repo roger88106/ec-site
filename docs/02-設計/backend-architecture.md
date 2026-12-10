@@ -271,7 +271,7 @@ module/<モジュール>/
 - 職務は、権限（client role）をまとめた realm の role（複合の role）である。職務を追加・変更するときは、IdP の設定（realm の設定のファイル）だけを変え、EC のコードは変えない（BR-12）。
 - ログインしていればよい操作（自分の権限の一覧）は、権限の代わりに `authenticated` と書く。管理画面はメニューと画面を自分の権限の一覧で出し分け、token を自分で読まない。
 - `/api/admin/**` は運営者の realm、`/api/store/**` は消費者の realm の token だけを受け付ける。
-- 店舗 API と管理 API の token の検証は、署名・issuer・audience・有効期限に加えて、subject があり空白だけでないことを確認する。管理 API は、さらに subject が小文字の正規形式の UUID であることを確認する。これを満たさない token は、他の無効な token と同じく 401 にする。token が任意の操作と公開の操作でも同じである。
+- 店舗 API と管理 API の token の検証は、署名・issuer・audience・有効期限に加えて、subject があり空白だけでないことを確認する。管理 API は、さらに subject が小文字の正規形式の UUID であることを確認する。これを満たさない token は、他の無効な token と同じく、token が任意の操作と公開の操作でも 401 にする。
   - 理由：subject のない token は、会員も運営者も特定できない。運営者の ID は subject から UUID として作る。Java の UUID の解析は正規形式でない値も受け付けるので、形式を確認しないと別の subject が同じ運営者の ID になりうる。店舗 API は、会員の取得で subject を文字列のまま使うので、UUID の形式を確認しない。
 - 店舗 API の token の要否も、契約（`store.yaml` の `security`）から起動時に読む。
   - `memberToken` だけを書いた操作は、token が必要。

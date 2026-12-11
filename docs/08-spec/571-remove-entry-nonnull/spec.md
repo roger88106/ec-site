@@ -120,7 +120,7 @@ JSpecify の `NonNull`（例外のハンドラーと Web の設定の 2 ファ�
 
 実装は実装役（汎用）に 1 タスクずつ任せる。[リスク] を付けたタスクは高性能のモデルに任せる。タスク 3〜8 は互いに独立だが、同じ作業ツリーで書くので順に行い、[P] は付けない。
 
-- [ ] **T571-01-01** 規則の文書を書き換える（DC-571-4〜6）。
+- [x] **T571-01-01** 規則の文書を書き換える（DC-571-4〜6）。
   - 依存：なし
   - 範囲：`docs/05-開発規則/backend-coding.md`、`docs/05-開発規則/test-writing.md`、`.claude/skills/review/perspectives/backend.md`
   - 確認方法：決定 1〜3 と照合して読む。文書の検査（`doc-refs.mjs`、`note-numbers.mjs`、`ja-text.mjs`）が通る

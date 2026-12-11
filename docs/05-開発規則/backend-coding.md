@@ -414,7 +414,7 @@ entity と集約の `equals` と `hashCode` は、識別子だけで比べる。
 
 - 条件が 1 つの検索を、Query の record で包まない。
 - 引数をそのまま返すだけのメソッドの戻り値は、`void` にする。
-- 代入だけのコンストラクターは、手動で書かず、引数に `lombok.NonNull` を付けて Lombok で作る。service の公開の引数、Command の項目、`api/` の公開の引数には付けない（「null の扱い」）。
+- 代入だけのコンストラクターは、手動で書かず、引数に `lombok.NonNull` を付けて Lombok で作る。Command の項目と `api/` の型の項目には付けない（「null の扱い」）。
   - 引数をコピーする・検査するコンストラクターは、手書きでよい。
   - コンストラクターに処理のある enum は、対象でない。
 - `catch` の変数の名前は `e` にする。
@@ -538,6 +538,7 @@ dsl.select(POSTAL_CODE.POSTAL_CODE_, PREFECTURE_ROW, MUNICIPALITY_ROW, POSTAL_CO
 
 - main の `com.ecsite` の下（生成したコードの `com.ecsite.jooq`、`com.ecsite.api` を除く）では、注釈のない引数・戻り値・フィールドを null でないとみなす（NullAway の設定は `backend/ecsite/build.gradle.kts`）。
 - null を取りうる所には JSpecify の `org.jspecify.annotations.Nullable` を付け、他の `Nullable`（`jakarta.annotation`、`javax.annotation`、`org.springframework.lang`）は使わない。配列や修飾した型では型の直前に付け、迷ったら JSpecify の位置にする（`String @Nullable []` など）。
+- null を取りうる型引数と配列の要素にも `@Nullable` を付ける（`AtomicReference<@Nullable Entry>`。実例は catalog の `TaxRateScheduleCache` と region の `RegionMasterCache`）。理由：JSpecify mode の NullAway は型引数の null も検査するので、付けないと null を入れる所がコンパイルで失敗するため。
 - 選び方：
   - null が正しい値（API の応答の省略できる項目、DB の null を取りうる列など）は `@Nullable` にし、それ以外は null を作らない書き方にする。
   - 値がないことを返す参照のメソッド：`findXxx` は `Optional`（一覧なら空の一覧）を返し、`getXxx` は `NOT_FOUND`（404）を投げる。集約の null を取りうるフィールドは `@Nullable` にする。
@@ -547,8 +548,8 @@ dsl.select(POSTAL_CODE.POSTAL_CODE_, PREFECTURE_ROW, MUNICIPALITY_ROW, POSTAL_CO
   - ローカル変数には `@Nullable` を付けない。
   - jOOQ で 1 件を取るときは、`fetchOptional` にする。
 - IDE の null の誤検出を消すために `Objects.requireNonNull` で包まない。null の判定は CI の NullAway を正とする。
-- null はコンパイルの時に NullAway で防ぐ。service の公開の引数、Command の項目、`api/` の公開の引数には `lombok.NonNull` を付けず、同じ null の検査も書かない。
-- それ以外の、Lombok で作るコンストラクターの引数（domain の型、common の値、application の Query・view の record など）には `lombok.NonNull` を付け、実行時にも null を止める。理由：DB から再構築するときの jOOQ の値は、NullAway が確認しないため（上の jOOQ の箇条）。
+- メソッドの引数には、入口（service の公開メソッド、`api/` の公開メソッド）でも入口以外（domain、common、application の private メソッドなど）でも、`lombok.NonNull` を付けず、同じ null の検査も書かない。null はコンパイルの時に NullAway で防ぐ。
+- `lombok.NonNull` を付けるのは、コンストラクターの引数（Lombok で作るもの、手書きのもの、record の項目）だけにし、実行時にも null を防ぐ。ただし、入口にあたる Command の項目と `api/` の型の項目には付けない。理由：DB から再構築するときの jOOQ の値は、NullAway が確認しないため（上の jOOQ の箇条）。この理由はコンストラクターにだけ当てはまる。メソッドの呼び出し元は、全て NullAway の検査の範囲にある。
   - 投げる例外は `NullPointerException` のままにする（`IllegalArgumentException` が `NullPointerException` に変わってよい）。
   - presentation（Controller と Mapper）には付けない。
   - null で業務のエラーを確認するテストは削除しない。null を渡すだけのテストは追加しない。
@@ -556,7 +557,7 @@ dsl.select(POSTAL_CODE.POSTAL_CODE_, PREFECTURE_ROW, MUNICIPALITY_ROW, POSTAL_CO
 
 理由：null の誤りを、Spring の API の注釈（同じ JSpecify）も含めて、実行より前のコンパイルで見つけるため。
 
-確認方法：自動（NullAway、JSpecify 以外の Nullable は Checkstyle）、`@Nullable` と `Optional` の選び方、ローカル変数の `@Nullable`、入口以外の `lombok.NonNull` と、入口に付けないことはレビュー
+確認方法：自動（NullAway、JSpecify 以外の Nullable は Checkstyle）、`@Nullable` と `Optional` の選び方、ローカル変数の `@Nullable`、`lombok.NonNull` を付ける所（コンストラクターの引数だけで、Command と `api/` の型の項目を除く）はレビュー
 
 ### 検査を抑えるとき
 

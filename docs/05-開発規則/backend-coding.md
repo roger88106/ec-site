@@ -538,7 +538,7 @@ dsl.select(POSTAL_CODE.POSTAL_CODE_, PREFECTURE_ROW, MUNICIPALITY_ROW, POSTAL_CO
 
 - main の `com.ecsite` の下（生成したコードの `com.ecsite.jooq`、`com.ecsite.api` を除く）では、注釈のない引数・戻り値・フィールドを null でないとみなす（NullAway の設定は `backend/ecsite/build.gradle.kts`）。
 - null を取りうる所には JSpecify の `org.jspecify.annotations.Nullable` を付け、他の `Nullable`（`jakarta.annotation`、`javax.annotation`、`org.springframework.lang`）は使わない。配列や修飾した型では型の直前に付け、迷ったら JSpecify の位置にする（`String @Nullable []` など）。
-- null を取りうる型引数と配列の要素にも `@Nullable` を付ける（`AtomicReference<@Nullable Entry>`。実例は catalog の `TaxRateScheduleCache` と region の `RegionMasterCache`）。理由：JSpecify mode の NullAway は型引数の null も検査するので、付けないと null を入れる所がコンパイルで失敗するため。
+- null を取りうる型引数と配列の要素にも `@Nullable` を付ける（型引数は `AtomicReference<@Nullable Entry>`、配列の要素は `@Nullable String[]`。配列そのものが null を取る `String @Nullable []` と区別する。型引数の実例は catalog の `TaxRateScheduleCache` と region の `RegionMasterCache`）。理由：JSpecify mode の NullAway は型引数の null も検査するので、付けないと null を入れる所がコンパイルで失敗するため。
 - 選び方：
   - null が正しい値（API の応答の省略できる項目、DB の null を取りうる列など）は `@Nullable` にし、それ以外は null を作らない書き方にする。
   - 値がないことを返す参照のメソッド：`findXxx` は `Optional`（一覧なら空の一覧）を返し、`getXxx` は `NOT_FOUND`（404）を投げる。集約の null を取りうるフィールドは `@Nullable` にする。

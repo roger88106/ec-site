@@ -124,7 +124,7 @@ JSpecify の `NonNull`（例外のハンドラーと Web の設定の 2 ファ�
   - 依存：なし
   - 範囲：`docs/05-開発規則/backend-coding.md`、`docs/05-開発規則/test-writing.md`、`.claude/skills/review/perspectives/backend.md`
   - 確認方法：決定 1〜3 と照合して読む。文書の検査（`doc-refs.mjs`、`note-numbers.mjs`、`ja-text.mjs`）が通る
-- [ ] **T571-01-02** null を渡すだけの入口のテストを削除する（DC-571-7）。
+- [x] **T571-01-02** null を渡すだけの入口のテストを削除する（DC-571-7）。
   - 依存：なし
   - 範囲：`backend/ecsite/src/integrationTest/java/com/ecsite/module/catalog/api/CatalogApiProductTest.java`
   - 確認方法：`compileIntegrationTestJava` が通る

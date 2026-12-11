@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * 商品カタログ API の、商品を 1 件取得する {@link CatalogApi#findProduct} の統合テスト
@@ -182,13 +181,6 @@ class CatalogApiProductTest {
     void returnsEmptyForUnknownProduct() {
         // 操作と確認：存在しない ID には空を返す
         assertThat(api.findProduct(new ProductId(UUID.randomUUID()))).isEmpty();
-    }
-
-    @Test
-    @DisplayName("商品 ID が null なら NullPointerException")
-    void rejectsNullProductId() {
-        // 操作と確認：null は受け付けない
-        assertThatThrownBy(() -> api.findProduct(null)).isInstanceOf(NullPointerException.class);
     }
 
     // ============================== 準備の補助 ==============================

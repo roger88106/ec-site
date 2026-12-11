@@ -136,7 +136,7 @@ JSpecify の `NonNull`（例外のハンドラーと Web の設定の 2 ファ�
   - 依存：なし
   - 範囲：order、cart、storefront、member の各モジュール。order は `order/application/payment/` と `order/application/checkout/` を含む
   - 確認方法：`compileJava`、`checkstyleMain`、`./gradlew test` が通る（単体テストが落ちたら、テストを変えずに報告する）。残った注釈が、残すものの一覧と合う
-- [ ] **T571-01-05** [リスク] payment から外す（DC-571-1、2）。
+- [x] **T571-01-05** [リスク] payment から外す（DC-571-1、2）。
   - 依存：なし
   - 範囲：payment モジュール
   - 確認方法：`compileJava`、`checkstyleMain`、`./gradlew test` が通る（単体テストが落ちたら、テストを変えずに報告する）。残った注釈が、残すものの一覧と合う

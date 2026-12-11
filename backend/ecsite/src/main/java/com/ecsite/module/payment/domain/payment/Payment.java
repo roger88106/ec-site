@@ -186,7 +186,7 @@ public class Payment extends AggregateRoot {
      * @param now 現在時刻
      * @return 支払えれば true
      */
-    public boolean isPayable(@NonNull Instant now) {
+    public boolean isPayable(Instant now) {
         return status == PaymentStatus.UNPAID && now.isBefore(deadline);
     }
 
@@ -205,7 +205,7 @@ public class Payment extends AggregateRoot {
      * @param term 与信の有効期間
      * @return 与信期限。与信の時刻がなければ空
      */
-    public Optional<Instant> authorizationDeadline(@NonNull AuthorizationTerm term) {
+    public Optional<Instant> authorizationDeadline(AuthorizationTerm term) {
         return authorizedAt().map(term::deadlineOf);
     }
 
@@ -218,7 +218,7 @@ public class Payment extends AggregateRoot {
      * @param now  現在時刻
      * @return 近ければ true
      */
-    public boolean isAuthorizationExpiring(@NonNull AuthorizationTerm term, @NonNull Instant now) {
+    public boolean isAuthorizationExpiring(AuthorizationTerm term, Instant now) {
         return status.watchesAuthorizationDeadline()
                 && authorizedAt().map(at -> term.isExpiring(at, now)).orElse(false);
     }
@@ -239,7 +239,7 @@ public class Payment extends AggregateRoot {
      *
      * @param page 支払画面
      */
-    public void openPage(@NonNull PaymentPage page) {
+    public void openPage(PaymentPage page) {
         if (status != PaymentStatus.UNPAID) {
             throw new IllegalStateException("未払いでない支払画面は開けません: " + status);
         }
@@ -255,7 +255,7 @@ public class Payment extends AggregateRoot {
      * @param now              現在時刻
      * @return 状態を変えたら true。すでに与信がある状態なら false
      */
-    public boolean authorize(@NonNull String authorizationRef, @NonNull Instant now) {
+    public boolean authorize(String authorizationRef, Instant now) {
         return authorize(authorizationRef, now, now);
     }
 
@@ -270,7 +270,7 @@ public class Payment extends AggregateRoot {
      * @param now              現在時刻（イベントの発生時刻）
      * @return 状態を変えたら true（未払いから与信済みに、支払なしから与信の取消待ちに）。すでに与信がある状態なら false
      */
-    public boolean authorize(@NonNull String authorizationRef, @NonNull Instant authorizedAt, @NonNull Instant now) {
+    public boolean authorize(String authorizationRef, Instant authorizedAt, Instant now) {
         return switch (status) {
             case UNPAID -> {
                 this.authorizationRef = authorizationRef;
@@ -298,7 +298,7 @@ public class Payment extends AggregateRoot {
      * @param now 現在時刻
      * @return 支払なしにしたら true。未払いでなければ false
      */
-    public boolean expire(@NonNull Instant now) {
+    public boolean expire(Instant now) {
         if (status != PaymentStatus.UNPAID) {
             return false;
         }
@@ -315,7 +315,7 @@ public class Payment extends AggregateRoot {
      * @param now 現在時刻
      * @return 待ち始めたら true
      */
-    public boolean awaitAuthorization(@NonNull Instant now) {
+    public boolean awaitAuthorization(Instant now) {
         // 未払いでない支払（通知が先に届いて与信済みになったなど）と、すでに待っている支払は変えない
         if (status != PaymentStatus.UNPAID || awaitingAuthorizationSince != null) {
             return false;
@@ -333,7 +333,7 @@ public class Payment extends AggregateRoot {
      * @param now 現在時刻
      * @return 状態を変えたら true。売上確定を反映する状態でなければ false
      */
-    public boolean capture(@NonNull Instant now) {
+    public boolean capture(Instant now) {
         return switch (status) {
             case AUTHORIZED -> {
                 status = PaymentStatus.CAPTURED;
@@ -373,7 +373,7 @@ public class Payment extends AggregateRoot {
      * @param now 現在時刻
      * @return 時刻を記録したら true。与信済みでなければ false
      */
-    public boolean requestCapture(@NonNull Instant now) {
+    public boolean requestCapture(Instant now) {
         if (status != PaymentStatus.AUTHORIZED) {
             return false;
         }
@@ -389,7 +389,7 @@ public class Payment extends AggregateRoot {
      * @param readRequestedAt 読んだ売上確定を求めた時刻
      * @return 削除したら true。与信済みでないか、時刻が違うか、時刻がなければ false
      */
-    public boolean clearCaptureRequest(@NonNull Instant readRequestedAt) {
+    public boolean clearCaptureRequest(Instant readRequestedAt) {
         if (status != PaymentStatus.AUTHORIZED || !readRequestedAt.equals(captureRequestedAt)) {
             return false;
         }
@@ -415,7 +415,7 @@ public class Payment extends AggregateRoot {
      * @param now 現在時刻
      * @return 状態を変えたら true。取り消すものがなければ false
      */
-    public boolean cancel(@NonNull Instant now) {
+    public boolean cancel(Instant now) {
         return switch (status) {
             case AUTHORIZED -> {
                 requestVoid(now);

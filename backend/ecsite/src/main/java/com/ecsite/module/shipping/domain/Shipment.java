@@ -126,7 +126,7 @@ public class Shipment {
      * @param notifiedAt 通知を反映する日時（処理の時刻）
      * @return 進めたら true。進めなければ false
      */
-    public boolean advanceTo(@NonNull DeliveryStatus next, @NonNull Instant occurredAt, @NonNull Instant notifiedAt) {
+    public boolean advanceTo(DeliveryStatus next, Instant occurredAt, Instant notifiedAt) {
         if (occurredAt.isBefore(shippedAt) || !status.canAdvanceTo(next)) {
             return false;
         }

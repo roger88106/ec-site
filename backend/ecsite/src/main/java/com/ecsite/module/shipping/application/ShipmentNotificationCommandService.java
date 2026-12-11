@@ -8,7 +8,6 @@ import com.ecsite.module.shipping.domain.DeliveryStatus;
 import com.ecsite.module.shipping.domain.Shipment;
 import com.ecsite.module.shipping.domain.TrackingNumber;
 import com.ecsite.module.shipping.event.DeliveryStatusChanged;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -48,8 +47,8 @@ class ShipmentNotificationCommandService implements ShipmentNotificationReceiver
      * {@inheritDoc}
      */
     @Override
-    public Result receive(@NonNull Carrier carrier, @Nullable String trackingNumber, @NonNull DeliveryStatus status,
-                          @NonNull Instant occurredAt) {
+    public Result receive(Carrier carrier, @Nullable String trackingNumber, DeliveryStatus status,
+                          Instant occurredAt) {
         // 出荷取得
         var normalized = normalize(trackingNumber);
         if (normalized == null) {

@@ -1,7 +1,6 @@
 package com.ecsite.module.media.domain;
 
 import lombok.Getter;
-import lombok.NonNull;
 import lombok.experimental.Accessors;
 
 import java.nio.charset.StandardCharsets;
@@ -191,7 +190,7 @@ public enum ImageFormat {
      * @param head ファイルの先頭（{@value #SIGNATURE_LENGTH} バイトまで読めば判定できる）
      * @return 形式。受け付ける形式のどれでもなければ空
      */
-    public static Optional<ImageFormat> detect(byte @NonNull [] head) {
+    public static Optional<ImageFormat> detect(byte [] head) {
         if (startsWith(head, JPEG_SIGNATURE, 0)) {
             return Optional.of(JPEG);
         }

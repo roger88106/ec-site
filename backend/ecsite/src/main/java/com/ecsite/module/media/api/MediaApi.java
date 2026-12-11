@@ -6,7 +6,6 @@ import com.ecsite.common.model.id.UploadId;
 import com.ecsite.module.media.api.model.ImageUpload;
 import com.ecsite.module.media.api.model.PreparedImage;
 import com.ecsite.module.media.application.MediaService;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -42,7 +41,7 @@ public class MediaApi {
      * @throws BusinessException 形式が対象外（{@code UNSUPPORTED_IMAGE_FORMAT}）
      * @throws BusinessException 大きさが範囲の外（{@code IMAGE_TOO_LARGE}）
      */
-    public ImageUpload requestImageUpload(@NonNull String scope, @NonNull String contentType, long contentLength) {
+    public ImageUpload requestImageUpload(String scope, String contentType, long contentLength) {
         var view = mediaService.requestImageUpload(scope, contentType, contentLength);
         return new ImageUpload(view.uploadId(), view.uploadUrl(), view.headers(), view.expiresAt());
     }
@@ -70,7 +69,7 @@ public class MediaApi {
      * @throws BusinessException 中身が対象の画像でない（{@code INVALID_IMAGE_FILE}）
      * @throws BusinessException 変換できない（{@code IMAGE_CONVERSION_FAILED}）
      */
-    public PreparedImage prepareImage(@NonNull String scope, @NonNull UploadId uploadId) {
+    public PreparedImage prepareImage(String scope, UploadId uploadId) {
         return new PreparedImage(mediaService.prepareImage(scope, uploadId));
     }
 
@@ -85,7 +84,7 @@ public class MediaApi {
      *
      * @param prepared 用意した画像
      */
-    public void registerImage(@NonNull PreparedImage prepared) {
+    public void registerImage(PreparedImage prepared) {
         mediaService.registerImage(prepared.assetId());
     }
 
@@ -101,7 +100,7 @@ public class MediaApi {
      *
      * @param prepared 用意した画像
      */
-    public void discardImage(@NonNull PreparedImage prepared) {
+    public void discardImage(PreparedImage prepared) {
         mediaService.discardImage(prepared.assetId());
     }
 
@@ -114,7 +113,7 @@ public class MediaApi {
      *
      * @param assetIds アセット ID
      */
-    public void release(@NonNull Collection<AssetId> assetIds) {
+    public void release(Collection<AssetId> assetIds) {
         mediaService.release(assetIds);
     }
 
@@ -124,7 +123,7 @@ public class MediaApi {
      * @param assetIds アセット ID
      * @return アセット ID → 配信の URL。ないアセットは含まない
      */
-    public Map<AssetId, URI> urls(@NonNull Collection<AssetId> assetIds) {
+    public Map<AssetId, URI> urls(Collection<AssetId> assetIds) {
         return mediaService.urls(assetIds);
     }
 }

@@ -2,7 +2,6 @@ package com.ecsite.module.inventory.api;
 
 import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.inventory.application.StockQueryService;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -33,7 +32,7 @@ public class StockAvailabilityApi {
      * @param variantIds バリアント ID
      * @return バリアント ID → 在庫があれば true（指定したすべてのバリアントを含む）
      */
-    public Map<VariantId, Boolean> availabilityOf(@NonNull Collection<VariantId> variantIds) {
+    public Map<VariantId, Boolean> availabilityOf(Collection<VariantId> variantIds) {
         var sellable = queryService.sellableQuantities(variantIds, null);
         var availability = new LinkedHashMap<VariantId, Boolean>();
         sellable.forEach((variantId, quantity) -> availability.put(variantId, quantity > 0));

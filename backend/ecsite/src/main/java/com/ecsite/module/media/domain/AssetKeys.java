@@ -3,7 +3,6 @@ package com.ecsite.module.media.domain;
 import com.ecsite.common.model.id.UploadId;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import lombok.NonNull;
 
 import java.util.regex.Pattern;
 
@@ -31,7 +30,7 @@ public final class AssetKeys {
      * @param uploadId 受付 ID
      * @return {範囲}/{uploadId}
      */
-    public static String upload(@NonNull String scope, @NonNull UploadId uploadId) {
+    public static String upload(String scope, UploadId uploadId) {
         if (!SCOPE.matcher(scope).matches()) {
             throw new IllegalArgumentException("範囲は英数字とハイフンで 1〜64 文字にする：" + scope);
         }
@@ -47,7 +46,7 @@ public final class AssetKeys {
      * @param format 形式
      * @return assets/{random}.{拡張子}
      */
-    public static String published(@NonNull String random, @NonNull ImageFormat format) {
+    public static String published(String random, ImageFormat format) {
         return "assets/" + random + "." + format.extension();
     }
 }

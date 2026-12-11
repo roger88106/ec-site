@@ -10,7 +10,6 @@ import com.ecsite.module.shipping.domain.Shipment;
 import com.ecsite.module.shipping.domain.ShipmentId;
 import com.ecsite.module.shipping.domain.TrackingNumber;
 import com.ecsite.module.shipping.event.DeliveryStatusChanged;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -63,8 +62,8 @@ public class ShipmentService {
      * @throws BusinessException 同じ注文にすでに出荷がある（{@code SHIPMENT_ALREADY_EXISTS}）
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Shipment create(@NonNull OrderId orderId, @NonNull Carrier carrier, @Nullable String trackingNumber,
-                           @NonNull Instant shippedAt) {
+    public Shipment create(OrderId orderId, Carrier carrier, @Nullable String trackingNumber,
+                           Instant shippedAt) {
         // 出荷登録
         var shipment = Shipment.create(new ShipmentId(idGenerator.generate()), orderId, carrier, TrackingNumber.of(trackingNumber), shippedAt);
         shipmentRepository.insert(shipment);
@@ -84,7 +83,7 @@ public class ShipmentService {
      * @return 出荷。出荷のない注文は含めない
      */
     @Transactional(readOnly = true)
-    public List<Shipment> find(@NonNull Collection<OrderId> orderIds) {
+    public List<Shipment> find(Collection<OrderId> orderIds) {
         return shipmentRepository.findAllByOrderIds(orderIds);
     }
 

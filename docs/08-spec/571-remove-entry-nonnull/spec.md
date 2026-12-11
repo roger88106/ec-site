@@ -144,7 +144,7 @@ JSpecify の `NonNull`（例外のハンドラーと Web の設定の 2 ファ�
   - 依存：なし
   - 範囲：tax、region、reporting の各モジュール
   - 確認方法：`compileJava`、`checkstyleMain`、`./gradlew test` が通る（単体テストが落ちたら、テストを変えずに報告する）。残った注釈が、残すものの一覧と合う
-- [ ] **T571-01-07** inventory・media・shipping から外す（DC-571-1、2）。
+- [x] **T571-01-07** inventory・media・shipping から外す（DC-571-1、2）。
   - 依存：なし
   - 範囲：inventory、media、shipping の各モジュール
   - 確認方法：`compileJava`、`checkstyleMain`、`./gradlew test` が通る（単体テストが落ちたら、テストを変えずに報告する）。残った注釈が、残すものの一覧と合う

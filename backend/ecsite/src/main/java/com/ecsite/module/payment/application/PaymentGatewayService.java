@@ -12,7 +12,6 @@ import com.ecsite.module.payment.domain.PaymentErrorCode;
 import com.ecsite.module.payment.domain.payment.PaymentId;
 import com.ecsite.module.payment.domain.payment.PaymentPage;
 import com.ecsite.module.payment.domain.payment.PaymentStatus;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -65,7 +64,7 @@ public class PaymentGatewayService {
      * @throws SystemException 決済サービスに接続できない（{@code PAYMENT_GATEWAY_UNAVAILABLE}）
      */
     @Transactional(propagation = Propagation.NEVER)
-    public Optional<String> pageUrl(@NonNull OrderId orderId) {
+    public Optional<String> pageUrl(OrderId orderId) {
         // 支払取得
         var payable = queryService.findPayable(orderId);
         if (payable.isEmpty()) {
@@ -103,7 +102,7 @@ public class PaymentGatewayService {
      * @throws SystemException   決済サービスに接続できない（{@code PAYMENT_GATEWAY_UNAVAILABLE}）。支払は与信済みのまま残る
      */
     @Transactional(propagation = Propagation.NEVER)
-    public void capture(@NonNull OrderId orderId) {
+    public void capture(OrderId orderId) {
         // 支払取得と、売上確定を求めた時刻の記録 ※支払を行ロックして読み、1 つのトランザクションで記録する。
         // 決済サービスの呼び出しの前にコミットし、確定の後に止まっても照合の対象に残す
         var payment = commandService.requestCapture(orderId)
@@ -145,7 +144,7 @@ public class PaymentGatewayService {
      * @param payment 期限を過ぎた支払
      * @throws SystemException 決済サービスに接続できない（{@code PAYMENT_GATEWAY_UNAVAILABLE}）
      */
-    public void expire(@NonNull PastDeadlinePaymentView payment) {
+    public void expire(PastDeadlinePaymentView payment) {
         // 支払画面を閉じる ※閉じる前に支払が済んでいたら、与信の反映を待つ支払にする
         var page = payment.page();
         if (page != null && gateway.closePage(page.id()) == PaymentGateway.CloseResult.ALREADY_PAID) {
@@ -164,7 +163,7 @@ public class PaymentGatewayService {
      * @param payment 与信の反映を待つ支払
      * @throws SystemException 決済サービスに接続できない（{@code PAYMENT_GATEWAY_UNAVAILABLE}）
      */
-    public void recoverAuthorization(@NonNull AwaitingAuthorizationPaymentView payment) {
+    public void recoverAuthorization(AwaitingAuthorizationPaymentView payment) {
         // 与信取得
         var pageId = Objects.requireNonNull(payment.pageId(), "与信の反映を待つ支払には支払画面がある");
         var authorization = gateway.fetchAuthorization(pageId);
@@ -190,7 +189,7 @@ public class PaymentGatewayService {
      * @param payment 照合の対象の支払
      * @throws SystemException 決済サービスに接続できない（{@code PAYMENT_GATEWAY_UNAVAILABLE}）
      */
-    public void reconcileCapture(@NonNull CaptureReconcileView payment) {
+    public void reconcileCapture(CaptureReconcileView payment) {
         // 売上確定の状態の取得
         var state = gateway.fetchCaptureState(payment.authorizationRef());
 

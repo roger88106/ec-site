@@ -465,8 +465,8 @@ pitest {
     threads = 4
     outputFormats = listOf("HTML", "XML")
     timestampedReports = false
-    // mutation score（%）が下回ると失敗する。CI の値（94.66%。656 件中 621 件を検出）を整数に切り捨てて、さらに 1 下げた値
-    mutationThreshold = 93
+    // mutation score（%）が下回ると失敗する。CI の値（97.16%。810 件中 787 件を検出）を整数に切り捨てて、さらに 1 下げた値
+    mutationThreshold = 96
 }
 
 // jvmArgs で渡すファイルを、test の task と同じく inputs に宣言する（変わったときに PIT を再実行するため）
@@ -527,7 +527,7 @@ val coverageReport = tasks.register<JacocoReport>("coverageReport") {
 
 tasks.check { finalizedBy(coverageReport) }
 
-// 基準は、今の値（行 98.4%、分岐 79.17%）を整数に切り捨てて、さらに 1 下げた値。書き方の変更（引数の null の検査など）で少し下がっても止めないため
+// 基準は、CI の値（行 99.45%、分岐 94.22%）を整数に切り捨てて、さらに 1 下げた値。書き方の変更（引数の null の検査など）で少し下がっても止めないため
 tasks.register<JacocoCoverageVerification>("coverageVerification") {
     description = "単体と統合のテストを合わせたカバレッジが、基準を下回らないことを確認する"
     group = "verification"
@@ -536,11 +536,11 @@ tasks.register<JacocoCoverageVerification>("coverageVerification") {
         rule {
             limit {
                 counter = "LINE"
-                minimum = "0.97".toBigDecimal()
+                minimum = "0.98".toBigDecimal()
             }
             limit {
                 counter = "BRANCH"
-                minimum = "0.78".toBigDecimal()
+                minimum = "0.93".toBigDecimal()
             }
         }
     }

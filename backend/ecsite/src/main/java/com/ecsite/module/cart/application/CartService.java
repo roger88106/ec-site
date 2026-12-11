@@ -14,7 +14,6 @@ import com.ecsite.module.cart.application.port.StockDirectory;
 import com.ecsite.module.cart.domain.Cart;
 import com.ecsite.module.cart.domain.CartErrorCode;
 import com.ecsite.module.cart.event.CartChanged;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -74,7 +73,7 @@ public class CartService {
      * @return 消した件数
      */
     @Transactional
-    public int deleteExpired(@NonNull Instant expiredBefore, int limit) {
+    public int deleteExpired(Instant expiredBefore, int limit) {
         return cartRepository.deleteUpdatedBefore(Cart.lastUpdateExpiredBefore(expiredBefore), limit);
     }
 
@@ -107,7 +106,7 @@ public class CartService {
      * @throws BusinessException 読み込んだ後に他で変更された（{@code CONCURRENT_MODIFICATION}）
      */
     @Transactional
-    public void addItem(@NonNull CartId cartId, @Nullable MemberId requester, @NonNull VariantId variantId, int quantity) {
+    public void addItem(CartId cartId, @Nullable MemberId requester, VariantId variantId, int quantity) {
         change(cartId, requester, (cart, now) -> {
             // 選べるバリアントかの確認
             if (!catalogDirectory.isSelectable(variantId)) {
@@ -135,7 +134,7 @@ public class CartService {
      * @throws BusinessException 読み込んだ後に他で変更された（{@code CONCURRENT_MODIFICATION}）
      */
     @Transactional
-    public void changeQuantity(@NonNull CartId cartId, @Nullable MemberId requester, @NonNull VariantId variantId, int quantity) {
+    public void changeQuantity(CartId cartId, @Nullable MemberId requester, VariantId variantId, int quantity) {
         change(cartId, requester, (cart, now) -> {
             // 今の数量より増やすときだけ、在庫を確認する（減らす操作は、在庫が減っていても受け付ける）
             var current = cart.quantityOf(variantId, now);
@@ -159,7 +158,7 @@ public class CartService {
      * @throws BusinessException 読み込んだ後に他で変更された（{@code CONCURRENT_MODIFICATION}）
      */
     @Transactional
-    public void removeItem(@NonNull CartId cartId, @Nullable MemberId requester, @NonNull VariantId variantId) {
+    public void removeItem(CartId cartId, @Nullable MemberId requester, VariantId variantId) {
         change(cartId, requester, (cart, now) -> cart.remove(variantId, now));
     }
 
@@ -172,7 +171,7 @@ public class CartService {
      * @return カートの中身。カートがなければ空
      */
     @Transactional(readOnly = true)
-    public Optional<CartContentsView> findContents(@NonNull CartId cartId) {
+    public Optional<CartContentsView> findContents(CartId cartId) {
         var now = clock.instant();
         return cartRepository.findById(cartId).map(cart -> toView(cart, now));
     }
@@ -189,7 +188,7 @@ public class CartService {
      * @throws BusinessException 読み込んだ後に他で変更された（{@code CONCURRENT_MODIFICATION}）
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void removeItems(@NonNull CartId cartId, @NonNull Collection<VariantId> variantIds, Instant addedUntil) {
+    public void removeItems(CartId cartId, Collection<VariantId> variantIds, Instant addedUntil) {
         var now = clock.instant();
         cartRepository.findById(cartId).ifPresent(cart -> {
             var version = cart.version();
@@ -218,7 +217,7 @@ public class CartService {
      * @return カート ID
      */
     @Transactional
-    public CartId memberCartId(@NonNull MemberId memberId) {
+    public CartId memberCartId(MemberId memberId) {
         // 既存のカートの検索
         var existing = cartRepository.findIdByMemberId(memberId);
         if (existing.isPresent()) {
@@ -243,7 +242,7 @@ public class CartService {
      * @throws BusinessException 読み込んだ後に他で変更された（{@code CONCURRENT_MODIFICATION}）
      */
     @Transactional
-    public MergedCart merge(@NonNull MemberId memberId, @NonNull CartId sourceCartId) {
+    public MergedCart merge(MemberId memberId, CartId sourceCartId) {
         // 移す元の取得 ※会員のカートは移す元にできない（ないカートと同じく NOT_FOUND にする）
         var source = load(sourceCartId);
         if (source.memberId().isPresent()) {

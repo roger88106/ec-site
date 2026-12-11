@@ -18,7 +18,6 @@ import com.ecsite.module.storefront.application.model.ShopView;
 import com.ecsite.module.storefront.application.port.CatalogDirectory;
 import com.ecsite.module.storefront.application.port.OrderDirectory;
 import com.ecsite.module.storefront.application.port.StockDirectory;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -66,7 +65,7 @@ public class StorefrontQueryService {
      * @param request   ページの指定
      * @return 商品の一覧（在庫の有無を含む）
      */
-    public PageResult<ProductSummaryView> listProducts(@NonNull ProductCondition condition, @NonNull PageRequest request) {
+    public PageResult<ProductSummaryView> listProducts(ProductCondition condition, PageRequest request) {
         return withStock(catalogDirectory.listProducts(condition, request));
     }
 
@@ -77,7 +76,7 @@ public class StorefrontQueryService {
      * @param request ページの指定
      * @return 検索結果（在庫の有無を含む）
      */
-    public PageResult<ProductSummaryView> searchProducts(@NonNull String keyword, @NonNull PageRequest request) {
+    public PageResult<ProductSummaryView> searchProducts(String keyword, PageRequest request) {
         return withStock(catalogDirectory.searchProducts(keyword, request));
     }
 
@@ -89,7 +88,7 @@ public class StorefrontQueryService {
      * @throws BusinessException 商品がない（{@code NOT_FOUND}）
      * @throws BusinessException 商品が C 側に表示されない（{@code NOT_FOUND}）
      */
-    public ProductDetailView getProduct(@NonNull ProductId productId) {
+    public ProductDetailView getProduct(ProductId productId) {
         // 商品と在庫の取得
         var detail = catalogDirectory.findProduct(productId)
                 .orElseThrow(() -> BusinessException.of(CommonErrorCode.NOT_FOUND));
@@ -113,7 +112,7 @@ public class StorefrontQueryService {
      * @throws BusinessException カートがない（{@code NOT_FOUND}）
      * @throws BusinessException 会員のカートで持ち主でない（{@code NOT_FOUND}）
      */
-    public CartView getCart(@NonNull CartId cartId, @Nullable MemberId requester) {
+    public CartView getCart(CartId cartId, @Nullable MemberId requester) {
         return orderDirectory.findCart(cartId, requester).orElseThrow(() -> BusinessException.of(CommonErrorCode.NOT_FOUND));
     }
 

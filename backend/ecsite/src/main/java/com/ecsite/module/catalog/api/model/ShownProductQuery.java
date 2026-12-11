@@ -2,7 +2,6 @@ package com.ecsite.module.catalog.api.model;
 
 import com.ecsite.common.model.id.CategoryId;
 import com.ecsite.common.model.value.Money;
-import lombok.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -16,5 +15,5 @@ import org.jspecify.annotations.Nullable;
  * @param sort       並び順
  */
 public record ShownProductQuery(@Nullable CategoryId categoryId, @Nullable Money minPrice, @Nullable Money maxPrice,
-                                @NonNull ShownProductSort sort) {
+                                ShownProductSort sort) {
 }

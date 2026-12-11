@@ -20,7 +20,6 @@ import com.ecsite.module.order.domain.checkout.CheckoutId;
 import com.ecsite.module.order.domain.checkout.port.CheckoutRepository;
 import com.ecsite.module.order.domain.order.port.OrderRepository;
 import com.ecsite.module.order.domain.quote.Quote;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -109,7 +108,7 @@ public class CheckoutCommandService {
      * @throws BusinessException 注文できないカート（{@code CART_NOT_ORDERABLE}）
      * @throws BusinessException 総額が決済の範囲の外（{@code ORDER_AMOUNT_OUT_OF_RANGE}）
      */
-    public CheckoutId start(@NonNull CartId cartId, @NonNull MemberId memberId, @NonNull Set<OrderId> acknowledgedOrderIds) {
+    public CheckoutId start(CartId cartId, MemberId memberId, Set<OrderId> acknowledgedOrderIds) {
         // 会員のロック ※同じ会員の開始と注文を 1 つずつ処理し、同じカートの引当が二重に残らないようにする。カートや前の引当を読む前に取るので、ロックを待った後の読み取りに先の開始が見える
         orderRepository.lockForMember(memberId);
         // 時刻はロックを待った後に取る
@@ -149,7 +148,7 @@ public class CheckoutCommandService {
      *
      * @param cartId カート ID
      */
-    public void releaseReservations(@NonNull CartId cartId) {
+    public void releaseReservations(CartId cartId) {
         stockDirectory.release(checkoutRepository.findIdsByCartId(cartId));
     }
 
@@ -174,7 +173,7 @@ public class CheckoutCommandService {
      * @param limit         消す件数の上限
      * @return 消した件数
      */
-    public int deleteExpired(@NonNull Instant expiredBefore, int limit) {
+    public int deleteExpired(Instant expiredBefore, int limit) {
         return checkoutRepository.deleteExpiredBefore(expiredBefore, limit);
     }
 

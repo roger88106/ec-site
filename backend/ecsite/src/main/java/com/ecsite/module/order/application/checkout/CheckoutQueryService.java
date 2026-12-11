@@ -11,7 +11,6 @@ import com.ecsite.module.order.application.port.CartDirectory;
 import com.ecsite.module.order.domain.checkout.CheckoutId;
 import com.ecsite.module.order.domain.checkout.port.CheckoutRepository;
 import com.ecsite.module.order.domain.order.port.OrderRepository;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -65,7 +64,7 @@ public class CheckoutQueryService {
      * @throws BusinessException 注文手続きがない（{@code NOT_FOUND}）
      * @throws BusinessException 注文手続きを始めた会員でない（{@code NOT_FOUND}）
      */
-    public CheckoutView get(@NonNull CheckoutId checkoutId, @NonNull MemberId memberId) {
+    public CheckoutView get(CheckoutId checkoutId, MemberId memberId) {
         var now = clock.instant();
         // 注文手続き取得 ※始めた会員だけが参照できる
         var checkout = checkoutRepository.findById(checkoutId)
@@ -88,7 +87,7 @@ public class CheckoutQueryService {
      * @param requester リクエストした会員の ID（ログインしていなければ null）
      * @return 見積もり。カートがない、または持ち主でなければ空
      */
-    public Optional<CartQuoteView> quoteCart(@NonNull CartId cartId, @Nullable MemberId requester) {
+    public Optional<CartQuoteView> quoteCart(CartId cartId, @Nullable MemberId requester) {
         var now = clock.instant();
         var holderId = checkoutRepository.findLatestIdByCartId(cartId).orElse(null);
         // 持ち主でなければ、カートがないときと同じく空にする

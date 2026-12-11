@@ -7,7 +7,6 @@ import com.ecsite.module.tax.application.model.StoredTaxCategory;
 import com.ecsite.module.tax.application.model.view.TaxCategoryView;
 import com.ecsite.module.tax.application.port.TaxCategoryQueryRepository;
 import com.ecsite.module.tax.domain.taxcategory.vo.EffectivePeriod;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,7 +54,7 @@ public class TaxCategoryQueryService {
      * @return 税区分（現時点の率を含む。税率は適用開始日時の古い順）
      * @throws BusinessException 税区分がない（{@code NOT_FOUND}）
      */
-    public TaxCategoryView getTaxCategory(@NonNull TaxCategoryId id) {
+    public TaxCategoryView getTaxCategory(TaxCategoryId id) {
         return findTaxCategory(id).orElseThrow(() -> BusinessException.of(CommonErrorCode.NOT_FOUND));
     }
 
@@ -67,7 +66,7 @@ public class TaxCategoryQueryService {
      * @param id 税区分 ID
      * @return 税区分（現時点の率を含む。税率は適用開始日時の古い順）。なければ空
      */
-    public Optional<TaxCategoryView> findTaxCategory(@NonNull TaxCategoryId id) {
+    public Optional<TaxCategoryView> findTaxCategory(TaxCategoryId id) {
         return taxCategoryQueryRepository.findById(id)
                 .map(stored -> toView(stored, clock.instant()));
     }
@@ -80,7 +79,7 @@ public class TaxCategoryQueryService {
      * @param ids 税区分 ID
      * @return 税区分の一覧（現時点の率を含む。税率は適用開始日時の古い順）
      */
-    public List<TaxCategoryView> findTaxCategories(@NonNull Collection<TaxCategoryId> ids) {
+    public List<TaxCategoryView> findTaxCategories(Collection<TaxCategoryId> ids) {
         if (ids.isEmpty()) {
             return List.of();
         }

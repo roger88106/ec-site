@@ -11,7 +11,6 @@ import com.ecsite.module.order.application.checkout.CheckoutQueryService;
 import com.ecsite.module.order.application.model.view.CartQuoteView;
 import com.ecsite.module.order.domain.quote.QuoteItem;
 import com.ecsite.module.order.domain.quote.UnpurchasableReason;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -39,7 +38,7 @@ public class OrderQuoteApi {
      * @param requester リクエストした会員の ID（ログインしていなければ null）
      * @return 見積もり。カートがない、または持ち主でなければ空
      */
-    public Optional<CartQuote> quoteCart(@NonNull CartId cartId, @Nullable MemberId requester) {
+    public Optional<CartQuote> quoteCart(CartId cartId, @Nullable MemberId requester) {
         return checkoutQueryService.quoteCart(cartId, requester).map(OrderQuoteApi::toCartQuote);
     }
 

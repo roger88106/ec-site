@@ -2,7 +2,6 @@ package com.ecsite.module.order.domain.quote;
 
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.order.domain.quote.port.TaxDirectory;
-import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 
 import java.math.BigDecimal;
@@ -34,8 +33,8 @@ public record Quote(List<QuoteItem> items, Amounts amounts, Money shippingTax, b
      * @param tax            税の腐敗防止層（消費税額の計算）
      * @return 見積もり
      */
-    public static Quote of(@NonNull List<QuoteItem> items, boolean missingVariant, @NonNull Shipping shipping,
-                           @NonNull TaxDirectory tax) {
+    public static Quote of(List<QuoteItem> items, boolean missingVariant, Shipping shipping,
+                           TaxDirectory tax) {
         // 買える品目だけを合計する。送料は、買える品目があるときだけかかる
         var purchasable = items.stream().filter(QuoteItem::purchasable).toList();
         var itemsTotal = purchasable.stream().map(QuoteItem::subtotal).reduce(Money.ZERO, Money::plus);
@@ -64,8 +63,8 @@ public record Quote(List<QuoteItem> items, Amounts amounts, Money shippingTax, b
      * @param tax         税の腐敗防止層（消費税額の計算）
      * @return 送料の消費税
      */
-    public static Money shippingTaxOf(@NonNull Money shippingFee, @NonNull BigDecimal ratePercent,
-                                      @NonNull TaxDirectory tax) {
+    public static Money shippingTaxOf(Money shippingFee, BigDecimal ratePercent,
+                                      TaxDirectory tax) {
         if (shippingFee.yen() == 0) {
             return Money.ZERO;
         }

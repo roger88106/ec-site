@@ -8,7 +8,6 @@ import com.ecsite.module.shipping.application.ShipmentService;
 import com.ecsite.module.shipping.domain.Carrier;
 import com.ecsite.module.shipping.domain.DeliveryStatus;
 import com.ecsite.module.shipping.domain.Shipment;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -42,8 +41,8 @@ public class ShippingApi {
      * @throws BusinessException 送り状番号が形に合わない（{@code TRACKING_NUMBER_INVALID}）
      * @throws BusinessException 同じ注文にすでに出荷がある（{@code SHIPMENT_ALREADY_EXISTS}）
      */
-    public ShipmentSummary create(@NonNull OrderId orderId, @NonNull ShipmentSummary.Carrier carrier, @Nullable String trackingNumber,
-                                  @NonNull Instant shippedAt) {
+    public ShipmentSummary create(OrderId orderId, ShipmentSummary.Carrier carrier, @Nullable String trackingNumber,
+                                  Instant shippedAt) {
         return toSummary(shipmentService.create(orderId, toCarrier(carrier), trackingNumber, shippedAt));
     }
 
@@ -53,7 +52,7 @@ public class ShippingApi {
      * @param orderIds 注文 ID
      * @return 出荷。出荷のない注文は含まない
      */
-    public List<ShipmentSummary> find(@NonNull Collection<OrderId> orderIds) {
+    public List<ShipmentSummary> find(Collection<OrderId> orderIds) {
         return shipmentService.find(orderIds).stream().map(ShippingApi::toSummary).toList();
     }
 
@@ -72,7 +71,7 @@ public class ShippingApi {
      * @param carrier 配送業者
      * @return 文言のキー
      */
-    public String carrierNameKey(@NonNull ShipmentSummary.Carrier carrier) {
+    public String carrierNameKey(ShipmentSummary.Carrier carrier) {
         return toCarrier(carrier).nameMessageKey();
     }
 

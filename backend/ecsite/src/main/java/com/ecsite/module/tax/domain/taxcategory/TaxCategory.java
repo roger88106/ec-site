@@ -138,7 +138,7 @@ public class TaxCategory extends AggregateRoot {
      * @throws BusinessException 適用期間の間に途切れがある（{@code TAX_RATE_PERIODS_GAP}）
      * @throws BusinessException 最後の税率の適用終了日時が空白でない（{@code TAX_RATE_LAST_PERIOD_NOT_OPEN_ENDED}）
      */
-    public void replaceRates(@NonNull List<TaxRateDraft> drafts, @NonNull Instant now) {
+    public void replaceRates(List<TaxRateDraft> drafts, Instant now) {
         if (drafts.isEmpty()) {
             throw BusinessException.of(TaxErrorCode.TAX_RATES_REQUIRED);
         }

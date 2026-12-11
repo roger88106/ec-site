@@ -2,7 +2,6 @@ package com.ecsite.module.order.application.payment;
 
 import com.ecsite.common.model.id.OrderId;
 import com.ecsite.module.order.domain.order.port.OrderRepository;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,7 +36,7 @@ class OrderPaymentCommandService {
      *
      * @param orderId 注文 ID
      */
-    public void accept(@NonNull OrderId orderId) {
+    public void accept(OrderId orderId) {
         var now = clock.instant();
         var found = orderRepository.lockById(orderId);
         if (found.isEmpty()) {

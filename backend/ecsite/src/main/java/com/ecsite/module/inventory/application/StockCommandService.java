@@ -9,7 +9,6 @@ import com.ecsite.module.inventory.application.model.view.StockAdjustmentView;
 import com.ecsite.module.inventory.domain.stock.StockAdjustment;
 import com.ecsite.module.inventory.domain.stock.port.StockItemRepository;
 import com.ecsite.module.inventory.domain.stock.vo.StockAdjustmentId;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -50,7 +49,7 @@ public class StockCommandService {
      * @throws BusinessException 調整後の在庫数が上限を超える（{@code STOCK_QUANTITY_EXCEEDED}）
      * @throws BusinessException 在庫がない（{@code NOT_FOUND}）
      */
-    public StockAdjustmentView adjustStock(@NonNull AdjustStockCommand command) {
+    public StockAdjustmentView adjustStock(AdjustStockCommand command) {
         // 在庫調整作成 ※増減量とメモの検証
         var adjustment = StockAdjustment.create(new StockAdjustmentId(idGenerator.generate()), command.delta(), command.reason(),
                 command.memo(), command.operator(), clock.instant());
@@ -70,7 +69,7 @@ public class StockCommandService {
      * @param variantId バリアント ID
      * @param productId 商品 ID
      */
-    public void createIfAbsent(@NonNull VariantId variantId, @NonNull ProductId productId) {
+    public void createIfAbsent(VariantId variantId, ProductId productId) {
         stockItemRepository.createIfAbsent(variantId, productId);
     }
 
@@ -81,7 +80,7 @@ public class StockCommandService {
      *
      * @param variantId バリアント ID
      */
-    public void deleteByVariant(@NonNull VariantId variantId) {
+    public void deleteByVariant(VariantId variantId) {
         stockItemRepository.deleteByVariantId(variantId);
     }
 
@@ -92,7 +91,7 @@ public class StockCommandService {
      *
      * @param productId 商品 ID
      */
-    public void deleteByProduct(@NonNull ProductId productId) {
+    public void deleteByProduct(ProductId productId) {
         stockItemRepository.deleteByProductId(productId);
     }
 }

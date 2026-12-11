@@ -5,7 +5,6 @@ import com.ecsite.common.model.id.MemberId;
 import com.ecsite.common.model.id.OrderId;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
-import lombok.NonNull;
 import lombok.experimental.Accessors;
 import org.jmolecules.ddd.annotation.AggregateRoot;
 import org.jmolecules.ddd.annotation.Identity;
@@ -102,8 +101,8 @@ public final class Checkout {
      * @param acknowledgedOrderIds 確認した注文の ID の集合
      * @return 注文手続き
      */
-    public static Checkout start(@NonNull CheckoutId id, @NonNull MemberId memberId, @NonNull CartId cartId, long cartVersion, @NonNull Instant now,
-                                 @NonNull Duration reservationTtl, @NonNull Set<OrderId> acknowledgedOrderIds) {
+    public static Checkout start(CheckoutId id, MemberId memberId, CartId cartId, long cartVersion, Instant now,
+                                 Duration reservationTtl, Set<OrderId> acknowledgedOrderIds) {
         return new Checkout(id, memberId, cartId, cartVersion, now.plus(reservationTtl), now, acknowledgedOrderIds);
     }
 
@@ -113,7 +112,7 @@ public final class Checkout {
      * @param pendingOrderIds 今の支払待ちの注文の ID
      * @return 全て含まれていれば true（支払待ちがなければ常に true）
      */
-    public boolean acknowledges(@NonNull Set<OrderId> pendingOrderIds) {
+    public boolean acknowledges(Set<OrderId> pendingOrderIds) {
         return acknowledgedOrderIds.containsAll(pendingOrderIds);
     }
 

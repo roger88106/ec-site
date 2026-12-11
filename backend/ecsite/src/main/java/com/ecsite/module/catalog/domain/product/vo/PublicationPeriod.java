@@ -2,7 +2,6 @@ package com.ecsite.module.catalog.domain.product.vo;
 
 import com.ecsite.common.error.exception.BusinessException;
 import com.ecsite.module.catalog.domain.ProductErrorCode;
-import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.Nullable;
 
@@ -56,7 +55,7 @@ public record PublicationPeriod(@Nullable Instant publishStart, @Nullable Instan
      * @param instant 時点
      * @return 含めば true
      */
-    public boolean contains(@NonNull Instant instant) {
+    public boolean contains(Instant instant) {
         // 空白の側は限りなしとする。開始の時点は含み、終了の時点は含まない
         return (publishStart == null || !instant.isBefore(publishStart))
                 && (publishEnd == null || instant.isBefore(publishEnd));

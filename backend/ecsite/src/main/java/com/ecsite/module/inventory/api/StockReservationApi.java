@@ -5,7 +5,6 @@ import com.ecsite.common.model.id.ReservationHolderId;
 import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.inventory.application.StockQueryService;
 import com.ecsite.module.inventory.application.StockReservationCommandService;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -41,7 +40,7 @@ public class StockReservationApi {
      * @param excludedHolderId 数えない引当の持ち主（注文手続き中の自分の引当）。なければ null
      * @return バリアント ID → 販売可能数（指定したすべてのバリアントを含む）
      */
-    public Map<VariantId, Integer> sellableQuantities(@NonNull Collection<VariantId> variantIds,
+    public Map<VariantId, Integer> sellableQuantities(Collection<VariantId> variantIds,
                                                      @Nullable ReservationHolderId excludedHolderId) {
         return queryService.sellableQuantities(variantIds, excludedHolderId);
     }
@@ -59,8 +58,8 @@ public class StockReservationApi {
      * @return 足りないバリアントの ID。引き当てたら空
      * @throws IllegalArgumentException 数量が 0 以下のバリアントがある
      */
-    public Set<VariantId> reserve(@NonNull ReservationHolderId holderId, @NonNull Map<VariantId, Integer> quantities,
-                                  @NonNull Instant expiresAt) {
+    public Set<VariantId> reserve(ReservationHolderId holderId, Map<VariantId, Integer> quantities,
+                                  Instant expiresAt) {
         return reservationService.reserve(holderId, quantities, expiresAt);
     }
 
@@ -72,7 +71,7 @@ public class StockReservationApi {
      *
      * @param holderIds 持ち主 ID
      */
-    public void release(@NonNull Collection<ReservationHolderId> holderIds) {
+    public void release(Collection<ReservationHolderId> holderIds) {
         reservationService.release(holderIds);
     }
 
@@ -90,8 +89,8 @@ public class StockReservationApi {
      * @return 足りないバリアントの ID。減算したら空
      * @throws IllegalArgumentException 数量が 0 以下のバリアントがある
      */
-    public Set<VariantId> commit(@NonNull ReservationHolderId holderId, @NonNull Map<VariantId, Integer> quantities,
-                                 @NonNull OrderId orderId, @NonNull String orderNumber) {
+    public Set<VariantId> commit(ReservationHolderId holderId, Map<VariantId, Integer> quantities,
+                                 OrderId orderId, String orderNumber) {
         return reservationService.commit(holderId, quantities, orderId, orderNumber);
     }
 
@@ -105,7 +104,7 @@ public class StockReservationApi {
      * @param orderNumber 注文番号
      * @throws IllegalArgumentException 数量が 0 以下のバリアントがある
      */
-    public void restore(@NonNull Map<VariantId, Integer> quantities, @NonNull OrderId orderId, @NonNull String orderNumber) {
+    public void restore(Map<VariantId, Integer> quantities, OrderId orderId, String orderNumber) {
         reservationService.restore(quantities, orderId, orderNumber);
     }
 }

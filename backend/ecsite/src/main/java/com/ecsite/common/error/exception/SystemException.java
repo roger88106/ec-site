@@ -3,7 +3,6 @@ package com.ecsite.common.error.exception;
 import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.error.ErrorCodeProvider;
 import com.ecsite.common.error.ErrorDetail;
-import lombok.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -27,7 +26,7 @@ public class SystemException extends BaseException {
      * @return システム例外
      * @throws IllegalArgumentException 業務の区分のエラーコード（プログラムの誤り）
      */
-    public static SystemException of(@NonNull String debugMessage, @Nullable Throwable cause, @NonNull ErrorCodeProvider errorCodeProvider) {
+    public static SystemException of(String debugMessage, @Nullable Throwable cause, ErrorCodeProvider errorCodeProvider) {
         var code = errorCodeProvider.getCode();
         if (!code.type().system()) {
             throw new IllegalArgumentException("業務の区分のエラーコードは、BusinessException で投げる：" + code.code());
@@ -42,7 +41,7 @@ public class SystemException extends BaseException {
      * @param cause        原因となった例外
      * @return システム例外
      */
-    public static SystemException of(@NonNull String debugMessage, @Nullable Throwable cause) {
+    public static SystemException of(String debugMessage, @Nullable Throwable cause) {
         return new SystemException(debugMessage, cause, SYSTEM_ERROR_DETAIL);
     }
 

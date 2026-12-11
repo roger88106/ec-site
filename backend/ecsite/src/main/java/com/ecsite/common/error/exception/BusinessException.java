@@ -3,7 +3,6 @@ package com.ecsite.common.error.exception;
 import com.ecsite.common.error.ErrorCode;
 import com.ecsite.common.error.ErrorCodeProvider;
 import com.ecsite.common.error.ErrorDetail;
-import lombok.NonNull;
 
 import java.util.List;
 
@@ -21,7 +20,7 @@ public class BusinessException extends BaseException {
      * @return ビジネス例外
      * @throws IllegalArgumentException システムの区分のエラーコード（プログラムの誤り）
      */
-    public static BusinessException of(@NonNull ErrorCodeProvider errorCodeProvider) {
+    public static BusinessException of(ErrorCodeProvider errorCodeProvider) {
         return new BusinessException(ErrorDetail.of(businessCode(errorCodeProvider)));
     }
 
@@ -33,7 +32,7 @@ public class BusinessException extends BaseException {
      * @return ビジネス例外
      * @throws IllegalArgumentException システムの区分のエラーコード（プログラムの誤り）
      */
-    public static BusinessException of(@NonNull ErrorCodeProvider errorCodeProvider, @NonNull List<Object> messageParams) {
+    public static BusinessException of(ErrorCodeProvider errorCodeProvider, List<Object> messageParams) {
         return new BusinessException(ErrorDetail.of(businessCode(errorCodeProvider), messageParams));
     }
 

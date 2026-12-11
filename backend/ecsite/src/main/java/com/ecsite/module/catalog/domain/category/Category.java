@@ -158,7 +158,7 @@ public class Category extends AggregateRoot {
      * @return 表示順が変わったカテゴリ
      * @throws BusinessException 兄弟と過不足なく一致しない（{@code INVALID_CATEGORY_ORDER}）。このときは何も変えない
      */
-    public static List<Category> reorder(@NonNull List<Category> siblings, @NonNull List<CategoryId> orderedIds) {
+    public static List<Category> reorder(List<Category> siblings, List<CategoryId> orderedIds) {
         var orders = DisplayOrders.assign(siblings.stream().map(Category::id).toList(), orderedIds,
                 CategoryErrorCode.INVALID_CATEGORY_ORDER);
         var changed = new ArrayList<Category>();

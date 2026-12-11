@@ -6,7 +6,6 @@ import com.ecsite.module.catalog.application.model.command.ChangePublicationPeri
 import com.ecsite.module.catalog.domain.product.Product;
 import com.ecsite.module.catalog.domain.product.port.ProductRepository;
 import com.ecsite.module.catalog.domain.product.vo.PublicationPeriod;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,7 +46,7 @@ public class ProductPublicationCommandService {
      * @throws BusinessException バリアントがない（{@code PRODUCT_HAS_NO_VARIANTS}）
      * @throws BusinessException 取得から保存までの間に他で更新された（{@code CONCURRENT_MODIFICATION}）
      */
-    public void publishProduct(@NonNull ProductId productId) {
+    public void publishProduct(ProductId productId) {
         productLoader.changeStatus(productId, Product::publish);
     }
 
@@ -61,7 +60,7 @@ public class ProductPublicationCommandService {
      * @throws BusinessException 販売終了の商品（{@code PRODUCT_DISCONTINUED}）
      * @throws BusinessException 取得から保存までの間に他で更新された（{@code CONCURRENT_MODIFICATION}）
      */
-    public void unpublishProduct(@NonNull ProductId productId) {
+    public void unpublishProduct(ProductId productId) {
         productLoader.changeStatus(productId, Product::unpublish);
     }
 
@@ -74,7 +73,7 @@ public class ProductPublicationCommandService {
      * @throws BusinessException 商品がない（{@code NOT_FOUND}）
      * @throws BusinessException 取得から保存までの間に他で更新された（{@code CONCURRENT_MODIFICATION}）
      */
-    public void discontinueProduct(@NonNull ProductId productId) {
+    public void discontinueProduct(ProductId productId) {
         productLoader.changeStatus(productId, Product::discontinue);
     }
 
@@ -86,7 +85,7 @@ public class ProductPublicationCommandService {
      * @throws BusinessException 取得した後に他で更新された（{@code CONCURRENT_MODIFICATION}）
      * @throws BusinessException 開始が終了より前でない（{@code INVALID_PUBLICATION_PERIOD}）
      */
-    public void changePublicationPeriod(@NonNull ChangePublicationPeriodCommand command) {
+    public void changePublicationPeriod(ChangePublicationPeriodCommand command) {
         // 商品取得
         var product = productLoader.get(command.productId(), command.version());
 

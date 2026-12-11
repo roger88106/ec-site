@@ -8,7 +8,6 @@ import com.ecsite.module.catalog.application.model.command.AddVariantCommand;
 import com.ecsite.module.catalog.application.model.command.ReorderVariantsCommand;
 import com.ecsite.module.catalog.domain.product.port.ProductRepository;
 import com.ecsite.module.catalog.domain.product.vo.VariantCode;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,7 +55,7 @@ public class VariantCommandService {
      * @throws BusinessException バリアント品番が重複している（{@code VARIANT_CODE_ALREADY_EXISTS}）
      * @throws BusinessException 軸の値の組み合わせが重複している（{@code VARIANT_AXIS_VALUES_ALREADY_EXISTS}）
      */
-    public VariantId addVariant(@NonNull AddVariantCommand command) {
+    public VariantId addVariant(AddVariantCommand command) {
         // 商品取得
         var product = productLoader.get(command.productId(), command.version());
 
@@ -81,7 +80,7 @@ public class VariantCommandService {
      * @throws BusinessException C 側に表示されたことがある（{@code PRODUCT_ALREADY_SHOWN}）
      * @throws BusinessException 公開中の商品の最後のバリアント（{@code PRODUCT_HAS_NO_VARIANTS}）
      */
-    public void deleteVariant(@NonNull ProductId productId, @NonNull VariantId variantId, long version) {
+    public void deleteVariant(ProductId productId, VariantId variantId, long version) {
         // 商品取得
         var product = productLoader.get(productId, version);
 
@@ -100,7 +99,7 @@ public class VariantCommandService {
      * @throws BusinessException 取得した後に他で更新された（{@code CONCURRENT_MODIFICATION}）
      * @throws BusinessException 全てのバリアントと過不足なく一致しない（{@code INVALID_VARIANT_ORDER}）
      */
-    public void reorderVariants(@NonNull ReorderVariantsCommand command) {
+    public void reorderVariants(ReorderVariantsCommand command) {
         // 商品取得
         var product = productLoader.get(command.productId(), command.version());
 
@@ -121,7 +120,7 @@ public class VariantCommandService {
      * @throws BusinessException 商品かバリアントがない（{@code NOT_FOUND}）
      * @throws BusinessException 取得から保存までの間に他で更新された（{@code CONCURRENT_MODIFICATION}）
      */
-    public void suspendVariant(@NonNull ProductId productId, @NonNull VariantId variantId) {
+    public void suspendVariant(ProductId productId, VariantId variantId) {
         productLoader.changeStatus(productId, (product, now) -> product.suspendVariant(variantId));
     }
 
@@ -135,7 +134,7 @@ public class VariantCommandService {
      * @throws BusinessException 商品かバリアントがない（{@code NOT_FOUND}）
      * @throws BusinessException 取得から保存までの間に他で更新された（{@code CONCURRENT_MODIFICATION}）
      */
-    public void resumeVariant(@NonNull ProductId productId, @NonNull VariantId variantId) {
+    public void resumeVariant(ProductId productId, VariantId variantId) {
         productLoader.changeStatus(productId, (product, now) -> product.resumeVariant(variantId));
     }
 }

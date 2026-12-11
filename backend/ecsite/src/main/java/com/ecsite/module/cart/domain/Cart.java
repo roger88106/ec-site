@@ -124,7 +124,7 @@ public class Cart {
      * @param now      現在時刻
      * @return カート
      */
-    public static Cart createForMember(CartId id, @NonNull MemberId memberId, Instant now) {
+    public static Cart createForMember(CartId id, MemberId memberId, Instant now) {
         return new Cart(id, memberId, List.of(), 0, now);
     }
 
@@ -136,7 +136,7 @@ public class Cart {
      * @param expiredBefore 期限が切れた時刻の上限
      * @return 最後の変更の時刻の上限
      */
-    public static Instant lastUpdateExpiredBefore(@NonNull Instant expiredBefore) {
+    public static Instant lastUpdateExpiredBefore(Instant expiredBefore) {
         return expiredBefore.minus(LIFETIME);
     }
 
@@ -210,7 +210,7 @@ public class Cart {
      * @throws BusinessException 数量か合算した数量が 1〜{@value #MAX_QUANTITY} でない（{@code INVALID_CART_QUANTITY}）
      * @throws BusinessException 品目の数が上限に達している（{@code TOO_MANY_CART_ITEMS}）
      */
-    public void add(@NonNull VariantId variantId, int quantity, @NonNull Instant now) {
+    public void add(VariantId variantId, int quantity, Instant now) {
         verifyQuantity(quantity);
         dropIfExpired(now);
         var index = indexOf(variantId);
@@ -236,7 +236,7 @@ public class Cart {
      * @throws BusinessException 数量が 1〜{@value #MAX_QUANTITY} でない（{@code INVALID_CART_QUANTITY}）
      * @throws BusinessException カートにない品目（{@code NOT_FOUND}）
      */
-    public void changeQuantity(@NonNull VariantId variantId, int quantity, @NonNull Instant now) {
+    public void changeQuantity(VariantId variantId, int quantity, Instant now) {
         verifyQuantity(quantity);
         dropIfExpired(now);
         var index = indexOf(variantId);
@@ -255,7 +255,7 @@ public class Cart {
      * @param variantId バリアント ID
      * @param now       現在時刻
      */
-    public void remove(@NonNull VariantId variantId, @NonNull Instant now) {
+    public void remove(VariantId variantId, Instant now) {
         var index = isExpiredAt(now) ? -1 : indexOf(variantId);
         if (index >= 0) {
             items.remove(index);
@@ -274,7 +274,7 @@ public class Cart {
      * @param addedUntil 削除する品目を入れた日時の上限（この時刻に入れた品目は削除する）
      * @param now        現在時刻
      */
-    public void removeAll(@NonNull Collection<VariantId> variantIds, @NonNull Instant addedUntil, @NonNull Instant now) {
+    public void removeAll(Collection<VariantId> variantIds, Instant addedUntil, Instant now) {
         // 保存の楽観ロックは 1 つ前のバージョンと比べるので、何品目を消してもバージョンは 1 だけ上げる
         if (!isExpiredAt(now)
                 && items.removeIf(item -> variantIds.contains(item.variantId()) && !item.addedAt().isAfter(addedUntil))) {
@@ -292,7 +292,7 @@ public class Cart {
      * @param now    現在時刻
      * @return 切り詰めた品目と、移さなかった品目
      */
-    public CartMergeResult mergeFrom(@NonNull Cart source, @NonNull Instant now) {
+    public CartMergeResult mergeFrom(Cart source, Instant now) {
         var sourceItems = source.itemsAt(now);
         if (sourceItems.isEmpty()) {
             return CartMergeResult.EMPTY;
@@ -326,7 +326,7 @@ public class Cart {
      *
      * @param now 現在時刻
      */
-    public void clear(@NonNull Instant now) {
+    public void clear(Instant now) {
         items.clear();
         touch(now);
     }

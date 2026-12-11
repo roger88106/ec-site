@@ -1,7 +1,6 @@
 package com.ecsite.module.order.domain.order.vo;
 
 import com.ecsite.common.model.value.BusinessTime;
-import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.Nullable;
 
@@ -70,7 +69,7 @@ public record BuyerProfile(@Nullable Integer age, @Nullable Gender gender) {
      * @param orderedAt 注文日時
      * @return 注文時の年齢と性別
      */
-    public static BuyerProfile of(@Nullable String birthdate, @Nullable String gender, @NonNull Instant orderedAt) {
+    public static BuyerProfile of(@Nullable String birthdate, @Nullable String gender, Instant orderedAt) {
         return new BuyerProfile(ageOf(birthdate, LocalDate.ofInstant(orderedAt, BusinessTime.ZONE)), Gender.fromClaim(gender));
     }
 

@@ -8,7 +8,6 @@ import com.ecsite.module.order.application.port.ShippingDirectory;
 import com.ecsite.module.order.domain.OrderErrorCode;
 import com.ecsite.module.order.domain.order.Carrier;
 import com.ecsite.module.order.domain.order.port.OrderRepository;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,7 +51,7 @@ public class OrderShipmentCommandService {
      * @throws BusinessException 送り状番号が形に合わない（{@code TRACKING_NUMBER_INVALID}）
      * @throws BusinessException 同じ注文にすでに出荷がある（{@code SHIPMENT_ALREADY_EXISTS}）
      */
-    public OrderShipment ship(@NonNull OrderId orderId, @NonNull Carrier carrier, @NonNull String trackingNumber) {
+    public OrderShipment ship(OrderId orderId, Carrier carrier, String trackingNumber) {
         // 注文取得
         var order = orderRepository.lockById(orderId).orElseThrow(() -> BusinessException.of(CommonErrorCode.NOT_FOUND));
         if (!order.isShippable()) {

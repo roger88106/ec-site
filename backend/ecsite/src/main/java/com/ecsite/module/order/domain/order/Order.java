@@ -224,7 +224,7 @@ public class Order extends AggregateRoot {
      * @throws BusinessException メールアドレスの形が違う（{@code INVALID_EMAIL}）
      */
     public static Order place(OrderId id, OrderNumber orderNumber, CheckoutId checkoutId, MemberId memberId, Instant orderedAt,
-                              @NonNull Quote quote,
+                              Quote quote,
                               @Nullable String email, ShippingAddress shippingAddress, BuyerProfile buyerProfile) {
         if (!quote.orderable()) {
             throw new IllegalArgumentException("注文できない見積もりからは注文を作れません");
@@ -328,7 +328,7 @@ public class Order extends AggregateRoot {
      * @param now 現在時刻
      * @return 受付にしたら true。支払待ちでなければ false
      */
-    public boolean acceptPayment(@NonNull Instant now) {
+    public boolean acceptPayment(Instant now) {
         if (status != OrderStatus.PENDING_PAYMENT) {
             return false;
         }
@@ -344,7 +344,7 @@ public class Order extends AggregateRoot {
      * @param now 現在時刻
      * @return キャンセルにしたら true。支払待ちでなければ false
      */
-    public boolean expirePayment(@NonNull Instant now) {
+    public boolean expirePayment(Instant now) {
         if (status != OrderStatus.PENDING_PAYMENT) {
             return false;
         }
@@ -362,7 +362,7 @@ public class Order extends AggregateRoot {
      * @param now            現在時刻（出荷日時）
      * @throws BusinessException 受付でない（{@code ORDER_NOT_SHIPPABLE}）
      */
-    public void ship(@NonNull Carrier carrier, @NonNull String trackingNumber, @NonNull Instant now) {
+    public void ship(Carrier carrier, String trackingNumber, Instant now) {
         if (!isShippable()) {
             throw BusinessException.of(OrderErrorCode.ORDER_NOT_SHIPPABLE);
         }
@@ -382,7 +382,7 @@ public class Order extends AggregateRoot {
      * @throws BusinessException 申請できない注文（{@code CANCELLATION_NOT_REQUESTABLE}）
      * @throws BusinessException 理由が {@value #REASON_MAX_LENGTH} 文字を超える（{@code INVALID_CANCELLATION_REASON}）
      */
-    public boolean requestCancellation(@Nullable String reason, @NonNull Instant now) {
+    public boolean requestCancellation(@Nullable String reason, Instant now) {
         if (status == OrderStatus.CANCELLATION_REQUESTED) {
             return false;
         }
@@ -406,7 +406,7 @@ public class Order extends AggregateRoot {
      * @return キャンセルにしたら true。すでにキャンセルなら false
      * @throws BusinessException キャンセル申請中でない（{@code CANCELLATION_NOT_PENDING}）
      */
-    public boolean approveCancellation(@NonNull Operator operator, @NonNull Instant now) {
+    public boolean approveCancellation(Operator operator, Instant now) {
         if (status == OrderStatus.CANCELLED) {
             return false;
         }
@@ -427,7 +427,7 @@ public class Order extends AggregateRoot {
      * @param now      現在時刻
      * @throws BusinessException キャンセル申請中でない（{@code CANCELLATION_NOT_PENDING}）
      */
-    public void rejectCancellation(@NonNull Operator operator, @NonNull Instant now) {
+    public void rejectCancellation(Operator operator, Instant now) {
         if (!isCancellationPending()) {
             throw BusinessException.of(OrderErrorCode.CANCELLATION_NOT_PENDING);
         }
@@ -454,7 +454,7 @@ public class Order extends AggregateRoot {
      * @throws BusinessException 出荷済みで在庫に戻すかの指定がない（{@code RESTOCK_CHOICE_REQUIRED}）
      */
     public boolean cancelByOperator(@Nullable String reason, @Nullable Boolean restock, boolean returned,
-                                    @NonNull Operator operator, @NonNull Instant now) {
+                                    Operator operator, Instant now) {
         // 理由の確認
         var required = optionalReason(reason);
         if (required == null) {

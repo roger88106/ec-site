@@ -14,7 +14,6 @@ import com.ecsite.module.reporting.domain.snapshot.ReportOrder;
 import com.ecsite.module.reporting.domain.snapshot.ReportOrderStatus;
 import com.ecsite.module.reporting.domain.snapshot.StatusHistoryEntry;
 import com.ecsite.module.shipping.event.DeliveryStatusChanged;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -60,7 +59,7 @@ class ReportCollectionCommandService {
      *
      * @param event 注文の状態の変化
      */
-    public void record(@NonNull OrderStatusChanged event) {
+    public void record(OrderStatusChanged event) {
         recordEntry(new StatusHistoryEntry(event.eventId(), event.orderId(), HistoryKind.ORDER_STATUS,
                 event.from() == null ? null : toOrderStatus(event.from()), toOrderStatus(event.to()),
                 event.occurredAt(),
@@ -75,7 +74,7 @@ class ReportCollectionCommandService {
      *
      * @param event 配送状態の変化
      */
-    public void record(@NonNull DeliveryStatusChanged event) {
+    public void record(DeliveryStatusChanged event) {
         recordEntry(new StatusHistoryEntry(event.eventId(), event.orderId(), HistoryKind.DELIVERY_STATUS,
                 event.from() == null ? null : toDeliveryStatus(event.from()), toDeliveryStatus(event.to()),
                 event.occurredAt(), null, null));

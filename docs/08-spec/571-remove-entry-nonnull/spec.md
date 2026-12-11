@@ -140,7 +140,7 @@ JSpecify の `NonNull`（例外のハンドラーと Web の設定の 2 ファ�
   - 依存：なし
   - 範囲：payment モジュール
   - 確認方法：`compileJava`、`checkstyleMain`、`./gradlew test` が通る（単体テストが落ちたら、テストを変えずに報告する）。残った注釈が、残すものの一覧と合う
-- [ ] **T571-01-06** [リスク] tax・region・reporting から外す（DC-571-1、2）。tax は金額を扱う。
+- [x] **T571-01-06** [リスク] tax・region・reporting から外す（DC-571-1、2）。tax は金額を扱う。
   - 依存：なし
   - 範囲：tax、region、reporting の各モジュール
   - 確認方法：`compileJava`、`checkstyleMain`、`./gradlew test` が通る（単体テストが落ちたら、テストを変えずに報告する）。残った注釈が、残すものの一覧と合う

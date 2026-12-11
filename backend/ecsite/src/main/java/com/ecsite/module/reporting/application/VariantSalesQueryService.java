@@ -9,7 +9,6 @@ import com.ecsite.module.reporting.application.model.view.VariantSales;
 import com.ecsite.module.reporting.application.model.view.VariantSalesReport;
 import com.ecsite.module.reporting.application.port.CatalogDirectory;
 import com.ecsite.module.reporting.application.port.ReportQueryRepository;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,7 +47,7 @@ public class VariantSalesQueryService {
      * @return バリアントごとの売れ行き
      * @throws BusinessException 商品がない（{@code NOT_FOUND}）
      */
-    public VariantSalesReport variants(@NonNull VariantSalesQuery query) {
+    public VariantSalesReport variants(VariantSalesQuery query) {
         // 商品カタログのバリアントの一覧と、売れたバリアントの集計
         var productId = Objects.requireNonNull(query.scope().productId(), "バリアントの売れ行きの条件は商品を選んだ範囲を持つ");
         var product = catalogDirectory.findProduct(productId)

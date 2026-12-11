@@ -11,7 +11,6 @@ import com.ecsite.module.reporting.application.port.RegionDirectory;
 import com.ecsite.module.reporting.application.port.ReportQueryRepository;
 import com.ecsite.module.reporting.domain.sales.AgeGroup;
 import com.ecsite.module.reporting.domain.sales.ReportGender;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,7 +60,7 @@ public class CustomerBreakdownQueryService {
      * @param query 条件
      * @return 3 つの分け方の売上
      */
-    public CustomerBreakdownReport breakdown(@NonNull CustomerBreakdownQuery query) {
+    public CustomerBreakdownReport breakdown(CustomerBreakdownQuery query) {
         // 都道府県・年齢・性別の組ごとの集計 ※注文は 1 つの組にだけ入るので、組の注文件数を合算しても、同じ注文を 2 回数えない
         var segments = queryRepository.segmentSales(query.period(), query.basis(), query.scope());
 

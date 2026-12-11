@@ -12,7 +12,6 @@ import com.ecsite.module.tax.domain.taxcategory.vo.EffectivePeriod;
 import com.ecsite.module.tax.domain.taxcategory.vo.RatePercent;
 import com.ecsite.module.tax.domain.taxcategory.vo.TaxRateDraft;
 import com.ecsite.module.tax.domain.taxcategory.vo.TaxRateId;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,7 +54,7 @@ public class TaxCategoryCommandService {
      * @throws BusinessException 名称の長さが範囲の外（{@code INVALID_TAX_CATEGORY_NAME}）
      * @throws BusinessException 名称が重複している（{@code TAX_CATEGORY_NAME_ALREADY_EXISTS}）
      */
-    public TaxCategoryId createTaxCategory(@NonNull CreateTaxCategoryCommand command) {
+    public TaxCategoryId createTaxCategory(CreateTaxCategoryCommand command) {
         // 税区分作成
         var taxCategory = taxCategoryFactory.create(new TaxCategoryId(idGenerator.generate()), command.name());
 
@@ -82,7 +81,7 @@ public class TaxCategoryCommandService {
      * @throws BusinessException 適用期間の間に途切れがある（{@code TAX_RATE_PERIODS_GAP}）
      * @throws BusinessException 最後の税率の適用終了日時が空白でない（{@code TAX_RATE_LAST_PERIOD_NOT_OPEN_ENDED}）
      */
-    public void replaceTaxRates(@NonNull ReplaceTaxRatesCommand command) {
+    public void replaceTaxRates(ReplaceTaxRatesCommand command) {
         // 税区分取得
         var taxCategory = taxCategoryRepository.findById(command.taxCategoryId())
                 .orElseThrow(() -> BusinessException.of(CommonErrorCode.NOT_FOUND));

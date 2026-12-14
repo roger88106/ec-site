@@ -15,8 +15,8 @@
     "knip": "pnpm -r --filter \"./frontend/*\" --filter ./e2e run generate:api && knip"
   },
   "devDependencies": {
-    "js-yaml": "^5.5.0",
-    "knip": "^6.44.2",
+    "js-yaml": "^5.5.1",
+    "knip": "^6.53.0",
     "smol-toml": "^1.9.1"
   }
 }

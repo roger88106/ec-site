@@ -544,12 +544,12 @@ dsl.select(POSTAL_CODE.POSTAL_CODE_, PREFECTURE_ROW, MUNICIPALITY_ROW, POSTAL_CO
   - 値がないことを返す参照のメソッド：`findXxx` は `Optional`（一覧なら空の一覧）を返し、`getXxx` は `NOT_FOUND`（404）を投げる。集約の null を取りうるフィールドは `@Nullable` にする。
   - getter は、値の有無が状態に依存しないなら `Optional`（`Cart.memberId()`）、状態で決まるなら `@Nullable`（`Order.cancellation()`）を返す。後者は、呼ぶ側が状態を確認してから `Objects.requireNonNull` で受ける。
 - `@Nullable` の値を受ける `Objects.requireNonNull` のメッセージは、null でない根拠の状態を肯定の文で書く（「キャンセルした注文にはキャンセルの記録がある」）。メッセージのない呼び出し（`Operator` の生成など）は対象外。
-- jOOQ のレコードの getter は NullAway が確認しないので、null を取りうる列の値は `@Nullable` の引数か `Optional` で受け、注釈のない引数に渡さない。
+- jOOQ のレコード、OpenAPI から生成した型、外部のライブラリの getter は、`@Nullable` が付いていなければ NullAway が確認しない。null を取りうる値は、渡す前に null を確認するか、`@Nullable` の引数か `Optional` で受け、確認せずに `@Nullable` のない引数に渡さない。
   - ローカル変数には `@Nullable` を付けない。
   - jOOQ で 1 件を取るときは、`fetchOptional` にする。
 - IDE の null の誤検出を消すために `Objects.requireNonNull` で包まない。null の判定は CI の NullAway を正とする。
 - メソッドの引数には、入口（service と `api/` の公開メソッド）かどうかによらず、`lombok.NonNull` を付けず、同じ null の検査も書かない。null はコンパイルの時に NullAway で防ぐ。
-- `lombok.NonNull` を付けるのは、コンストラクターの引数（Lombok で作るもの、手書きのもの、record の項目）だけにし、実行時にも null を防ぐ。ただし、入口にあたる Command の項目と `api/` の型の項目には付けない。理由：DB から再構築するときの jOOQ の値は、NullAway が確認しないため（上の jOOQ の箇条）。この理由はコンストラクターにだけ当てはまる。メソッドの呼び出し元は、全て NullAway の検査の範囲にある。
+- `lombok.NonNull` を付けるのは、コンストラクターの引数（Lombok で作るもの、手書きのもの、record の項目）だけにし、実行時にも null を防ぐ。ただし、入口にあたる Command の項目と `api/` の型の項目には付けない。理由：DB から再構築するときの jOOQ の値は、NullAway が確認しないため（上の jOOQ の箇条）。この理由はコンストラクターにだけ当てはまる。メソッドの呼び出し元は、全て NullAway の検査の範囲にある。ただし、NullAway が確認しない getter の値は、呼び出し元が渡す前に確認する。
   - 投げる例外は `NullPointerException` のままにする（`IllegalArgumentException` が `NullPointerException` に変わってよい）。
   - presentation（Controller と Mapper）には付けない。
   - null で業務のエラーを確認するテストは削除しない。null を渡すだけのテストは追加しない。

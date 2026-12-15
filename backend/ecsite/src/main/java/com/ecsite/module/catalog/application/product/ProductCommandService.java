@@ -16,7 +16,6 @@ import com.ecsite.module.catalog.domain.product.ProductImage;
 import com.ecsite.module.catalog.domain.product.port.ProductRepository;
 import com.ecsite.module.catalog.domain.product.vo.PriceExclTax;
 import com.ecsite.module.catalog.domain.product.vo.ProductCode;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -87,7 +86,7 @@ public class ProductCommandService {
      * @throws BusinessException バリアント軸が正しくない（{@code INVALID_VARIANT_AXES}）
      * @throws BusinessException 商品品番が重複している（{@code PRODUCT_CODE_ALREADY_EXISTS}）
      */
-    public ProductId createProduct(@NonNull CreateProductCommand command) {
+    public ProductId createProduct(CreateProductCommand command) {
         var now = clock.instant();
 
         // 税区分と所属カテゴリの確認
@@ -123,7 +122,7 @@ public class ProductCommandService {
      * @throws BusinessException 商品名の長さが範囲の外（{@code INVALID_PRODUCT_NAME}）
      * @throws BusinessException 説明が長すぎる（{@code INVALID_PRODUCT_DESCRIPTION}）
      */
-    public void updateProduct(@NonNull UpdateProductCommand command) {
+    public void updateProduct(UpdateProductCommand command) {
         var now = clock.instant();
 
         // 商品取得
@@ -154,7 +153,7 @@ public class ProductCommandService {
      * @throws BusinessException 取得した後に他で更新された（{@code CONCURRENT_MODIFICATION}）
      * @throws BusinessException C 側に表示されたことがある（{@code PRODUCT_ALREADY_SHOWN}）
      */
-    public void deleteProduct(@NonNull ProductId productId, long version) {
+    public void deleteProduct(ProductId productId, long version) {
         // 商品取得
         var product = productLoader.get(productId, version);
 

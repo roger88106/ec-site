@@ -45,7 +45,7 @@ public record Publication(@NonNull PublicationStatus status, @NonNull Publicatio
      * @param now 現在時刻
      * @return 表示されるなら true
      */
-    public boolean isVisibleAt(@NonNull Instant now) {
+    public boolean isVisibleAt(Instant now) {
         return status == PublicationStatus.PUBLISHED && publicationPeriod.contains(now);
     }
 
@@ -57,7 +57,7 @@ public record Publication(@NonNull PublicationStatus status, @NonNull Publicatio
      * @param now 現在時刻
      * @return 表示されたことがあれば true
      */
-    public boolean hasBeenShown(@NonNull Instant now) {
+    public boolean hasBeenShown(Instant now) {
         return hasBeenShown(firstShownAt, now);
     }
 
@@ -70,7 +70,7 @@ public record Publication(@NonNull PublicationStatus status, @NonNull Publicatio
      * @param now          現在時刻
      * @return 表示されたことがあれば true
      */
-    public static boolean hasBeenShown(@Nullable Instant firstShownAt, @NonNull Instant now) {
+    public static boolean hasBeenShown(@Nullable Instant firstShownAt, Instant now) {
         return firstShownAt != null && !firstShownAt.isAfter(now);
     }
 
@@ -83,7 +83,7 @@ public record Publication(@NonNull PublicationStatus status, @NonNull Publicatio
      * @return 公開にした値
      * @throws BusinessException 販売終了（{@code PRODUCT_DISCONTINUED}）
      */
-    public Publication publish(@NonNull Instant now) {
+    public Publication publish(Instant now) {
         verifyNotDiscontinued();
         if (status == PublicationStatus.PUBLISHED) {
             return this;
@@ -100,7 +100,7 @@ public record Publication(@NonNull PublicationStatus status, @NonNull Publicatio
      * @return 非公開にした値
      * @throws BusinessException 販売終了（{@code PRODUCT_DISCONTINUED}）
      */
-    public Publication unpublish(@NonNull Instant now) {
+    public Publication unpublish(Instant now) {
         verifyNotDiscontinued();
         if (status == PublicationStatus.UNPUBLISHED) {
             return this;
@@ -116,7 +116,7 @@ public record Publication(@NonNull PublicationStatus status, @NonNull Publicatio
      * @param now 現在時刻
      * @return 販売終了にした値
      */
-    public Publication discontinue(@NonNull Instant now) {
+    public Publication discontinue(Instant now) {
         if (status == PublicationStatus.DISCONTINUED) {
             return this;
         }
@@ -132,7 +132,7 @@ public record Publication(@NonNull PublicationStatus status, @NonNull Publicatio
      * @param now    現在時刻
      * @return 公開期間を変えた値
      */
-    public Publication changePublicationPeriod(@NonNull PublicationPeriod period, @NonNull Instant now) {
+    public Publication changePublicationPeriod(PublicationPeriod period, Instant now) {
         var shownAt = status == PublicationStatus.PUBLISHED ? calculateFirstShownAt(period, now) : firstShownAt;
         return new Publication(status, period, shownAt);
     }

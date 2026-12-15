@@ -11,7 +11,6 @@ import com.ecsite.module.catalog.domain.CategoryErrorCode;
 import com.ecsite.module.catalog.domain.category.Category;
 import com.ecsite.module.catalog.domain.category.CategoryFactory;
 import com.ecsite.module.catalog.domain.category.port.CategoryRepository;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,7 +50,7 @@ public class CategoryCommandService {
      * @throws BusinessException 名称が範囲の外（{@code INVALID_CATEGORY_NAME}）
      * @throws BusinessException 同じ親の下で名称が重複している（{@code CATEGORY_NAME_ALREADY_EXISTS}）
      */
-    public CategoryId createCategory(@NonNull CreateCategoryCommand command) {
+    public CategoryId createCategory(CreateCategoryCommand command) {
         // 親カテゴリ取得 ※深さは親の深さで決まる
         var parent = command.parentId() == null ? null : getCategory(command.parentId());
 
@@ -74,7 +73,7 @@ public class CategoryCommandService {
      * @throws BusinessException 名称が範囲の外（{@code INVALID_CATEGORY_NAME}）
      * @throws BusinessException 同じ親の下で名称が重複している（{@code CATEGORY_NAME_ALREADY_EXISTS}）
      */
-    public void renameCategory(@NonNull RenameCategoryCommand command) {
+    public void renameCategory(RenameCategoryCommand command) {
         // カテゴリ取得
         var category = getCategory(command.categoryId());
 
@@ -95,7 +94,7 @@ public class CategoryCommandService {
      * @throws BusinessException 親カテゴリがない（{@code NOT_FOUND}）
      * @throws BusinessException 兄弟と過不足なく一致しない（{@code INVALID_CATEGORY_ORDER}）
      */
-    public void reorderCategories(@NonNull ReorderCategoriesCommand command) {
+    public void reorderCategories(ReorderCategoriesCommand command) {
         // 親カテゴリの存在確認
         if (command.parentId() != null) {
             getCategory(command.parentId());
@@ -118,7 +117,7 @@ public class CategoryCommandService {
      * @throws BusinessException 子カテゴリを持つ（{@code CATEGORY_HAS_CHILDREN}）
      * @throws BusinessException 商品が所属している（{@code CATEGORY_HAS_PRODUCTS}）
      */
-    public void deleteCategory(@NonNull CategoryId categoryId) {
+    public void deleteCategory(CategoryId categoryId) {
         // カテゴリ取得
         var category = getCategory(categoryId);
 

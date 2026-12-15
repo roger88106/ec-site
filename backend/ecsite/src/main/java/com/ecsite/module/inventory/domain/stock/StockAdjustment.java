@@ -142,8 +142,8 @@ public final class StockAdjustment {
      * @throws BusinessException 増減量が 0 か範囲の外（{@code INVALID_STOCK_DELTA}）
      * @throws BusinessException 理由が「その他」でメモがない（{@code STOCK_MEMO_REQUIRED}）
      */
-    public static StockAdjustment create(@NonNull StockAdjustmentId id, int delta, @NonNull StockAdjustmentReason reason, @Nullable String memo,
-                                         @NonNull Operator operator, @NonNull Instant now) {
+    public static StockAdjustment create(StockAdjustmentId id, int delta, StockAdjustmentReason reason, @Nullable String memo,
+                                         Operator operator, Instant now) {
         // 0 と、絶対値が上限を超える増減量は、他の条件より先に検査して拒否する（エラーの順を保つ）
         verifyDeltaNotZero(delta);
         if (delta > MAX_MANUAL_DELTA || delta < -MAX_MANUAL_DELTA) {
@@ -172,8 +172,8 @@ public final class StockAdjustment {
      * @throws BusinessException        増減量が 0（{@code INVALID_STOCK_DELTA}）
      * @throws IllegalArgumentException 理由が注文に由来しない。理由が注文で増減量が正、または注文のキャンセルで増減量が負
      */
-    public static StockAdjustment forOrder(@NonNull StockAdjustmentId id, int delta, @NonNull StockAdjustmentReason reason, @NonNull OrderId orderId,
-                                           @NonNull String orderNumber, @NonNull Instant now) {
+    public static StockAdjustment forOrder(StockAdjustmentId id, int delta, StockAdjustmentReason reason, OrderId orderId,
+                                           String orderNumber, Instant now) {
         verifyDeltaNotZero(delta);
         if (!reason.isFromOrder()) {
             throw new IllegalArgumentException("注文に由来する理由ではありません: " + reason);

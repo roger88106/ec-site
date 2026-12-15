@@ -30,7 +30,7 @@ public record PaymentAmountRange(@NonNull Money min, @NonNull Money max) {
      * @param amount 判定する金額
      * @return 下限以上で上限以下なら true
      */
-    public boolean contains(@NonNull Money amount) {
+    public boolean contains(Money amount) {
         return amount.yen() >= min.yen() && amount.yen() <= max.yen();
     }
 }

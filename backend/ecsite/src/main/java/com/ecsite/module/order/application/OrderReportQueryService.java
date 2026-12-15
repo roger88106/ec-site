@@ -9,7 +9,6 @@ import com.ecsite.module.order.domain.order.Order;
 import com.ecsite.module.order.domain.order.port.OrderRepository;
 import com.ecsite.module.order.domain.quote.Quote;
 import com.ecsite.module.order.domain.quote.port.TaxDirectory;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,7 +44,7 @@ public class OrderReportQueryService {
      * @param orderId 注文 ID
      * @return 注文と送料の消費税。注文がなければ空
      */
-    public Optional<OrderReportView> find(@NonNull OrderId orderId) {
+    public Optional<OrderReportView> find(OrderId orderId) {
         return orderRepository.findById(orderId).map(this::toView);
     }
 

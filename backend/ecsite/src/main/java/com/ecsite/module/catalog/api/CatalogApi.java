@@ -24,7 +24,6 @@ import com.ecsite.module.catalog.application.model.view.ProductDetailView;
 import com.ecsite.module.catalog.application.model.view.StoreProductDetailView;
 import com.ecsite.module.catalog.application.model.view.StoreProductSummaryView;
 import com.ecsite.module.catalog.application.product.ProductQueryService;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -73,7 +72,7 @@ public class CatalogApi {
      * @param variantIds バリアント ID
      * @return バリアント ID → 詳細。存在しないバリアントは含めない
      */
-    public Map<VariantId, VariantDetail> findVariants(@NonNull Collection<VariantId> variantIds) {
+    public Map<VariantId, VariantDetail> findVariants(Collection<VariantId> variantIds) {
         var result = new LinkedHashMap<VariantId, VariantDetail>();
         variantQueryService.findVariants(variantIds).forEach((variantId, view) -> result.put(variantId, toVariant(view)));
         return result;
@@ -85,7 +84,7 @@ public class CatalogApi {
      * @param productId 商品 ID
      * @return 商品。なければ空
      */
-    public Optional<ProductVariants> findProduct(@NonNull ProductId productId) {
+    public Optional<ProductVariants> findProduct(ProductId productId) {
         return productQueryService.findProduct(productId).map(CatalogApi::toProduct);
     }
 
@@ -98,8 +97,8 @@ public class CatalogApi {
      * @param request ページの指定
      * @return 商品の一覧
      */
-    public PageResult<ShownProductSummary> listShownProducts(@NonNull ShownProductQuery query,
-                                                             @NonNull PageRequest request) {
+    public PageResult<ShownProductSummary> listShownProducts(ShownProductQuery query,
+                                                             PageRequest request) {
         return shownProductQueryService.listProducts(toListQuery(query), request).map(CatalogApi::toSummary);
     }
 
@@ -112,7 +111,7 @@ public class CatalogApi {
      * @param request ページの指定
      * @return 検索結果
      */
-    public PageResult<ShownProductSummary> searchShownProducts(@NonNull String keyword, @NonNull PageRequest request) {
+    public PageResult<ShownProductSummary> searchShownProducts(String keyword, PageRequest request) {
         return shownProductQueryService.searchProducts(keyword, request).map(CatalogApi::toSummary);
     }
 
@@ -124,7 +123,7 @@ public class CatalogApi {
      * @param productId 商品 ID
      * @return 商品の詳細。表示されない商品なら空
      */
-    public Optional<ShownProductDetail> findShownProduct(@NonNull ProductId productId) {
+    public Optional<ShownProductDetail> findShownProduct(ProductId productId) {
         return shownProductQueryService.findProduct(productId).map(CatalogApi::toDetail);
     }
 

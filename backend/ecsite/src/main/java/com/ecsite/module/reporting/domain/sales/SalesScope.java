@@ -1,7 +1,6 @@
 package com.ecsite.module.reporting.domain.sales;
 
 import com.ecsite.common.model.id.ProductId;
-import lombok.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -24,7 +23,7 @@ public record SalesScope(@Nullable ProductId productId, boolean excludeTax, bool
      * @param excludeTax 消費税を除くか
      * @return 商品を選んだ範囲
      */
-    public static SalesScope ofProduct(@NonNull ProductId productId, boolean excludeTax) {
+    public static SalesScope ofProduct(ProductId productId, boolean excludeTax) {
         return new SalesScope(productId, excludeTax, true);
     }
 

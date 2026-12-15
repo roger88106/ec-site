@@ -7,7 +7,6 @@ import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.cart.api.model.CartContents;
 import com.ecsite.module.cart.application.CartService;
 import com.ecsite.module.cart.application.model.CartContentsView;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -35,7 +34,7 @@ public class CartContentsApi {
      * @param cartId カート ID
      * @return カートの中身。カートがなければ空
      */
-    public Optional<CartContents> find(@NonNull CartId cartId) {
+    public Optional<CartContents> find(CartId cartId) {
         return cartService.findContents(cartId).map(CartContentsApi::toContents);
     }
 
@@ -68,7 +67,7 @@ public class CartContentsApi {
      * @param addedUntil 除く品目を入れた日時の上限
      * @throws BusinessException 読み込んだ後に他で変更された（{@code CONCURRENT_MODIFICATION}）
      */
-    public void removeItems(@NonNull CartId cartId, @NonNull Collection<VariantId> variantIds, Instant addedUntil) {
+    public void removeItems(CartId cartId, Collection<VariantId> variantIds, Instant addedUntil) {
         cartService.removeItems(cartId, variantIds, addedUntil);
     }
 }

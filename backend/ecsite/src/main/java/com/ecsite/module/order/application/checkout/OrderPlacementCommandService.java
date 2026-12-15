@@ -19,7 +19,6 @@ import com.ecsite.module.order.domain.order.vo.AddressArea;
 import com.ecsite.module.order.domain.order.vo.BuyerProfile;
 import com.ecsite.module.order.domain.order.vo.OrderNumber;
 import com.ecsite.module.order.domain.order.vo.ShippingAddress;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -125,7 +124,7 @@ public class OrderPlacementCommandService {
      * @throws BusinessException 電話番号が正しくない（{@code INVALID_PHONE_NUMBER}）
      * @throws BusinessException 注文番号が同時に使われた（{@code CONCURRENT_MODIFICATION}）
      */
-    public PlacementResult place(@NonNull PlaceOrderCommand command) {
+    public PlacementResult place(PlaceOrderCommand command) {
         // 会員のロック ※同じ会員の注文を 1 つずつ処理する。支払待ちの注文を読む前に取るので、ロックを待った後の読み取りに先の注文が見える
         orderRepository.lockForMember(command.memberId());
         // 時刻はロックを待った後に取る

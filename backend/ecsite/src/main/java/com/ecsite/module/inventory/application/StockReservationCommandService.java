@@ -12,7 +12,6 @@ import com.ecsite.module.inventory.domain.stock.port.StockItemRepository;
 import com.ecsite.module.inventory.domain.stock.port.StockReservationRepository;
 import com.ecsite.module.inventory.domain.stock.vo.StockAdjustmentId;
 import com.ecsite.module.inventory.domain.stock.vo.StockItemId;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -66,7 +65,7 @@ public class StockReservationCommandService {
      * @param limit         消す件数の上限
      * @return 消した件数
      */
-    public int deleteExpired(@NonNull Instant expiredBefore, int limit) {
+    public int deleteExpired(Instant expiredBefore, int limit) {
         return reservationRepository.deleteExpiredBefore(expiredBefore, limit);
     }
 
@@ -84,8 +83,8 @@ public class StockReservationCommandService {
      * @throws IllegalArgumentException 数量が 0 以下のバリアントがある
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Set<VariantId> reserve(@NonNull ReservationHolderId holderId, @NonNull Map<VariantId, Integer> quantities,
-                                  @NonNull Instant expiresAt) {
+    public Set<VariantId> reserve(ReservationHolderId holderId, Map<VariantId, Integer> quantities,
+                                  Instant expiresAt) {
         verifyPositive(quantities);
         var now = clock.instant();
 
@@ -117,7 +116,7 @@ public class StockReservationCommandService {
      * @param holderIds 持ち主 ID
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void release(@NonNull Collection<ReservationHolderId> holderIds) {
+    public void release(Collection<ReservationHolderId> holderIds) {
         reservationRepository.deleteByHolders(holderIds);
     }
 
@@ -136,8 +135,8 @@ public class StockReservationCommandService {
      * @throws IllegalArgumentException 数量が 0 以下のバリアントがある
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Set<VariantId> commit(@NonNull ReservationHolderId holderId, @NonNull Map<VariantId, Integer> quantities,
-                                 @NonNull OrderId orderId, @NonNull String orderNumber) {
+    public Set<VariantId> commit(ReservationHolderId holderId, Map<VariantId, Integer> quantities,
+                                 OrderId orderId, String orderNumber) {
         // 引当の解除より前に検査する ※拒否したときに、持ち主の引当を残す
         verifyPositive(quantities);
         var now = clock.instant();
@@ -177,7 +176,7 @@ public class StockReservationCommandService {
      * @throws IllegalArgumentException 数量が 0 以下のバリアントがある
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void restore(@NonNull Map<VariantId, Integer> quantities, @NonNull OrderId orderId, @NonNull String orderNumber) {
+    public void restore(Map<VariantId, Integer> quantities, OrderId orderId, String orderNumber) {
         verifyPositive(quantities);
         var now = clock.instant();
 

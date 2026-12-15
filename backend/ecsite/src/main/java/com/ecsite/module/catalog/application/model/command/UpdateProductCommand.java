@@ -4,7 +4,6 @@ import com.ecsite.common.model.id.CategoryId;
 import com.ecsite.common.model.id.ProductId;
 import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.common.model.value.Money;
-import lombok.NonNull;
 
 import java.util.List;
 
@@ -19,7 +18,7 @@ import java.util.List;
  * @param categoryIds   所属カテゴリの ID
  * @param version       取得時のバージョン
  */
-public record UpdateProductCommand(@NonNull ProductId productId, @NonNull String name, @NonNull String description,
-                                   @NonNull TaxCategoryId taxCategoryId, @NonNull Money priceExclTax,
-                                   @NonNull List<CategoryId> categoryIds, long version) {
+public record UpdateProductCommand(ProductId productId, String name, String description,
+                                   TaxCategoryId taxCategoryId, Money priceExclTax,
+                                   List<CategoryId> categoryIds, long version) {
 }

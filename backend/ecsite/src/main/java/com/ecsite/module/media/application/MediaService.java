@@ -14,7 +14,6 @@ import com.ecsite.module.media.domain.AssetKeys;
 import com.ecsite.module.media.domain.ImageFormat;
 import com.ecsite.module.media.domain.MediaErrorCode;
 import com.ecsite.module.media.domain.PendingAsset;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -102,7 +101,7 @@ public class MediaService {
      * @throws BusinessException 形式が対象外（{@code UNSUPPORTED_IMAGE_FORMAT}）
      * @throws BusinessException 大きさが範囲の外（{@code IMAGE_TOO_LARGE}）
      */
-    public ImageUploadView requestImageUpload(@NonNull String scope, @NonNull String contentType, long contentLength) {
+    public ImageUploadView requestImageUpload(String scope, String contentType, long contentLength) {
         // 受付のキー作成
         var uploadId = new UploadId(idGenerator.generate());
         var uploadKey = AssetKeys.upload(scope, uploadId);
@@ -146,7 +145,7 @@ public class MediaService {
      * @throws BusinessException 変換できない（{@code IMAGE_CONVERSION_FAILED}）
      */
     @Transactional(propagation = Propagation.NEVER)
-    public AssetId prepareImage(@NonNull String scope, @NonNull UploadId uploadId) {
+    public AssetId prepareImage(String scope, UploadId uploadId) {
         // 受付の大きさの確認
         var uploadKey = AssetKeys.upload(scope, uploadId);
         var size = storage.findUploadSize(uploadKey)
@@ -192,7 +191,7 @@ public class MediaService {
      * @param assetId 用意した画像のアセット ID
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void registerImage(@NonNull AssetId assetId) {
+    public void registerImage(AssetId assetId) {
         // アセット ID のロック ※同じアセットの用意が、登録の後に仮のアセットを書き直さないようにする
         assetRepository.lockById(assetId);
 
@@ -226,7 +225,7 @@ public class MediaService {
      * @param assetId 用意した画像のアセット ID
      */
     @Transactional(propagation = Propagation.NEVER)
-    public void discardImage(@NonNull AssetId assetId) {
+    public void discardImage(AssetId assetId) {
         // 仮のアセットの削除 ※呼んだ側の元の失敗を隠さないため、失敗しても例外を投げない
         // ※削除に失敗したときのログに配信のキーを出力するため、読んだ仮のアセットを変数に保持する
         var found = new AtomicReference<PendingAsset>();
@@ -271,7 +270,7 @@ public class MediaService {
      * @param assetIds アセット ID
      */
     @Transactional
-    public void release(@NonNull Collection<AssetId> assetIds) {
+    public void release(Collection<AssetId> assetIds) {
         if (assetIds.isEmpty()) {
             return;
         }
@@ -294,7 +293,7 @@ public class MediaService {
      * @return 削除した件数
      */
     @Transactional
-    public int deleteExpiredPendingAssets(@NonNull Instant preparedBefore, int limit) {
+    public int deleteExpiredPendingAssets(Instant preparedBefore, int limit) {
         // 仮のアセットの記録の削除
         var deleted = pendingAssetRepository.deleteExpiredBefore(preparedBefore, limit);
 
@@ -313,7 +312,7 @@ public class MediaService {
      * @return アセット ID → 配信の URL。ないアセットは含まない
      */
     @Transactional(readOnly = true)
-    public Map<AssetId, URI> urls(@NonNull Collection<AssetId> assetIds) {
+    public Map<AssetId, URI> urls(Collection<AssetId> assetIds) {
         if (assetIds.isEmpty()) {
             return Map.of();
         }

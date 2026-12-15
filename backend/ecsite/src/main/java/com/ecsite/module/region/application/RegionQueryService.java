@@ -5,7 +5,6 @@ import com.ecsite.module.region.application.model.PrefectureMunicipalitiesView;
 import com.ecsite.module.region.application.port.RegionRepository;
 import com.ecsite.module.region.domain.vo.PostalAddress;
 import com.ecsite.module.region.domain.vo.Prefecture;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -55,7 +54,7 @@ public class RegionQueryService {
      * @return 都道府県。なければ空
      */
     @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-    public Optional<Prefecture> findPrefecture(@NonNull String code) {
+    public Optional<Prefecture> findPrefecture(String code) {
         return cache.get().findPrefecture(code);
     }
 
@@ -66,7 +65,7 @@ public class RegionQueryService {
      * @return 都道府県と、コードの順の市区町村。都道府県がなければ空
      */
     @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-    public Optional<PrefectureMunicipalitiesView> municipalitiesOf(@NonNull String prefectureCode) {
+    public Optional<PrefectureMunicipalitiesView> municipalitiesOf(String prefectureCode) {
         return cache.get().municipalitiesOf(prefectureCode);
     }
 
@@ -77,7 +76,7 @@ public class RegionQueryService {
      * @return 都道府県と市区町村。なければ空
      */
     @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-    public Optional<MunicipalityView> findMunicipality(@NonNull String code) {
+    public Optional<MunicipalityView> findMunicipality(String code) {
         return cache.get().findMunicipality(code);
     }
 
@@ -87,7 +86,7 @@ public class RegionQueryService {
      * @param postalCode 郵便番号（数字 7 桁）
      * @return 並び順の住所。なければ空の一覧
      */
-    public List<PostalAddress> findPostalAddresses(@NonNull String postalCode) {
+    public List<PostalAddress> findPostalAddresses(String postalCode) {
         return repository.findPostalAddresses(postalCode);
     }
 }

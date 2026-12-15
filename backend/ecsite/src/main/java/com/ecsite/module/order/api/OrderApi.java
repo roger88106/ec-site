@@ -12,7 +12,6 @@ import com.ecsite.module.order.domain.order.Order;
 import com.ecsite.module.order.domain.order.port.OrderRepository;
 import com.ecsite.module.order.domain.order.vo.Gender;
 import com.ecsite.module.order.domain.order.vo.OrderLine;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -41,7 +40,7 @@ public class OrderApi {
      * @param orderId 注文 ID
      * @return 注文の今の値。注文がなければ空
      */
-    public Optional<OrderSnapshot> find(@NonNull OrderId orderId) {
+    public Optional<OrderSnapshot> find(OrderId orderId) {
         return orderReportQueryService.find(orderId).map(OrderApi::toSnapshot);
     }
 
@@ -53,7 +52,7 @@ public class OrderApi {
      * @param orderId 注文 ID
      * @return 注文のメールアドレス。注文がなければ空
      */
-    public Optional<String> findEmail(@NonNull OrderId orderId) {
+    public Optional<String> findEmail(OrderId orderId) {
         return orderRepository.findById(orderId).map(Order::email);
     }
 

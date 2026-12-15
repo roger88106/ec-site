@@ -3,7 +3,6 @@ package com.ecsite.module.catalog.application.model.command;
 import com.ecsite.common.model.id.CategoryId;
 import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.common.model.value.Money;
-import lombok.NonNull;
 
 import java.util.List;
 
@@ -18,7 +17,7 @@ import java.util.List;
  * @param categoryIds   所属カテゴリの ID
  * @param axes          バリアント軸の名前（並び順）
  */
-public record CreateProductCommand(@NonNull String productCode, @NonNull String name, @NonNull String description,
-                                   @NonNull TaxCategoryId taxCategoryId, @NonNull Money priceExclTax,
-                                   @NonNull List<CategoryId> categoryIds, @NonNull List<String> axes) {
+public record CreateProductCommand(String productCode, String name, String description,
+                                   TaxCategoryId taxCategoryId, Money priceExclTax,
+                                   List<CategoryId> categoryIds, List<String> axes) {
 }

@@ -11,7 +11,6 @@ import com.ecsite.module.payment.domain.payment.PaymentId;
 import com.ecsite.module.payment.domain.payment.PaymentPage;
 import com.ecsite.module.payment.domain.payment.PaymentStatus;
 import com.ecsite.module.payment.domain.payment.port.PaymentRepository;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -66,7 +65,7 @@ public class PaymentCommandService implements PaymentNotificationReceiver {
      * @param orderedAt 注文日時（支払の期限の起点）
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void create(@NonNull OrderId orderId, @NonNull Money amount, @NonNull Instant orderedAt) {
+    public void create(OrderId orderId, Money amount, Instant orderedAt) {
         var payment = Payment.create(new PaymentId(idGenerator.generate()), orderId, amount, orderedAt.plus(properties.deadline()));
         paymentRepository.insertIfAbsent(payment);
     }
@@ -80,7 +79,7 @@ public class PaymentCommandService implements PaymentNotificationReceiver {
      * @param opened  開いた支払画面
      * @return 使う支払画面。支払えなければ空
      */
-    public Optional<PaymentPage> recordPage(@NonNull OrderId orderId, @NonNull PaymentPage opened) {
+    public Optional<PaymentPage> recordPage(OrderId orderId, PaymentPage opened) {
         return paymentRepository.lockByOrderId(orderId)
                 // 行ロックの待ちで期限を過ぎた支払に記録しないよう、時刻は行ロックの後に取る
                 .filter(payment -> payment.isPayable(clock.instant()))
@@ -119,7 +118,7 @@ public class PaymentCommandService implements PaymentNotificationReceiver {
      * @param authorization 取得した与信
      * @return 与信済みにしたら true（先に通知が届いていれば false。支払なし（NOT_PAID）の支払に反映して与信の取消待ちにしたときも false）
      */
-    public boolean authorizeFromGateway(@NonNull PaymentId paymentId, @NonNull Authorization authorization) {
+    public boolean authorizeFromGateway(PaymentId paymentId, Authorization authorization) {
         var now = clock.instant();
         return paymentRepository.lockById(paymentId).map(payment -> {
             var changed = payment.authorize(authorization.authorizationRef(), authorization.authorizedAt(), now);
@@ -141,7 +140,7 @@ public class PaymentCommandService implements PaymentNotificationReceiver {
      * @param paymentId  支払 ID
      * @param readPageId 読んだときの支払画面 ID。なければ null
      */
-    public void expire(@NonNull PaymentId paymentId, @Nullable String readPageId) {
+    public void expire(PaymentId paymentId, @Nullable String readPageId) {
         var now = clock.instant();
         paymentRepository.lockById(paymentId).ifPresent(payment -> {
             // 未払いでなければ、次の回の検索は読まないので、見送りにしない
@@ -174,7 +173,7 @@ public class PaymentCommandService implements PaymentNotificationReceiver {
      *
      * @param paymentId 支払 ID
      */
-    public void awaitAuthorization(@NonNull PaymentId paymentId) {
+    public void awaitAuthorization(PaymentId paymentId) {
         var now = clock.instant();
         // 行ロックの後に確認し直し、読んでから通知が届いて与信済みになった支払を変えない
         modify(paymentId, payment -> payment.awaitAuthorization(now));
@@ -191,7 +190,7 @@ public class PaymentCommandService implements PaymentNotificationReceiver {
      * @param orderId 注文 ID
      * @return 売上確定に使う支払（状態は、行ロックで読んだ時点の値）。支払がなければ空
      */
-    public Optional<PaymentCaptureView> requestCapture(@NonNull OrderId orderId) {
+    public Optional<PaymentCaptureView> requestCapture(OrderId orderId) {
         return paymentRepository.lockByOrderId(orderId).map(payment -> {
             // 行ロックの待ちで早まらないよう、時刻は行ロックの後に取る
             if (payment.requestCapture(clock.instant())) {
@@ -209,7 +208,7 @@ public class PaymentCommandService implements PaymentNotificationReceiver {
      * @param paymentId 支払 ID
      * @return 変えた後の状態（売上確定済み、または返金待ち）。変えなければ（すでに売上確定済みなど）空
      */
-    public Optional<PaymentStatus> markCaptured(@NonNull PaymentId paymentId) {
+    public Optional<PaymentStatus> markCaptured(PaymentId paymentId) {
         var now = clock.instant();
         return paymentRepository.lockById(paymentId).filter(payment -> payment.capture(now)).map(payment -> {
             paymentRepository.update(payment);
@@ -227,7 +226,7 @@ public class PaymentCommandService implements PaymentNotificationReceiver {
      * @param readRequestedAt 照合で読んだ売上確定を求めた時刻
      * @return 削除したら true
      */
-    public boolean clearCaptureRequest(@NonNull PaymentId paymentId, @NonNull Instant readRequestedAt) {
+    public boolean clearCaptureRequest(PaymentId paymentId, Instant readRequestedAt) {
         return modify(paymentId, payment -> payment.clearCaptureRequest(readRequestedAt));
     }
 
@@ -236,7 +235,7 @@ public class PaymentCommandService implements PaymentNotificationReceiver {
      *
      * @param paymentId 支払 ID
      */
-    public void markAuthorizationExpired(@NonNull PaymentId paymentId) {
+    public void markAuthorizationExpired(PaymentId paymentId) {
         modify(paymentId, Payment::expireAuthorization);
     }
 
@@ -249,7 +248,7 @@ public class PaymentCommandService implements PaymentNotificationReceiver {
      * @param orderId 注文 ID
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void cancel(@NonNull OrderId orderId) {
+    public void cancel(OrderId orderId) {
         // 支払のない注文（決済を入れる前の注文）は、取り消すものがない
         paymentRepository.lockByOrderId(orderId).ifPresentOrElse(payment -> {
             // 変えたときだけ保存する
@@ -264,7 +263,7 @@ public class PaymentCommandService implements PaymentNotificationReceiver {
      *
      * @param paymentId 支払 ID
      */
-    public void markVoided(@NonNull PaymentId paymentId) {
+    public void markVoided(PaymentId paymentId) {
         modify(paymentId, Payment::markVoided);
     }
 
@@ -273,7 +272,7 @@ public class PaymentCommandService implements PaymentNotificationReceiver {
      *
      * @param paymentId 支払 ID
      */
-    public void markRefunded(@NonNull PaymentId paymentId) {
+    public void markRefunded(PaymentId paymentId) {
         modify(paymentId, Payment::markRefunded);
     }
 

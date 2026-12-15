@@ -39,7 +39,7 @@ public record AuthorizationTerm(@NonNull Duration validity, @NonNull Duration wa
      * @param authorizedAt 与信の時刻
      * @return 与信期限
      */
-    public Instant deadlineOf(@NonNull Instant authorizedAt) {
+    public Instant deadlineOf(Instant authorizedAt) {
         return authorizedAt.plus(validity);
     }
 
@@ -52,7 +52,7 @@ public record AuthorizationTerm(@NonNull Duration validity, @NonNull Duration wa
      * @param now          現在時刻
      * @return 近ければ true
      */
-    public boolean isExpiring(@NonNull Instant authorizedAt, @NonNull Instant now) {
+    public boolean isExpiring(Instant authorizedAt, Instant now) {
         return !now.isBefore(deadlineOf(authorizedAt).minus(warning));
     }
 
@@ -64,7 +64,7 @@ public record AuthorizationTerm(@NonNull Duration validity, @NonNull Duration wa
      * @param now 現在時刻
      * @return 与信の時刻の上限
      */
-    public Instant latestExpiringAuthorizedAt(@NonNull Instant now) {
+    public Instant latestExpiringAuthorizedAt(Instant now) {
         return now.minus(validity.minus(warning));
     }
 }

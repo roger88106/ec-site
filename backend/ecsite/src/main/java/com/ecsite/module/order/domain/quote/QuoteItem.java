@@ -1,7 +1,6 @@
 package com.ecsite.module.order.domain.quote;
 
 import com.ecsite.common.model.value.Money;
-import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.Nullable;
 
@@ -54,7 +53,7 @@ public record QuoteItem(VariantInfo variant, int quantity, @Nullable BigDecimal 
      * @param unitPriceInclTax 税込単価。有効な税率がなければ null
      * @return 品目
      */
-    public static QuoteItem of(@NonNull VariantInfo variant, int quantity, int sellable,
+    public static QuoteItem of(VariantInfo variant, int quantity, int sellable,
                                @Nullable BigDecimal ratePercent, @Nullable Money unitPriceInclTax) {
         var unitPrice = unitPriceInclTax == null ? variant.priceExclTax() : unitPriceInclTax;
         var subtotal = unitPrice.times(quantity);

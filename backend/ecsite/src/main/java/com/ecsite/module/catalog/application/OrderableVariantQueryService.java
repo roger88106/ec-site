@@ -3,7 +3,6 @@ package com.ecsite.module.catalog.application;
 import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.catalog.application.model.view.OrderableVariantView;
 import com.ecsite.module.catalog.application.port.OrderableVariantQueryRepository;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,7 +37,7 @@ public class OrderableVariantQueryService {
      * @param variantIds バリアント ID
      * @return バリアント ID → 情報。存在しないバリアントは含めない
      */
-    public Map<VariantId, OrderableVariantView> findVariants(@NonNull Collection<VariantId> variantIds) {
+    public Map<VariantId, OrderableVariantView> findVariants(Collection<VariantId> variantIds) {
         if (variantIds.isEmpty()) {
             return Map.of();
         }

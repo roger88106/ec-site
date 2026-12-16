@@ -4,9 +4,12 @@
 
 ## 統合テストの土台
 
-- 統合テストは `@IntegrationTest` を付ける。Spring と、Testcontainers の PostgreSQL・SeaweedFS・imgproxy が起動する ※1。例外は、本番の jar を別のプロセスで起動するテスト（`ProductionJarStartupTest`）で、Spring の外で動くので、必要な PostgreSQL を自分で起動する。
+- 統合テストは `@IntegrationTest` を付ける。Spring と、Testcontainers の PostgreSQL・SeaweedFS・imgproxy・Mailpit を使える ※1。例外は、本番の jar を別のプロセスで起動するテスト（`ProductionJarStartupTest`）で、Spring の外で動くので、必要な PostgreSQL を自分で起動する。
+- 4 つのコンテナは、テストの JVM（Gradle のフォーク）ごとに 1 回だけ起動し、その JVM の全てのコンテキストで共有する。コンテキストが閉じても止まらない。
 - `@IntegrationTest` は、MockMvc と、テストから時刻を決められる時計（`TestClockConfig`）を含む。API のテストは、注入した MockMvc で呼ぶ。
-- コンテキストは 1 つで、DB とイベントの記録は全てのテストで共有する。
+- コンテキストは、差し替える Bean（spy・mock）と設定（プロパティ、`@Import`）の組み合わせが同じクラスの間で共有し、組み合わせが違うと別のコンテキストになる。
+- DB（イベントの記録の表を含む）は、全てのコンテキストで共有する。例外は、プロパティ `test.database` に名前を指定したクラスで、同じ PostgreSQL の中の専用の DB を使う。専用の DB を使うのは、イベントのジョブのテストのように、表の全体を処理するため、他のテストのデータで結果が変わるテストだけにする。
+- 定期ジョブと、再起動のときのイベントの再発行は、統合テストで有効にしない。ジョブのテストでは、テストのコードからジョブを直接呼ぶ。理由：有効にすると、Spring のコンテキストのキャッシュに残った他のコンテキストが、実行中のテストと同じ DB に書き込むため。
 - 共有する状態（時計、支払の mock、税率のキャッシュ）は、JUnit の拡張が毎回のテストの前に最初の状態へ戻す。時計を使うテストは、`@BeforeEach` で時刻を決める。
 - イベントの再発行は、`AsyncEvents.resubmit` に条件を渡して、自分のイベントだけを再発行する。理由：全件を再発行すると、他のテストが残した失敗も処理されるため。
 - `@RecordApplicationEvents` は、別のスレッドで発行されたイベントを記録しない。
@@ -17,7 +20,7 @@
 
 ※1：IdP は起動せず、`TestSecurityConfig` が署名の鍵を `TestTokens` の鍵に差し替える。Keycloak は、それを確認するテストだけが自分で起動する。
 
-理由：テストごとにコンテナを再起動せず、データが他のテストに漏れないようにするため。
+理由：コンテナと DB を共有して起動の時間を減らし、共有しても他のテストのデータで結果が変わらないようにするため。
 
 確認方法：レビュー
 

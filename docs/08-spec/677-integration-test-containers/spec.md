@@ -106,6 +106,7 @@
 | コンテナの設定 | `backend/ecsite/src/integrationTest/java/com/ecsite/support/` の `config/` と `http/`、`backend/ecsite/src/integrationTest/resources/application-integration-test.yml` |
 | 衝突するテスト | `backend/ecsite/src/integrationTest/java/com/ecsite/config/event/` のジョブの 2 クラス、`backend/ecsite/src/integrationTest/java/com/ecsite/module/order/presentation/PlaceOrderAmountRangeApiTest.java` |
 | コンテナを注入しているテスト | `backend/ecsite/src/integrationTest/java/com/ecsite/module/order/infrastructure/persistence/` のマイグレーションのテスト 2 クラス |
+| コンテキストの数に触れた Javadoc | `backend/ecsite/src/integrationTest/java/com/ecsite/support/async/AsyncEvents.java` |
 | 規則 | `docs/05-開発規則/test-writing-backend.md` |
 
 ## 非機能要件
@@ -152,7 +153,7 @@
   - 依存：T677-01-01
   - 範囲：「変える範囲」の衝突するテストとコンテナの設定
   - 確認方法：3 クラスの統合テストが通る。拒否された注文の総額と、開始の時点の総額のどちらの金額で支払を作るように実装のコードを壊しても、注文の金額の範囲のテストが失敗する（break-check）。2 クラスの接続先の DB の名前が、他のテストと違うことを見る
-- [ ] **T677-01-04** [リスク] 共有のコンテナを static のフィールドに移して JVM で 1 回だけ起動し、PostgreSQL の接続数の上限を 500 にする。Javadoc とコメントを合わせる（DC-677-1、DC-677-2、DC-677-10、DN-677-3）。
+- [x] **T677-01-04** [リスク] 共有のコンテナを static のフィールドに移して JVM で 1 回だけ起動し、PostgreSQL の接続数の上限を 500 にする。Javadoc とコメントを合わせる（DC-677-1、DC-677-2、DC-677-10、DN-677-3）。
   - 依存：T677-01-02、T677-01-03
   - 範囲：「変える範囲」のコンテナの設定、コンテナを注入しているテスト、`backend/ecsite/build.gradle.kts` のコメント
   - 確認方法：コンテキストを破棄するテストと、その後に別のコンテキストのテストを続けて実行して通る。`./gradlew check` が通る。PostgreSQL の設定の値が 500 であることを見る。修正するテストの数を、T677-01-03 の 3 クラスを含めて数え、「決定」の中断の条件と照合する

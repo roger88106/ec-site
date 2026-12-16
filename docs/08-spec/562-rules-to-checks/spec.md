@@ -57,23 +57,51 @@
 
 ### 決定 4：ハンドラーとジョブの検査（1 と 4）
 
+対象：
+
 - 対象は、クラスの名前でなく、メソッドのアノテーションで決める。アノテーションは `@Scheduled` と、Spring のイベントリスナーのアノテーション（`@EventListener`）。どちらも、それをメタアノテーションに持つもの（`@ApplicationModuleListener`、`@ExternalServiceListener`、`@TransactionalEventListener`）を含む。
-- 依存の検査：モジュールの中の対象のクラスは、application と domain の port に依存しない。集約（jMolecules の注釈か、集約の基底クラスで決める。集約の入れ子の型を含む）にも依存しない。
+- 1 つのメソッドに複数付けた `@Scheduled`（クラスファイルでは `@Schedules` になる）も対象に含める。親のクラスやインターフェースから継承したメソッドのアノテーションも見る。
+- 今の対象は、モジュールの 14 クラス（ハンドラー 9、ジョブ 5）と、`config/event` の 2 クラス。
+
+依存の検査：
+
+- モジュールの中の対象のクラスは、application と domain の port に依存しない。
+- 集約にも依存しない。集約は、jMolecules の注釈か、集約の基底クラスで決め、集約の入れ子の型を含む。
+- entity（jMolecules の `@Entity`）にも依存しない。理由：在庫のモジュールは、集約のクラスを持たず、entity だけを持つため。
+- 対象のクラスに入れ子になったクラスの依存も見る。
+- 使ってよい型は、domain のエラーの定義、識別子、イベントの型と、`application/model/` の型。
+- 直接の依存だけを見る。イベントの型を通した先の依存は見ない。
 - モジュールの外にある `config/event` の 2 つのジョブは、依存の検査の対象にしない。理由：モジュールの層を持たず、service に委ねる構成でないため。
-- 名前の検査：本番の全てのクラスで、リスナーのメソッドを持つクラスの名前は `Handler` で終わる。`@Scheduled` のメソッドを持つクラスの名前は `Job` で終わる。
+
+名前の検査：
+
+- 本番の全てのクラスで、リスナーのメソッドを持つクラスの名前は `Handler` で終わる。`@Scheduled` のメソッドを持つクラスの名前は `Job` で終わる。
+- 名前は、アノテーションを持つメソッドを宣言したクラス自身の単純名で判定する。外側のクラスの名前では判定しない。
+- `@Scheduled` とリスナーのメソッドを両方持つクラスは、どの名前でも違反になる。クラスを分ける。
+
+検査しないもの：
+
 - 逆向き（名前が `Handler`・`Job` で終わるなら、アノテーションを持つ）は検査しない。理由：`StripeNotificationHandler` と `GlobalExceptionHandler` は、イベントのハンドラーではないため。
-- 今の対象は、モジュールの 13 クラスと、`config/event` の 2 クラス。
 
 ### 決定 5：port の入れ子の型（3）
 
-- `api/` から application の `port/` への依存を禁じる。今の検査が違反にしない依存はここだけで、presentation、`application/model/`、domain から application の port への依存は、今の検査が違反にする。
+- `api/`（下のパッケージの `api/model/` を含む）から application の `port/` への依存を禁じる。今の検査が違反にしない依存はここだけで、presentation、`application/model/`、domain から application の port への依存は、今の検査が違反にする。
+- 禁じるのは application の `port/` だけ。domain の port（集約のリポジトリなど）は、今の規則のとおり使ってよい。
 - 設計書（[バックエンドのアーキテクチャ](../../02-設計/backend-architecture.md)の「層とパッケージ」）の依存の表で、api の行も同じ内容にする。
 - #535 の案「他のパッケージから使わない」は採らない。理由：port を呼ぶ service が引数の型を使うのは正しい使い方で、少なくとも 4 つの port（`Mailer`、`SentMailRepository`、`OrderQueryRepository`、`PaymentGateway`）の利用が違反になるため。
 
 ### 決定 6：古い書き方（6）
 
+制約違反の例外：
+
 - DB の制約違反の例外の型は、`common.persistence` だけが使う。型は完全修飾名で決める：`org.postgresql.util.PSQLException`、`org.springframework.dao.DataIntegrityViolationException`、`org.springframework.dao.DuplicateKeyException`、`org.jooq.exception.IntegrityConstraintViolationException`。YAML の読み込みのライブラリーにある同じ単純名の `DuplicateKeyException` は対象でない。
+- 対象は、本番のクラスだけ。理由：統合テストは、制約違反が起きることをこれらの型で確認するため。
+- 検査の限界：上位の例外（Spring と jOOQ の `DataAccessException`）を受け、SQL の状態の値で制約違反を見分ける形は、検出しない。レビューで確認する。型の `switch` で分ける形を検出できるかは、T562-01-03 で確認し、できないときはこの限界に加える。
+
+イベントの送り出し：
+
 - infrastructure は、イベントを `DomainEvents` を通して送り出し、`ApplicationEventPublisher` の `publishEvent` を直接呼ばない。レベル B の application の service は、直接呼んでよい（今の規則のまま）。
+- 対象は、infrastructure の全てのパッケージ。`ApplicationContext` など、`ApplicationEventPublisher` を継承した型を通した呼び出しと、引数の型の違う `publishEvent` も含む。
 
 ### 決定 7：package-private のメソッドの規則（7）
 
@@ -100,21 +128,35 @@
 
 `CPD-OFF`・`CPD-ON`：
 
-- 許可する形は、行コメントの `// CPD-OFF <理由>` と `// CPD-ON` だけ。1 つのファイルの中で、対になり、入れ子にしない。
+- 許可する形は、行コメントの `// CPD-OFF <理由>` と `// CPD-ON` だけ。その行にコメントだけがある形で、字下げはあってもよい。コードの後ろの行末のコメントと、`// CPD-ON` の後ろの文は許可しない。
+- 判定は、コメントの中の `CPD-OFF`・`CPD-ON` を、大文字と小文字を区別せずに全て集め、許可する形かを調べる。
+- 理由は、空白（全角を含む）だけであってはならない。
+- 1 つのファイルの中で、対になり、入れ子にしない。
 - 対象は `src/test`・`src/integrationTest`・`src/testFixtures`。
 - 理由：コメントはクラスファイルに残らないので、ArchUnit では書けないため。
 
-設定の値：
+設定の値の (a)：system property の読み方
 
-- (a) テストのクラス（`src/test` と `src/integrationTest`）で system property を読むのは、許可の一覧のクラスだけ。
-- (b) 設定の型と、項目からたどれる自前の型は、record か enum にする。
-- system property の許可の一覧：`SchemaOwnershipTest`、`TestCodeClasses`、`RegionApiTest`、`ProductionJarStartupTest`。理由：契約の置き場所とは別の、Gradle が渡す値を読むため。`Contracts` は `src/testFixtures` にあり、検査の読む範囲の外。許可の一覧は、今も使われているクラスだけを持つことを確認する。[バックエンドのテストの書き方](../../05-開発規則/test-writing-backend.md)の「単体テストの補助」の system property の注も、合わせる。
+- テストのクラス（`src/test` と `src/integrationTest`）で system property を読むのは、許可の一覧のクラスだけ。許可の一覧のクラスは、入れ子のクラスを含む。
+- 読む呼び出しとして扱うのは、`System.getProperty`、`System.getProperties`、`Integer.getInteger`、`Long.getLong`。
+- `Boolean.getBoolean` は対象にしない。理由：設定の値を読むのでなく、文書を更新するかどうかのような切り替えに使うため。
+- 許可の一覧：`SchemaOwnershipTest`、`TestCodeClasses`、`RegionApiTest`、`ProductionJarStartupTest`。理由：契約の置き場所とは別の、Gradle が渡す値を読むため。`Contracts` は `src/testFixtures` にあり、検査の読む範囲の外。
+- 許可の一覧は、今も使われているクラスだけを持つことを確認する。[バックエンドのテストの書き方](../../05-開発規則/test-writing-backend.md)の「単体テストの補助」の system property の注も、合わせる。
+
+設定の値の (b)：設定の型
+
+- 設定の型と、項目からたどれる自前の型は、record か enum にする。
+- 項目は、static でないものだけを、総称型の引数と配列を含めて、全ての階層でたどる。
+- enum は record と同じく許し、enum の項目はたどらない。理由：enum の項目は設定の値でないため。
+- 設定の型を囲むクラスは対象にしない。
 - record に限る理由：Lombok 1.18.48 で試すと、`@ToString`・`@Value`・`@Data` を record に付けるとコンパイルエラーになった。record と enum に限れば、値を出力する `toString` を Lombok が作る形は残らない。今の設定の型は全て record。
 
 例外の一覧と文書の表の一致：
 
 - `TokenAccessTest` と `SchemaOwnershipTest` の例外の一覧を、[バックエンドの書き方](../../05-開発規則/backend-coding.md)の「標準の構成」の 2 つの表と照合する。照合する内容は、クラスの名前と置き場所の両方。
-- 表の読み取りは、`PackageSizeTest` にあるものを共通の補助に移して使う。
+- 表の読み取りは、`PackageSizeTest` にあるものを共通の補助に移して使う。今のものを移すだけでは足りない。理由：「標準の構成」の節には表が 2 つあり、2 列目（置き場所）も照合するため。表の見出しの行で表を選び、1 列目と 2 列目を返す形にする。
+- 見出しと区切りの行を除き、1 列目と 2 列目が、バッククォートで囲んだ 1 つの名前の形でない行は、失敗にする。読み飛ばさない。
+- 置き場所は、パッケージの名前を表の書き方（モジュールは `module/` を省く）に変換し、完全な一致で比べる。
 - #236 の本文の `ModuleStructureTest` は、今は `TokenAccessTest` などに分かれている。
 
 ### 決定 10：違反が見つかったときの扱い
@@ -127,7 +169,7 @@
 
 ### 検出すべき例と検出してはいけない例
 
-検査ごとに、違反にする例と、違反にしない例を示す。最初の `[テスト]` のタスクの前に、spec の文脈を持たないレビュー役にこの節を読ませ、例を加える（T562-01-01）。
+検査ごとに、違反にする例と、違反にしない例を示す。最初の `[テスト]` のタスクの前に、spec の文脈を持たないレビュー役にこの節を読ませ、例を加えた（T562-01-01）。
 
 ハンドラーとジョブの依存：
 
@@ -136,20 +178,27 @@
 | リスナーのクラスが Repository の port を項目に持つ | service と設定の型と `Clock` だけを使うジョブ |
 | `@Scheduled` のクラスが集約のメソッドを呼ぶ | domain のイベントの型と識別子の型を使うハンドラー |
 | 独自のリスナーのアノテーション（メタアノテーション）を付けたクラスが port を使う | アノテーションのない service が port を使う |
+| `@Scheduled` を 2 つ付けたメソッドを持つクラスが port を使う | ジョブがエラーの定義、識別子、`application/model/` の型を使う |
+| リスナーのメソッドを継承した子のクラスが port を使う | ハンドラーが受けるイベントの型が、自分のメソッドの引数に集約を持つ |
+| 対象のクラスの入れ子のクラスが port か集約を使う | |
+| 対象のクラスが domain の port（名前が Repository でない `TaxDirectory` など）を使う | |
+| 対象のクラスが集約でない entity を使う | |
 
 ハンドラーとジョブの名前：
 
 | 検出すべき例 | 検出してはいけない例 |
 |--------------|----------------------|
 | `@ApplicationModuleListener` のメソッドを持つ `XxxListener` | アノテーションを持たない `XxxHandler`（例外のハンドラー、通知を受けるクラス） |
-| `@Scheduled` のメソッドを持つ `XxxScheduler` | |
+| `@Scheduled` のメソッドを持つ `XxxScheduler` | リスナーのアノテーション自体の型（`ExternalServiceListener`） |
+| `XxxHandler` の入れ子のクラス `Listener` が `@EventListener` のメソッドを持つ | ジョブの入れ子の設定の型（`Properties`） |
 
 `api/` から port：
 
 | 検出すべき例 | 検出してはいけない例 |
 |--------------|----------------------|
 | `api/` のクラスが port の入れ子の型を引数に持つ | `api/` のクラスが application の service の型を使う |
-| | `api/` のクラスが `application/model/` の型を使う |
+| `api/model/` の record の項目が、port の入れ子の型の一覧を持つ | `api/` のクラスが `application/model/` の型を使う |
+| | `api/` のクラスが domain の port（集約のリポジトリ）を使う |
 
 制約違反の例外：
 
@@ -157,7 +206,10 @@
 |--------------|----------------------|
 | Repository が catch で受ける（変数を使わない catch を含む） | `common.persistence` の変換のクラス |
 | service が引数か戻り値の型に使う | 同じ単純名の別のライブラリーの例外 |
-| | 上位の `DataAccessException` |
+| アノテーションの値だけで使う（`@ExceptionHandler` の引数など） | 上位の `DataAccessException` |
+| 上位の例外を受けて `instanceof` で分ける | 統合テストが例外の型を確認する |
+| | Repository が `ConstraintViolationTranslator` を使う |
+| | 例外のハンドラーが `DbConflict` を使う |
 
 イベントの送り出し：
 
@@ -165,7 +217,9 @@
 |--------------|----------------------|
 | infrastructure のクラスが `publishEvent` を呼ぶ | infrastructure のクラスが、項目の `ApplicationEventPublisher` を `DomainEvents` に渡す |
 | infrastructure のクラスが `publisher::publishEvent` をメソッド参照で渡す | `DomainEvents` 自身が `publishEvent` を呼ぶ |
-| | レベル B の application の service が `publishEvent` を呼ぶ |
+| infrastructure のクラスが `ApplicationContext` の `publishEvent` を呼ぶ | レベル B の application の service が `publishEvent` を呼ぶ |
+| `ApplicationEvent` を引数に取る `publishEvent` を呼ぶ | レベル B の application の service が `publishEvent` をメソッド参照で渡す |
+| `persistence/` でない infrastructure のクラスが `publishEvent` を呼ぶ | |
 
 system property：
 
@@ -173,7 +227,10 @@ system property：
 |--------------|----------------------|
 | 一覧にないテストのクラスが `System.getProperty` を呼ぶ | 真偽値だけを読む `Boolean.getBoolean`（契約の図を更新するフラグ） |
 | 一覧にないテストのクラスが、既定値のある形、メソッド参照、入れ子のクラスかラムダの中で `System.getProperty` を使う | 許可の一覧のクラス |
-| `System.getProperties` を呼ぶ | |
+| `System.getProperties` を呼ぶ | 許可の一覧のクラスに入れ子になったクラスが読む |
+| `Integer.getInteger` を呼ぶ | `java.util.Properties` の `getProperty` を呼ぶ |
+| `Long.getLong` を呼ぶ | Spring の `Environment`・`PropertySource` の `getProperty` を呼ぶ |
+| static の項目の初期化で読む（入れ子のクラスを含む） | |
 
 設定の型：
 
@@ -181,15 +238,22 @@ system property：
 |--------------|----------------------|
 | 設定の型が class | 設定の型と項目の型が record か enum |
 | record の設定の型の項目が、自前の class（一覧や Map の要素を含む） | 項目の型が JDK やライブラリーの型 |
+| 項目が、自前の class の配列 | class の中に宣言した record の設定の型 |
+| 項目が、総称型の引数の 2 階層目（`Map<String, List<X>>` の `X` など）に自前の class を持つ | static の定数に自前の型が出る |
+| 項目の record が、さらに自前の class を項目に持つ | メソッドの引数と戻り値にだけ自前の型が出る |
+| | enum が、コンストラクターで自前の class を受け取る |
 
 例外の一覧と表：
 
 | 検出すべき例 | 検出してはいけない例 |
 |--------------|----------------------|
 | 一覧だけにあるクラス | 行の順が違うだけ |
-| 表だけにあるクラス | |
-| 置き場所の違う行 | |
-| 表が見つからない | |
+| 表だけにあるクラス | モジュールの行は `module/` を省き、モジュールでない行は `config/security/` と書く |
+| 置き場所の違う行 | 表の外の本文にあるクラスの名前 |
+| 表が見つからない | 理由のセルにあるクラスの名前 |
+| 1 つのセルに 2 つのクラスを書いた行 | |
+| バッククォートのない行 | |
+| 置き場所の一部だけが合う行（`shipping/infrastructure/mock/` を `infrastructure/mock/` と書く） | |
 
 `CPD-OFF` の対と理由：
 
@@ -198,8 +262,15 @@ system property：
 | 理由のない `// CPD-OFF`（空白だけを含む） | 対になった 1 組と、順に並んだ 2 組 |
 | 閉じない `CPD-OFF` | 文字列の中の `CPD-OFF` |
 | `CPD-OFF` のない `CPD-ON` | 字下げした行コメント |
-| `CPD-OFF` の中の `CPD-OFF` | |
-| `/* CPD-OFF 理由 */` など、許可する形でないコメント | |
+| `CPD-OFF` の中の `CPD-OFF` | メソッドの連鎖の途中の行にある `// CPD-ON` |
+| `/* CPD-OFF 理由 */` など、許可する形でないコメント | 改行が CRLF のファイル |
+| `//CPD-OFF 理由`（空白なし） | |
+| `// CPD-OFF：理由` | |
+| 小文字の `// cpd-off 理由` | |
+| Javadoc や説明の文の途中の `CPD-OFF` | |
+| 理由が全角の空白だけ | |
+| コードの後ろの行末の `// CPD-OFF 理由` | |
+| 後ろに文のある `// CPD-ON` | |
 
 ## 目的と完了条件
 
@@ -277,10 +348,14 @@ system property：
 - 本番（またはテスト）のクラスに当てた結果が、違反 0 件になる。1 件でも違反があれば、決定 10 のとおり止まる。
 - 対象が 0 件のときに失敗する。
 
-- [ ] **T562-01-01** 例の表を、spec の文脈を持たないレビュー役に読ませ、例を加える（DC-562-1）。
+- [x] **T562-01-01** 例の表を、spec の文脈を持たないレビュー役に読ませ、例を加える（DC-562-1）。
   - 依存：なし
   - 範囲：この spec の「検出すべき例と検出してはいけない例」
   - 確認方法：加えた例の採否が全て決まっている
+  - 結果：挙がった例は 36 件。採用 33、一部だけ採用 2、不採用 1。決定への指摘 9 件は、全て決定 4〜6 と 9 に反映した。対象の数の誤り（13 → 14）もここで修正した。
+    - 一部だけ採用（継承）：リスナーのメソッドを継承した子のクラスは対象にする。リスナーのメソッドを持たない親のクラスは、項目の型が port でも見ない。理由：今のコードに継承したハンドラーとジョブがないため。
+    - 一部だけ採用（上位の例外を受けて分ける形）：`instanceof` は検出する。型の `switch` は、T562-01-03 で検出できるかを確認し、できないときは検査の限界として決定 6 に書く。
+    - 不採用：`api/` のクラスが、型の名前を書かずに、port の入れ子の型の値を service 間で渡す形。理由：公開の API に port の型は現れず、層の依存の検査も同じ範囲（直接の依存）を見るため。
 - [ ] **T562-01-02** [テスト] ハンドラーとジョブの、依存と名前の検査（DC-562-1、DC-562-2、DC-562-3、DC-562-11）。
   - 依存：T562-01-01
   - 範囲：`architecture/` の新しいテストか `ModuleRoleTest`、`NamingTest`、`sample/`
@@ -288,12 +363,12 @@ system property：
 - [ ] **T562-01-03** [テスト] `api/` から port への依存、制約違反の例外、イベントの送り出しの検査。設計書の依存の表も修正する（DC-562-1、DC-562-4、DC-562-5、DC-562-6、DC-562-11）。
   - 依存：T562-01-01
   - 範囲：`LayerDependencyTest`、`architecture/` の新しいテスト、`sample/`、`docs/02-設計/backend-architecture.md`
-  - 確認方法：共通の確認方法のとおり
+  - 確認方法：共通の確認方法のとおり。加えて、型の `switch` で分ける形を検出できるかを、違反の例で確認し、結果を書く
 - [ ] **T562-01-04** [テスト] system property と設定の型の検査（DC-562-1、DC-562-7、DC-562-8、DC-562-11）。
   - 依存：T562-01-01
   - 範囲：`ConfigurationPropertiesTest`、`architecture/` の新しいテスト、`sample/`
   - 確認方法：共通の確認方法のとおり
-- [ ] **T562-01-05** [テスト] 例外の一覧と文書の表の照合。表の読み取りを共通の補助に移す（DC-562-1、DC-562-9、DC-562-11）。
+- [ ] **T562-01-05** [テスト] 例外の一覧と文書の表の照合。表の読み取りを共通の補助に移し、見出しの行で表を選び、2 列目も返す形にする（DC-562-1、DC-562-9、DC-562-11）。
   - 依存：T562-01-01
   - 範囲：`PackageSizeTest`、`TokenAccessTest`、`SchemaOwnershipTest`、`support/`、`.github/workflows/ci.yml` のコメント
   - 確認方法：共通の確認方法に加えて、文書の表の行を 1 つ削除するとテストが失敗する（確認の後に元に戻す）

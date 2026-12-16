@@ -1,7 +1,7 @@
 # ============================================================================
 # 統合テスト用の設定（@IntegrationTest で有効になる）
 #
-# 接続先は TestcontainersConfig の @ServiceConnection が与える。
+# 接続先（spring.datasource.*）は TestcontainersConfig が PostgreSQL コンテナに向ける。
 # ============================================================================
 
 logging:

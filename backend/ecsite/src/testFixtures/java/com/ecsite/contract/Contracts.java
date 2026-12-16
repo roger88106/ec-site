@@ -148,7 +148,7 @@ public final class Contracts {
     static Path directory(String property, String value) {
         if (value == null || value.isBlank()) {
             throw new IllegalStateException("system property " + property
-                    + " が渡されていない。build.gradle.kts の systemProperty を確認する");
+                    + " が渡されていない。build.gradle.kts で、テストのタスクに渡す system property を確認する");
         }
         return Path.of(value);
     }

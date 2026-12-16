@@ -22,7 +22,7 @@ hook や検査に止められてからコマンドを書き換えないよう、
 - コミットメッセージは、スクラッチパッドのファイルに書き、`node scripts/ci/ja/ja-text.mjs --message <ファイル>` で検査してから、`git commit -F <ファイル>` で commit する。理由：hook `commit-msg` が、`scripts/ci/ja/ja-text.json` の error の語を含むメッセージを拒否するため。文書で語を言い換えたときの、言い換える前の語も error の語なので、メッセージに書くと hook に拒否される。
 - commit の失敗を見逃さない。`git commit` の出力を `tail`・`grep` に通さない（出力はファイルに書く）。commit と次の操作を `;` でつながない（`&&` でつなぐか、別の呼び出しにする）。commit の後に `git log --oneline -1` で、commit ができたかを確認する。理由：終了コードが隠れ、commit がないまま push や次の commit に進んだことがあったため。検査の出力を `| tail` に通すときも同じで、`&&` で続く commit が検査の失敗でも実行される。検査と commit は別の呼び出しにするか、`set -o pipefail` を付ける。
 - `./gradlew check` の前に `checkstyleMain`・`checkstyleTest`・`checkstyleIntegrationTest`・`cpdCheck` を実行すると、違反を早く見つけられる。
-- 統合テストが大量に失敗したら、先頭の失敗の `Caused by` を読み、Docker のネットワークの address pools が尽きていないかを先に疑う。
+- 統合テストが大量に失敗したら、先頭の失敗の `Caused by` を読む。理由：共有のコンテナは JVM で 1 回だけ起動し、その起動が失敗すると、後の全てのコンテキストも失敗するため。
 - テストを失敗させる壊し方（break-check）は、定数の条件でなく、判定の反転か戻り値の差し替えにする。
   - 先に `./gradlew compileJava` を実行して、Error Prone・NullAway に止められないことを確認する。
   - 同時に複数を壊すときは、出力を捨てない。

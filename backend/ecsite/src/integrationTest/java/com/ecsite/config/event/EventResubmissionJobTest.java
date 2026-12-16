@@ -4,6 +4,7 @@ import com.ecsite.support.LogCapture;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.async.AsyncEvents;
 import com.ecsite.support.config.IntegrationTest;
+import com.ecsite.support.config.TestcontainersConfig;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.assertj.core.api.ThrowingConsumer;
 import org.jooq.DSLContext;
@@ -27,6 +28,7 @@ import org.springframework.modulith.events.IncompleteEventPublications;
 import org.springframework.modulith.events.config.StalenessProperties;
 import org.springframework.modulith.events.core.EventPublicationRegistry;
 import org.springframework.modulith.events.core.TargetEventPublication;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
@@ -52,8 +54,11 @@ import static org.awaitility.Awaitility.await;
  * イベントはコミット後に非同期で処理されるので、処理を待つ。
  *
  * <p>テストは入れ子のクラスに置くので、テストのリスナーの設定は {@code @Import} で読み込む（入れ子のクラスは、外のクラスの中の設定を自動では探さない）。
+ *
+ * <p>他のテストのイベントの記録を処理しないよう、専用のデータベースを使う。
  */
 @IntegrationTest
+@TestPropertySource(properties = TestcontainersConfig.DATABASE_PROPERTY + "=event_resubmission_job_test")
 @Import(EventResubmissionJobTest.Config.class)
 class EventResubmissionJobTest {
 
@@ -808,7 +813,7 @@ class EventResubmissionJobTest {
                 publicationMetrics.record(-1, -1);
 
                 // 操作と確認：ジョブを動かすと、メトリクスが DB の件数と合う。
-                // 統合テストは DB を共有し、他のテストの非同期の処理で件数が変わるので、DB の件数と合うまで、ジョブの実行から繰り返す
+                // 同じクラスの前のテストが残した非同期の処理で、件数が変わりうるので、DB の件数と合うまで、ジョブの実行から繰り返す
                 await().atMost(AsyncEvents.TIMEOUT).untilAsserted(() -> {
                     job.resubmit();
                     var stoppedCount = publications.countStopped();
@@ -1230,7 +1235,7 @@ class EventResubmissionJobTest {
 
             // 操作と確認：ジョブを動かすと、作ったイベントは、止めたイベントは止めたイベントの表に、失敗したイベントはイベント発行記録の表の未完了の行にあり、
             // 処理を終えたイベントは未完了にない。止めた件数は止めたイベントの表の行の数、未完了の件数は記録の表の未完了の行と止めたイベントの表の行を
-            // 合わせた数になる。統合テストは DB を共有し、ほかのテストの非同期の処理で件数が動くので、DB の件数と合うまで、ジョブの実行から繰り返す
+            // 合わせた数になる。同じクラスの前のテストが残した非同期の処理で、件数が変わりうるので、DB の件数と合うまで、ジョブの実行から繰り返す
             await().atMost(AsyncEvents.TIMEOUT).untilAsserted(() -> {
                 quietJob.resubmit();
                 var stoppedCount = publications.countStopped();

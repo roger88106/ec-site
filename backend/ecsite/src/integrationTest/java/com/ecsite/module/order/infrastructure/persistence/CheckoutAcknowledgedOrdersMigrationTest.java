@@ -1,12 +1,11 @@
 package com.ecsite.module.order.infrastructure.persistence;
 
 import com.ecsite.support.config.IntegrationTest;
+import com.ecsite.support.config.SharedContainers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.sql.SQLException;
 import java.util.List;
@@ -34,13 +33,7 @@ class CheckoutAcknowledgedOrdersMigrationTest {
      */
     private static final String BEFORE_MIGRATION = "202610211600";
 
-    // ============================== Bean ==============================
-
-    /**
-     * 統合テストの PostgreSQL
-     */
-    @Autowired
-    PostgreSQLContainer postgres;
+    // ============================== テストのデータベース ==============================
 
     /**
      * テストのデータベース
@@ -54,7 +47,7 @@ class CheckoutAcknowledgedOrdersMigrationTest {
 
     @BeforeEach
     void createDatabase() throws SQLException {
-        database = MigrationDatabase.migratedTo(postgres, BEFORE_MIGRATION);
+        database = MigrationDatabase.migratedTo(SharedContainers.POSTGRES, BEFORE_MIGRATION);
         jdbc = database.jdbc();
     }
 

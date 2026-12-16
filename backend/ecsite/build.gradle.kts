@@ -2,6 +2,9 @@ import net.ltgt.gradle.errorprone.CheckSeverity
 import net.ltgt.gradle.errorprone.errorprone
 import nu.studer.gradle.jooq.JooqGenerate
 import org.flywaydb.core.Flyway
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.process.CommandLineArgumentProvider
 import org.jooq.meta.jaxb.ForcedType
 import org.jooq.meta.jaxb.Logging
 import org.jooq.meta.jaxb.SchemaMappingType
@@ -240,13 +243,20 @@ val jooqSchemas = listOf("common", "tax", "catalog", "media", "inventory", "cart
 // API の契約の正本（OpenAPI）の置き場所。テストが読むほか、下の「OpenAPI からのコード生成」でも使う
 val openApiDir = layout.projectDirectory.dir("../../api/openapi")
 val keycloakRealmsDir = file("../../docker/keycloak/realms")
-val unitTestSystemProperties = mapOf(
+val unitTestPathProperties = mapOf(
     "openapi.dir" to openApiDir.asFile.absolutePath,
     "keycloak.realms.dir" to keycloakRealmsDir.absolutePath,
     "repo.root" to file("../..").absolutePath,
     "test-classes.dirs" to (sourceSets.test.get().output.classesDirs + sourceSets["integrationTest"].output.classesDirs).asPath,
-    "jooq.schemas" to jooqSchemas.joinToString(":"),
 )
+val jooqSchemasProperty = jooqSchemas.joinToString(":")
+val unitTestSystemProperties = unitTestPathProperties + ("jooq.schemas" to jooqSchemasProperty)
+
+// 絶対パスの system property を JVM の引数にする。値の絶対パスは、task の入力に入れない（作業ツリーが違うと、同じ入力でもキャッシュのキーが変わるため）。
+// 読むファイルは、task に inputs.file などで宣言する
+class AbsolutePathArguments(@get:Internal val properties: Provider<Map<String, String>>) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = properties.get().map { (key, value) -> "-D$key=$value" }
+}
 
 // Error Prone の検査を JVM の中で動かすテスト（CompilationTestHelper）と、javac の内部の API を使う検査の本体のコンパイルに必要な、jdk.compiler のパッケージの export。
 // test の task と pitest で同じ値を使う
@@ -254,23 +264,29 @@ val javacInternalPackages = listOf("api", "file", "main", "model", "parser", "pr
 val javacExportArgs = javacInternalPackages.flatMap { listOf("--add-exports", "jdk.compiler/com.sun.tools.javac.$it=ALL-UNNAMED") }
 val javacOpenArgs = listOf("code", "comp").flatMap { listOf("--add-opens", "jdk.compiler/com.sun.tools.javac.$it=ALL-UNNAMED") }
 
-// 単体テストが読む契約・realm の設定・文書・統合テストのクラスを、task の入力に宣言する（変わったときにテストと PIT を再実行するため）。
-// 統合テストのクラスは、テストの書き方の検査が読むので、そのコンパイルに依存する
+// 単体テストが読む契約・realm の設定・文書・テストのソースと統合テストのクラスを、task の入力に宣言する（変わったときにテストと PIT を再実行するため）。
+// 統合テストのクラスは、テストの書き方の検査が読むので、そのコンパイルに依存する。
+// パスは相対で比べる（作業ツリーの場所が違っても、同じ入力ならキャッシュを使うため）
 fun Task.declareUnitTestInputs() {
     dependsOn("integrationTestClasses")
-    inputs.files(sourceSets["integrationTest"].output.classesDirs)
-    inputs.dir(openApiDir)
-    inputs.dir(keycloakRealmsDir)
-    inputs.files(fileTree("../../docs/02-設計") { include("*.md") })
-    inputs.file("../../docs/03-機能仕様/glossary.md")
-    inputs.file("../../docs/05-開発規則/backend-coding.md")
+    inputs.files(sourceSets["integrationTest"].output.classesDirs).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(openApiDir).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(keycloakRealmsDir).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(fileTree("../../docs/02-設計") { include("*.md") }).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file("../../docs/03-機能仕様/glossary.md").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file("../../docs/05-開発規則/backend-coding.md").withPathSensitivity(PathSensitivity.RELATIVE)
+    // テストの書き方の検査（ProductionClassesTest など）が、テストのソースを読む
+    listOf("test", "integrationTest", "testFixtures").forEach { name ->
+        inputs.dir("src/$name/java").withPathSensitivity(PathSensitivity.RELATIVE)
+    }
 }
 
 tasks.named<Test>("test") {
     useJUnitPlatform()
     maxHeapSize = unitTestMaxHeap
     jvmArgs(javacExportArgs + javacOpenArgs)
-    unitTestSystemProperties.forEach { (key, value) -> systemProperty(key, value) }
+    systemProperty("jooq.schemas", jooqSchemasProperty)
+    jvmArgumentProviders.add(AbsolutePathArguments(provider { unitTestPathProperties }))
     declareUnitTestInputs()
     // -PupdateDocs を付けると、ModuleDiagramTest が比べずに文書の図を書き直す（PIT には渡さない）
     if (project.hasProperty("updateDocs")) {
@@ -296,21 +312,28 @@ val integrationTest = tasks.register<Test>("integrationTest") {
     testClassesDirs = sourceSets["integrationTest"].output.classesDirs
     classpath = sourceSets["integrationTest"].runtimeClasspath
     useJUnitPlatform()
-    // 契約の補助（Contracts）が読む置き場所：店舗 API の token の契約のテストが読む OpenAPI、IdP の設定の統合テスト（KeycloakIntegrationTest）が Keycloak に取り込む realm の設定とテーマ
-    systemProperty("openapi.dir", openApiDir.asFile.absolutePath)
-    systemProperty("keycloak.realms.dir", keycloakRealmsDir.absolutePath)
-    systemProperty("keycloak.theme.dir", file("../../docker/keycloak/themes/ec-site").absolutePath)
-    // リポジトリのルート。コンテナのイメージの補助（ComposeImages）が docker/compose.yaml を読む
-    systemProperty("repo.root", file("../..").absolutePath)
-    inputs.file(composeFile)
-    // 地域の最初のデータの郵便番号の一覧（RegionApiTest が件数を照合する）
-    systemProperty("region.postal-codes", file("src/tools/resources/region/postal-codes.txt").absolutePath)
-    inputs.dir("../../docker/keycloak")
-    inputs.dir(openApiDir)
-    // 本番の jar の起動の統合テスト（ProductionJarStartupTest）が別のプロセスで起動する jar
+    val postalCodesFile = file("src/tools/resources/region/postal-codes.txt")
     val bootJarFile = tasks.bootJar.flatMap { it.archiveFile }
-    inputs.file(bootJarFile)
-    doFirst { systemProperty("ecsite.boot-jar", bootJarFile.get().asFile.absolutePath) }
+    // 絶対パスは task の入力に入れず、読むファイルを下で宣言する
+    jvmArgumentProviders.add(AbsolutePathArguments(provider {
+        mapOf(
+            // 契約の補助（Contracts）が読む置き場所：店舗 API の token の契約のテストが読む OpenAPI、IdP の設定の統合テスト（KeycloakIntegrationTest）が Keycloak に取り込む realm の設定とテーマ
+            "openapi.dir" to openApiDir.asFile.absolutePath,
+            "keycloak.realms.dir" to keycloakRealmsDir.absolutePath,
+            "keycloak.theme.dir" to file("../../docker/keycloak/themes/ec-site").absolutePath,
+            // リポジトリのルート。コンテナのイメージの補助（ComposeImages）が docker/compose.yaml を読む
+            "repo.root" to file("../..").absolutePath,
+            // 地域の最初のデータの郵便番号の一覧（RegionApiTest が件数を照合する）
+            "region.postal-codes" to postalCodesFile.absolutePath,
+            // 本番の jar の起動の統合テスト（ProductionJarStartupTest）が別のプロセスで起動する jar
+            "ecsite.boot-jar" to bootJarFile.get().asFile.absolutePath,
+        )
+    }))
+    inputs.file(composeFile).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(postalCodesFile).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("../../docker/keycloak").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(openApiDir).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(bootJarFile).withPathSensitivity(PathSensitivity.RELATIVE)
     shouldRunAfter(tasks.test)
 
     // 統合テストのフォーク（JVM）の数。各フォークがテストのコンテナを 1 回ずつ起動するので、手元の既定は 1。

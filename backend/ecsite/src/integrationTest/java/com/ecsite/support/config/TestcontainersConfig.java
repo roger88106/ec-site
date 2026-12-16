@@ -2,8 +2,8 @@ package com.ecsite.support.config;
 
 import com.ecsite.support.http.Mailpit;
 import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.Network;
@@ -17,6 +17,7 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 
 import java.net.URI;
+import java.sql.SQLException;
 import java.util.Map;
 
 /**
@@ -24,7 +25,7 @@ import java.util.Map;
  *
  * <p>起動するコンテナ：
  * <ul>
- *   <li>PostgreSQL：{@code @ServiceConnection} で Spring Boot の接続設定を差し替える。スキーマは Flyway のマイグレーションで作る（profile {@code integration-test}）</li>
+ *   <li>PostgreSQL：接続設定（spring.datasource.*）を {@code DynamicPropertyRegistrar} で与える。設定 {@code test.database} があれば、その名前の専用のデータベースにつなぐ。スキーマは Flyway のマイグレーションで作る（profile {@code integration-test}）</li>
  *   <li>SeaweedFS（画像の置き場所。S3 互換）：受付・配信のバケットを作って接続設定を与える</li>
  *   <li>imgproxy（画像の変換）：同じネットワークから SeaweedFS を読ませる</li>
  *   <li>Mailpit：メールを受ける</li>
@@ -34,6 +35,13 @@ import java.util.Map;
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfig {
+
+    /**
+     * 専用のデータベースの名前を指定する設定
+     *
+     * <p>テストクラスが {@code @TestPropertySource} で与える。
+     */
+    public static final String DATABASE_PROPERTY = "test.database";
 
     /**
      * アップロードのバケット
@@ -110,9 +118,39 @@ public class TestcontainersConfig {
      * @return PostgreSQL コンテナ
      */
     @Bean
-    @ServiceConnection
     PostgreSQLContainer postgres() {
         return new PostgreSQLContainer(DockerImageName.parse(POSTGRES_IMAGE));
+    }
+
+    /**
+     * データベースの接続設定（spring.datasource.*）を、PostgreSQL コンテナに向ける。
+     *
+     * <p>設定 {@value #DATABASE_PROPERTY} がなければ、コンテナの既定のデータベースにつなぐ。
+     * あれば、同じコンテナの中にその名前のデータベースを作ってつなぐ（同じ名前があれば、作らずにそのまま使う）。
+     * 他のテストと同じデータベースを使うと結果が変わるテストが、専用のデータベースを使うための設定である。
+     *
+     * @param postgres    PostgreSQL コンテナ
+     * @param environment 設定（テストクラスの {@code @TestPropertySource} を含む）
+     * @return 接続設定
+     */
+    @Bean
+    DynamicPropertyRegistrar databaseProperties(PostgreSQLContainer postgres, Environment environment) {
+        return registry -> {
+            var name = environment.getProperty(DATABASE_PROPERTY);
+            var url = postgres.getJdbcUrl();
+            if (name != null) {
+                try {
+                    TestDatabases.createIfAbsent(postgres, name);
+                } catch (SQLException e) {
+                    throw new IllegalStateException("データベースを作れない: " + name, e);
+                }
+                url = TestDatabases.jdbcUrl(postgres, name);
+            }
+            var datasourceUrl = url;
+            registry.add("spring.datasource.url", () -> datasourceUrl);
+            registry.add("spring.datasource.username", postgres::getUsername);
+            registry.add("spring.datasource.password", postgres::getPassword);
+        };
     }
 
     /**

@@ -4,6 +4,7 @@ import com.ecsite.support.LogCapture;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.async.AsyncEvents;
 import com.ecsite.support.config.IntegrationTest;
+import com.ecsite.support.config.TestcontainersConfig;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.assertj.core.api.ThrowingConsumer;
 import org.jooq.DSLContext;
@@ -27,6 +28,7 @@ import org.springframework.modulith.events.IncompleteEventPublications;
 import org.springframework.modulith.events.config.StalenessProperties;
 import org.springframework.modulith.events.core.EventPublicationRegistry;
 import org.springframework.modulith.events.core.TargetEventPublication;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
@@ -52,8 +54,11 @@ import static org.awaitility.Awaitility.await;
  * イベントはコミット後に非同期で処理されるので、処理を待つ。
  *
  * <p>テストは入れ子のクラスに置くので、テストのリスナーの設定は {@code @Import} で読み込む（入れ子のクラスは、外のクラスの中の設定を自動では探さない）。
+ *
+ * <p>他のテストのイベントの記録を処理しないよう、専用のデータベースを使う。
  */
 @IntegrationTest
+@TestPropertySource(properties = TestcontainersConfig.DATABASE_PROPERTY + "=event_resubmission_job_test")
 @Import(EventResubmissionJobTest.Config.class)
 class EventResubmissionJobTest {
 

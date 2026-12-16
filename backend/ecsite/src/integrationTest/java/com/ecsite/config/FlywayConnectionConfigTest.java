@@ -31,8 +31,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *
  * <p>DB の接続の URL・ユーザー・パスワードを設定の値で与える形（本番と local の形）で、Flyway の接続に、アプリの接続（プール）の
  * タイムアウトが付かないこと、PostgreSQL のエラーの詳細を例外のメッセージに入れない設定が付くこと、{@code spring.flyway.url} を優先することを確認する。
- * Testcontainers の接続の差し替え（{@code @ServiceConnection}）は、Flyway の接続先も差し替えるので、
- * それを使う統合テストでは確認できない。
+ * 統合テストは、接続先を {@code spring.datasource.*} だけで与えるので、{@code spring.flyway.*} を使う形は確認できない。
  */
 class FlywayConnectionConfigTest {
 

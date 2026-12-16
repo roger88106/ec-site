@@ -5,6 +5,7 @@ import com.ecsite.support.MutableClock;
 import com.ecsite.support.async.AsyncEvents;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.config.TestClockConfig;
+import com.ecsite.support.config.TestcontainersConfig;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +18,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.modulith.events.core.EventPublicationRegistry;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
@@ -33,8 +35,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>イベントはコミットの後に非同期で処理されるので、処理の記録ができるのを待つ。
  * 処理を終えた時刻はアプリの時計で決まるので、時計を決めてから発行する。
+ *
+ * <p>他のテストのイベントの記録を処理しないよう、専用のデータベースを使う。
  */
 @IntegrationTest
+@TestPropertySource(properties = TestcontainersConfig.DATABASE_PROPERTY + "=event_cleanup_job_test")
 class EventCleanupJobTest {
 
     // ============================== 定数 ==============================

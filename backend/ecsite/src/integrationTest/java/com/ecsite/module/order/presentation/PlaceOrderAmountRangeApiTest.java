@@ -142,7 +142,7 @@ class PlaceOrderAmountRangeApiTest {
      * <p>確認すること：
      * <ul>
      *   <li>状態が 400 で、エラーコードと文言が範囲の外のもの</li>
-     *   <li>注文と支払が作られない</li>
+     *   <li>注文が作られず、開始の後の総額と開始の時点の総額のそれぞれと同じ金額の支払の件数が変わらない（拒否された注文は ID が残らないので、金額で数える）</li>
      *   <li>在庫数と販売可能数が変わらない</li>
      * </ul>
      *
@@ -154,7 +154,8 @@ class PlaceOrderAmountRangeApiTest {
         var checkoutId = fixture.startCheckout(fixture.cartId());
         doReturn(newTotal - LOW_ITEMS_TOTAL).when(properties).shippingFee();
         var stock = fixture.sellable(variant);
-        var payments = dsl.fetchCount(PAYMENT_);
+        var paymentsOfNewTotal = paymentCountOf(newTotal);
+        var paymentsOfStartTotal = paymentCountOf(START_TOTAL);
 
         // 操作と確認：新しい総額で注文すると、範囲の外のエラーで拒否される
         mockMvc.perform(placeOrderRequest(checkoutId, newTotal))
@@ -163,7 +164,8 @@ class PlaceOrderAmountRangeApiTest {
 
         // 確認：注文も支払も作られず、在庫数も販売可能数も変わらない
         assertThat(dsl.fetchCount(SALES_ORDER, SALES_ORDER.CHECKOUT_ID.eq(checkoutId))).isZero();
-        assertThat(dsl.fetchCount(PAYMENT_)).isEqualTo(payments);
+        assertThat(paymentCountOf(newTotal)).isEqualTo(paymentsOfNewTotal);
+        assertThat(paymentCountOf(START_TOTAL)).isEqualTo(paymentsOfStartTotal);
         expectQuantity(mockMvc, variant, LOW_QUANTITY);
         assertThat(fixture.sellable(variant)).isEqualTo(stock);
     }
@@ -193,6 +195,16 @@ class PlaceOrderAmountRangeApiTest {
     private long orderTotal(UUID orderId) {
         return dsl.select(SALES_ORDER.TOTAL_AMOUNT).from(SALES_ORDER).where(SALES_ORDER.ID.eq(orderId))
                 .fetchOne(SALES_ORDER.TOTAL_AMOUNT);
+    }
+
+    /**
+     * 指定の金額の支払の件数を DB から数える。
+     *
+     * @param amount 支払の金額（円）
+     * @return 件数
+     */
+    private int paymentCountOf(long amount) {
+        return dsl.fetchCount(PAYMENT_, PAYMENT_.AMOUNT.eq(amount));
     }
 
     /**

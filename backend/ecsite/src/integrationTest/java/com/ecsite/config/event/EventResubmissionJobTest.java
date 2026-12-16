@@ -813,7 +813,7 @@ class EventResubmissionJobTest {
                 publicationMetrics.record(-1, -1);
 
                 // 操作と確認：ジョブを動かすと、メトリクスが DB の件数と合う。
-                // 統合テストは DB を共有し、他のテストの非同期の処理で件数が変わるので、DB の件数と合うまで、ジョブの実行から繰り返す
+                // 同じクラスの前のテストの非同期の処理で件数が変わりうるので、DB の件数と合うまで、ジョブの実行から繰り返す
                 await().atMost(AsyncEvents.TIMEOUT).untilAsserted(() -> {
                     job.resubmit();
                     var stoppedCount = publications.countStopped();
@@ -1235,7 +1235,7 @@ class EventResubmissionJobTest {
 
             // 操作と確認：ジョブを動かすと、作ったイベントは、止めたイベントは止めたイベントの表に、失敗したイベントはイベント発行記録の表の未完了の行にあり、
             // 処理を終えたイベントは未完了にない。止めた件数は止めたイベントの表の行の数、未完了の件数は記録の表の未完了の行と止めたイベントの表の行を
-            // 合わせた数になる。統合テストは DB を共有し、ほかのテストの非同期の処理で件数が動くので、DB の件数と合うまで、ジョブの実行から繰り返す
+            // 合わせた数になる。同じクラスの前のテストの非同期の処理で件数が変わりうるので、DB の件数と合うまで、ジョブの実行から繰り返す
             await().atMost(AsyncEvents.TIMEOUT).untilAsserted(() -> {
                 quietJob.resubmit();
                 var stoppedCount = publications.countStopped();

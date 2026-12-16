@@ -23,7 +23,7 @@ import java.util.Map;
  * イメージは docker/compose.yaml と同じ。
  *
  * <p>このクラスを初めて使うときに、全てのコンテナを並列に起動する。起動は JVM で 1 回だけで、
- * 止める処理は持たない（JVM が終わると Testcontainers が消す）。
+ * 停止する処理は持たない（JVM が終わると Testcontainers が削除する）。
  *
  * <p>Spring の Bean にすると、コンテキストが閉じるときにコンテナも止まるので、static のフィールドに持つ。
  */

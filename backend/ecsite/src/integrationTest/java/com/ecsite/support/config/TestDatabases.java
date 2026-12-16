@@ -14,7 +14,7 @@ public final class TestDatabases {
     /**
      * データベースの名前に使える形
      *
-     * <p>SQL の識別子としてそのまま書ける、小文字・数字・下線だけの名前。
+     * <p>SQL の識別子としてそのまま書ける、小文字・数字・アンダースコアだけの名前。
      */
     private static final Pattern NAME = Pattern.compile("[a-z_][a-z0-9_]*");
 
@@ -24,7 +24,7 @@ public final class TestDatabases {
     /**
      * コンテナの中に、指定の名前のデータベースを作る。同じ名前があれば、作らずにそのまま使う。
      *
-     * <p>名前は SQL に直接書くので、コードに書いた定数だけを渡す。
+     * <p>名前は SQL に直接書くので、小文字・数字・アンダースコアだけの名前を受け付ける。
      *
      * @param postgres PostgreSQL コンテナ
      * @param name     データベースの名前

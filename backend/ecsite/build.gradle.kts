@@ -212,7 +212,6 @@ dependencies {
 
     // --- テスト：統合 ---
     "integrationTestImplementation"(testFixtures(project))
-    "integrationTestImplementation"(libs.spring.boot.testcontainers)
     "integrationTestImplementation"(libs.testcontainers.postgresql)
     "integrationTestImplementation"(libs.spring.boot.starter.webmvc.test)
     "integrationTestImplementation"(libs.spring.boot.starter.security.test)

@@ -4,7 +4,7 @@
 
 ## 統合テストの土台
 
-- 統合テストは `@IntegrationTest` を付ける。Spring と、Testcontainers の PostgreSQL・SeaweedFS・imgproxy・Mailpit を使える ※1。例外は、本番の jar を別のプロセスで起動するテスト（`ProductionJarStartupTest`）で、Spring の外で動くので、必要な PostgreSQL を自分で起動する。
+- 統合テストは `@IntegrationTest` を付ける。Spring と、Testcontainers の PostgreSQL・SeaweedFS・imgproxy・Mailpit を使える ※1。例外は、共有の設定と違う形で起動するテストで、本番の jar の起動、Flyway の接続の設定、Keycloak が発行した token のどれかを確認する。本番の jar と Flyway のテストは、必要な PostgreSQL を自分で起動する。Keycloak のテストは、共有のコンテナを使い、Keycloak だけを自分で起動する。
 - 4 つのコンテナは、テストの JVM（Gradle のフォーク）ごとに 1 回だけ起動し、その JVM の全てのコンテキストで共有する。コンテキストが閉じても止まらない。
 - `@IntegrationTest` は、MockMvc と、テストから時刻を決められる時計（`TestClockConfig`）を含む。API のテストは、注入した MockMvc で呼ぶ。
 - コンテキストは、差し替える Bean（spy・mock）と設定（プロパティ、`@Import`）の組み合わせが同じクラスの間で共有し、組み合わせが違うと別のコンテキストになる。
@@ -18,7 +18,7 @@
 - ログを確認するテストは、そのテストの中で出た出力だけを確認する。ログは `LogCapture` で取り込み、確認する処理の前に `LogCapture.clear` で、それまでに取り込んだログを捨てる。理由：準備や前のテストの処理（非同期を含む）が出したログが件数に数えられ、件数を誤っていても通るため（`LogCapture` の Javadoc）。
 - 巻き戻せないテストで、他のテストのデータも処理の対象になるときは、処理の前に対象の行を数え、ログの件数がその数と等しいことを確認する（「1 件以上」だけにしない）。
 
-※1：IdP は起動せず、`TestSecurityConfig` が署名の鍵を `TestTokens` の鍵に差し替える。Keycloak は、それを確認するテストだけが自分で起動する。
+※1：IdP は起動せず、`TestSecurityConfig` が署名の鍵を `TestTokens` の鍵に差し替える。
 
 理由：コンテナと DB を共有して起動の時間を減らし、共有しても他のテストのデータで結果が変わらないようにするため。
 

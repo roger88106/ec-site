@@ -109,7 +109,7 @@ public final class SharedContainers {
     /**
      * コンテナ同士のネットワーク
      *
-     * <p>imgproxy が SeaweedFS を名前で読む。
+     * <p>imgproxy が SeaweedFS を名前で参照する。
      */
     private static final Network NETWORK = Network.newNetwork();
 
@@ -128,7 +128,7 @@ public final class SharedContainers {
                     .withNetwork(NETWORK)
                     .withNetworkAliases(SEAWEEDFS_ALIAS)
                     .withExposedPorts(S3_PORT)
-                    // 認証のないリクエストは 403 になるが、応答があれば S3 の口の準備ができている
+                    // 認証のないリクエストは 403 になるが、応答があれば S3 のエンドポイントの準備ができている
                     .waitingFor(Wait.forHttp("/").forPort(S3_PORT).forStatusCode(403));
 
     /**
@@ -159,7 +159,7 @@ public final class SharedContainers {
                     .withExposedPorts(IMGPROXY_PORT)
                     .waitingFor(Wait.forHttp("/health").forPort(IMGPROXY_PORT));
 
-    // コンテナの起動は別のスレッドで動く。そのスレッドがこのクラスを使うと、クラスの初期化を待ち合って止まるので、
+    // コンテナの起動は別のスレッドで動く。そのスレッドがこのクラスを使うと、クラスの初期化を互いに待ち合ってデッドロックするので、
     // 上のコンテナの設定に、このクラスのメソッドやラムダ式を渡さない
     static {
         Startables.deepStart(POSTGRES, SEAWEEDFS, IMGPROXY, MAILPIT).join();
@@ -175,9 +175,9 @@ public final class SharedContainers {
     // ============================== 接続先 ==============================
 
     /**
-     * テストの JVM から見た、SeaweedFS の S3 の口の URL を返す。
+     * テストの JVM から見た、SeaweedFS の S3 のエンドポイントの URL を返す。
      *
-     * @return SeaweedFS の S3 の口の URL（割り当てられたポート）
+     * @return SeaweedFS の S3 のエンドポイントの URL（割り当てられたポート）
      */
     static URI seaweedfsEndpoint() {
         return URI.create("http://" + SEAWEEDFS.getHost() + ":" + SEAWEEDFS.getMappedPort(S3_PORT));
@@ -199,7 +199,7 @@ public final class SharedContainers {
      *
      * <p>docker/seaweedfs/init.sh と同じ。
      *
-     * @param endpoint SeaweedFS の S3 の口の URL
+     * @param endpoint SeaweedFS の S3 のエンドポイントの URL
      */
     private static void createBuckets(URI endpoint) {
         try (var s3 = S3Client.builder()

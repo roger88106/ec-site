@@ -18,6 +18,9 @@ public final class TestDatabases {
      */
     private static final Pattern NAME = Pattern.compile("[a-z_][a-z0-9_]*");
 
+    /**
+     * インスタンスを作らない。
+     */
     private TestDatabases() {
     }
 

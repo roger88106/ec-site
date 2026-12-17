@@ -78,8 +78,7 @@ class TestDataCreationTest {
      */
     private static List<String> violations(JavaClasses classes) {
         return classes.stream()
-                .flatMap(javaClass -> Stream.concat(
-                        javaClass.getMethodCallsFromSelf().stream(), javaClass.getMethodReferencesFromSelf().stream()))
+                .flatMap(MethodAccesses::fromSelf)
                 .flatMap(access -> Stream.of(Rule.values())
                         .filter(rule -> rule.matches(access))
                         .filter(rule -> !ALLOWED.get(rule).contains(ProductionClasses.outermostName(access.getOriginOwner())))

@@ -15,6 +15,7 @@
   - ジョブとハンドラーから、外部のサービスを直接呼ばない。
   - 例外：レベル B で外部のサービスが 1 つなら、DB の操作と同じ service でよい。記録と送信を同じトランザクションで巻き戻す設計は分けない。
 - **イベント**：レベル A の application はイベントを送り出さない（送り出し方はバックエンドのアーキテクチャの「モジュール間の連携」）。domain は自分のモジュールの `event/` を参照してよい。モジュールの中だけのイベントは、レベル A は集約のパッケージ、レベル B は application に置く。
+  - infrastructure は、イベントを `DomainEvents` を通して送り出し、`ApplicationEventPublisher` の `publishEvent` を直接呼ばない。レベル B の application の service は直接呼んでよい。
 - **公開の API**：`api/` は interface を持たない `@Component` のクラスで、view を `api/` の型に変換する。`api/` の型を `api/` の外が実装・継承せず、service は `api/` の型に依存しない。
   - `api/` は、application を通さず domain を直接呼んでよい。
   - 専用の検索の Repository が必要なとき、または計算を再利用しうるときは、application の service に委ねる。
@@ -37,6 +38,8 @@
 |--------|----------|------------|
 | `MockShipmentQuery` | `shipping/infrastructure/mock/` | mock の物流の画面だけが使う問い合わせ。`persistence/` に置くと、本番で使うクラスと区別しにくくなる |
 
+`TokenAccessTest` と `SchemaOwnershipTest` が 2 つの表を読むので、表の書式を変えない。1 列目と 2 列目は、バッククォートで囲んだ 1 つの名前にする。2 列目は、`com.ecsite.` と `module.` を除いたパッケージの名前を `/` で区切り、末尾に `/` を付ける。
+
 ※1：会員の ID を読むだけのために、腐敗防止層の port と実装の組をモジュールごとに作らないため。presentation 層に限るのは、他のモジュールの `api/` の規則だけでは、application 層が directory を経てリクエストの会員 ID を得る形を防げないため。
 
 理由：どのモジュールでも同じ場所に同じものを見つけられ、集約と永続化の形を変えても presentation と公開の API が変わらないようにするため。
@@ -45,11 +48,12 @@
 
 - 層の間の依存：依存の表の組と表にない依存、`api/` の interface と外からの実装・継承、domain のパッケージの循環は自動（ArchUnit）。presentation が依存する domain をエラーの定義と値の型に限ることはレビュー（集約に依存しないことは次の行で自動）
 - 参照の service が返す型：presentation が集約に依存しないことは自動（ArchUnit）、外部の呼び出しの前の読み取りの置き場所はレビュー
-- 公開の API：`api/` が application を通すか domain を直接呼ぶかの選び方はレビュー、application が `api` に依存しないことは自動（ArchUnit）
+- 公開の API：`api/` が application を通すか domain を直接呼ぶかの選び方はレビュー。依存の向き（application が `api` に、`api/` が application の `port/` に依存しないこと）は自動（`LayerDependencyTest`）
 - 転送だけのメソッド：転送だけのメソッドを理由に層を飛ばしていないことはレビュー
 - `vo/` の型と entity の置き場所：レビュー
-- イベントの置き場所と送り出し：レベル A の application が送り出さないことは自動（ArchUnit）、置き場所はレビュー
-- application の `port/` と共通コード・設定への依存、認証の情報の取り出し、jOOQ の置き場所：自動（ArchUnit）
+- イベントの置き場所と送り出し：レベル A の application が送り出さないことは自動（ArchUnit）。infrastructure が `publishEvent` を直接呼ばないことは自動（`EventPublishingTest`）。置き場所はレビュー
+- application の `port/` と共通コード・設定への依存：自動（ArchUnit）
+- 認証の情報の取り出しと jOOQ の置き場所：使う場所を限ることと、検査の例外の一覧が 2 つの表と一致すること（クラスの名前と置き場所）は自動（`TokenAccessTest`、`SchemaOwnershipTest`）。理由の列の妥当性はレビュー
 
 ### 参照用のリポジトリは後から埋める項目のない型を返す
 
@@ -249,7 +253,7 @@ Controller は OpenAPI から生成した interface（`XxxApi`）を実装し、
 
 ### DB の制約の違反は業務のエラーに変えるか、重複を吸収する
 
-DB の制約でしか守れない規則（一意性など）の違反は、リポジトリが次のどちらかで扱う。
+DB の制約でしか守れない規則（一意性など）の違反は、リポジトリが次のどちらかで扱う。制約違反の例外の型（PostgreSQL の `PSQLException`、Spring の `DataIntegrityViolationException` と `DuplicateKeyException`、jOOQ の `IntegrityConstraintViolationException`）は、本番のクラスでは `common.persistence` だけが使う（統合テストは、これらの型で制約違反を確認してよい）。
 
 | 重複のとき | 扱い方 |
 |------------|--------|
@@ -261,7 +265,10 @@ DB の制約でしか守れない規則（一意性など）の違反は、リ�
 
 ※3：`DO NOTHING` では衝突したときに行が返らず、挿入の後に再取得すると、同時の挿入と削除で見つからないことがあるため（#462）。
 
-確認方法：自動（リポジトリの統合テスト）、扱い方の選び方はレビュー
+確認方法：
+
+- 制約違反の例外の型の使用：自動（`ConstraintViolationExceptionTest`）。上位の例外（`DataAccessException`）を受けて制約違反を見分ける書き方のうち、SQLState の値で見分けるものと、例外の型ごとに `switch` で分けるものは、検査で検出できないのでレビュー
+- 扱い方：リポジトリの統合テストは自動、選び方はレビュー
 
 ### DB の競合はエラーの入口で応答に変える
 
@@ -402,13 +409,15 @@ entity と集約の `equals` と `hashCode` は、識別子だけで比べる。
 
 ※4：レベル A の service は、名前を参照・更新・外部の呼び出しのどれかで終える。用途の名前は前に付けてよい（例：`QuoteQueryService`）。外部の呼び出しには、他のモジュールを経て外部のサービスを呼ぶもの（商品画像の変換・保存）も含む。レベル B も、参照だけか更新だけと決まっている service は同じ形にし、読み書きが混ざる service だけを `XxxService` にする。
 
-ハンドラーは、受けて service を呼ぶだけにし、処理は application の service に置く（置き場所は[バックエンドのアーキテクチャ](../02-設計/backend-architecture.md)の「層とパッケージ」）。
+ハンドラーとジョブは、受けて service を呼ぶだけにし、処理は application の service に置く（置き場所は[バックエンドのアーキテクチャ](../02-設計/backend-architecture.md)の「層とパッケージ」）。port・集約・entity には依存しない（モジュールの外の `config/event` のジョブは除く）。
+
+リスナーのメソッド（`@EventListener`、またはそれをメタアノテーションに持つ注釈）を宣言したクラスは `Handler`、`@Scheduled` のメソッドを宣言したクラスは `Job` で終える。両方を持つクラスは作らない。
 
 別のモジュールに同じ単純名のクラスがあってよい（Spring の Bean の名前は完全修飾名にしている）。
 
 理由：クラスの名前から、役割（port、実装、用途）と置き場所が分かるようにするため。
 
-確認方法：リポジトリ・腐敗防止層・service は自動（ArchUnit）、ハンドラー・ジョブ・Config・公開の API とイベントはレビュー
+確認方法：リポジトリ・腐敗防止層・service は自動（ArchUnit）、ハンドラーとジョブの名前と依存は自動（`HandlerAndJobTest`）、Config・公開の API とイベントはレビュー
 
 ### 細かいコードの書き方
 
@@ -464,7 +473,7 @@ import は次のグループの順に並べ、グループの間は空行 1 行�
 
 ### 設定の値の型
 
-- 設定は `@ConfigurationProperties` の record で受け、`@Validated` を付ける。型は使う層に置く（画像の変換の設定は `infrastructure/converter/` など）。
+- 設定は `@ConfigurationProperties` の record で受け、`@Validated` を付ける。型は使う層に置く（画像の変換の設定は `infrastructure/converter/` など）。設定の型と、その項目からたどれる `com.ecsite` の型は、record か enum にする。理由：record には Lombok の `@ToString`・`@Data`・`@Value` を付けられず、値を出力する `toString` を Lombok が作ることがなくなるため。
 - 接頭辞は `ecsite.<モジュール>`、まとまりを分けるときは `ecsite.<モジュール>.<範囲>`（`ecsite.media.storage` など）、モジュールでない共通の設定は `ecsite.<範囲>`（`ecsite.security` など）。
 - 環境で変わる値（接続先・資格情報・ID・バケット名）は既定値を持たず必須にし（BR-31）、環境によらない値（上限、時間など）だけ既定値を持つ ※5。
 - 外部のクライアント（`RestClient` など）は、Config の `@Bean` で作り、使うクラスにコンストラクターで注入する。
@@ -477,7 +486,6 @@ import は次のグループの順に並べ、グループの間は空行 1 行�
 - presentation は設定の値の型を受け取らず、必要な値は application の service が読んで view で返す（`api/` は対象外）。
 - 定期の処理の間隔も設定の型の項目で受け、`@Scheduled` は SpEL で設定の型の Bean を参照する（`${...}` の既定値を注釈に書かない）。注釈が定数しか取らず、環境で変えない値（定期の処理のロックの上限など）は、設定にせず定数にし、理由をコメントに書く。
 - 秘密の値（鍵、パスワード、署名の鍵、ソルト）を持つ設定の record は、`toString` を上書きして秘密の値を `***` にする（`StripeProperties` の形。項目の決め方は `ConfigurationPropertiesTest`）。理由：record の既定の `toString` は全ての項目を出し、ログから秘密の値が漏れるため。
-- 設定の型では、Lombok の `@ToString`・`@Data`・`@Value` を使わず、`toString` を手動で書く。理由：Lombok の注釈はクラスファイルに残らないので、構成の検査が、値を出力する `toString` を見逃すため。
 
 ※5：本番では設定しない接続の値（S3 互換ストレージの接続先と資格情報。本番は AWS の既定と IAM ロール）は任意にし、本番で使う値（path style を使わない）を既定値にする。
 
@@ -485,8 +493,8 @@ import は次のグループの順に並べ、グループの間は空行 1 行�
 
 確認方法：
 
-- 設定の値の型：自動（起動のテスト）。`@EnableConfigurationProperties` を使わないこと、設定の型と `@Configuration` の置き場所、presentation の依存は自動（ArchUnit）。時間の値の下限は単体テスト。型の置き場所と接頭辞、`@Scheduled` の間隔の取り方、外部のクライアントの作り方はレビュー
-- 秘密の値の `toString`：`toString` の宣言は自動（`ConfigurationPropertiesTest`）。値のマスクは単体テスト（`toString` に秘密の値が含まれないこと）。Lombok の注釈を使わないことはレビュー
+- 設定の値の型：自動（起動のテスト）。設定の型と、その項目からたどれる型が record か enum であることは自動（`ConfigurationPropertiesTest`）。`@EnableConfigurationProperties` を使わないこと、設定の型と `@Configuration` の置き場所、presentation の依存は自動（ArchUnit）。時間の値の下限は単体テスト。型の置き場所と接頭辞、`@Scheduled` の間隔の取り方、外部のクライアントの作り方はレビュー
+- 秘密の値の `toString`：`toString` の宣言は自動（`ConfigurationPropertiesTest`）。値のマスクは単体テスト（`toString` に秘密の値が含まれないこと）
 
 ## jOOQ の書き方
 

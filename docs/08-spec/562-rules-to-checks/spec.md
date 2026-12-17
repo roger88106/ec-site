@@ -381,7 +381,7 @@ system property：
   - 範囲：`java-rules.mjs`、`java-rules.test.mjs`
   - 確認方法：共通の確認方法に加えて、`node --test scripts/ci/java/java-rules.test.mjs` が通り、`node scripts/ci/java/java-rules.mjs` の違反が 0 件
   - 結果：テストのソースを検査して、違反は 0 件だった。理由を削除する、`CPD-ON` の行を削除する、のどちらでも検査が失敗することを確認した
-- [ ] **T562-01-07** 規則の文書、CI の検査の一覧、観点の表を書き換える（DC-562-12、DC-562-13、DC-562-14）。
+- [x] **T562-01-07** 規則の文書、CI の検査の一覧、観点の表を書き換える（DC-562-12、DC-562-13、DC-562-14）。
   - 依存：T562-01-02、T562-01-03、T562-01-04、T562-01-05、T562-01-06
   - 範囲：変える範囲の「規則」「手順書」「観点」
   - 確認方法：決定 4〜9 と照合して読む。`rule-sections`・`doc-refs`・`note-numbers`・`ja-text` が通る

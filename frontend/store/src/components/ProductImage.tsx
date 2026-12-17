@@ -13,6 +13,7 @@ export function ProductImage({
   src,
   alt,
   iconSize,
+  lazy = false,
 }: {
   /** 画像の URL。なければ代わりの図 */
   src: string | null | undefined
@@ -20,10 +21,13 @@ export function ProductImage({
   alt: string
   /** 代わりの図の大きさ */
   iconSize: keyof typeof ICON_SIZES
+  /** 画面の外にあるうちは読み込まないか（一覧のように多く並ぶ画像で true）。省略すると、ブラウザーの既定 */
+  lazy?: boolean
 }) {
   if (!src) {
     return <ImageIcon aria-hidden className={cn(ICON_SIZES[iconSize], 'text-muted-foreground')} />
   }
+  // loading は src より前に書く（src を先に書くと、遅延読み込みの指定の前に読み込みが始まるブラウザーがあるため）
   // biome-ignore lint/performance/noImgElement: 画像は配信の側（CDN）で最適化する
-  return <img alt={alt} className="size-full object-cover" src={src} />
+  return <img alt={alt} className="size-full object-cover" loading={lazy ? 'lazy' : undefined} src={src} />
 }

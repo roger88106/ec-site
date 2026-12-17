@@ -163,7 +163,7 @@
   - 範囲：`frontend/store/src/app/page.test.tsx`（新しい）、`frontend/store/src/app/orders/page.test.tsx`（新しい）、`frontend/store/src/app/search/page.test.tsx`（新しい）、`frontend/store/src/app/cart/page.test.tsx`、`frontend/store/src/app/checkout/[checkoutId]/page.test.tsx`、`frontend/store/src/features/catalog/components/ProductCard.test.tsx`、`frontend/store/src/features/catalog/components/ProductShowcase.test.tsx`、`frontend/store/src/api/client.test.ts`
   - 確認方法：AC-681-9、AC-681-10、NFR-681-1 のテストが失敗する
   - 結果：NFR-681-1 のテストは、実装の前は API の呼び出しを捉えられずに失敗した。実装の後に条件を逆にし、またキャッシュの指定を全ての操作に付けて、どちらもテストが失敗することを確認した。検索は、キーワードがないときだけをテストした。キーワードがあるときは、画面の中の非同期のコンポーネントを今のテストの方法で描画できない
-- [ ] **T681-01-10** トップの h1、画像の遅延読み込み、キャッシュの指定を実装する（AC-681-9、AC-681-10、NFR-681-1）。
+- [x] **T681-01-10** トップの h1、画像の遅延読み込み、キャッシュの指定を実装する（AC-681-9、AC-681-10、NFR-681-1）。
   - 依存：T681-01-09
   - 範囲：`frontend/store/src/app/page.tsx`、`frontend/store/src/components/ProductImage.tsx`、`frontend/store/src/features/catalog/components/ProductCard.tsx`、`frontend/store/src/api/client.ts`
   - 確認方法：T681-01-09 のテストが通る

@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { getApi, getMemberApi, UNCACHED } from '@/api/client'
 import { TRACEPARENT_HEADER } from '@/lib/server/trace'
 import { ACCESS_TOKEN, signInAs } from '@/test/auth'
-import { TRACEPARENT } from '@/test/fixtures'
+import { NEW_CART_ID, TRACEPARENT } from '@/test/fixtures'
 import { resetRequest } from '@/test/next'
 import { http, problem, STORE_API, server } from '@/test/server'
 import { recordStderr } from '@/test/stderr'
@@ -61,6 +61,29 @@ describe('店舗 API の口', () => {
     await (await getApi()).GET('/categories', { ...UNCACHED })
 
     expect(fetchSpy.mock.calls.map((call) => call[1])).toEqual([expect.objectContaining({ cache: 'no-store' })])
+    fetchSpy.mockRestore()
+  })
+
+  test('NFR-681-1 公開の口の GET には、キャッシュの秒数（next.revalidate）の指定を付ける', async () => {
+    server.use(http.get('/categories', ({ response }) => response(200).json({ items: [] })))
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+
+    await (await getApi()).GET('/categories')
+
+    expect(fetchSpy.mock.calls.map((call) => call[1])).toEqual([
+      expect.objectContaining({ next: { revalidate: expect.any(Number) } }),
+    ])
+    fetchSpy.mockRestore()
+  })
+
+  test('NFR-681-1 公開の口の更新の操作（POST）には、キャッシュの指定を付けない', async () => {
+    server.use(http.post('/carts', ({ response }) => response(201).json({ id: NEW_CART_ID })))
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+
+    await (await getApi()).POST('/carts')
+
+    // fetch が 1 回呼ばれ、その呼び出しに next の指定がない
+    expect(fetchSpy.mock.calls.map((call) => call[1]?.next)).toEqual([undefined])
     fetchSpy.mockRestore()
   })
 

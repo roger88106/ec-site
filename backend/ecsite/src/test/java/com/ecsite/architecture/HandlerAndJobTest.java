@@ -3,6 +3,8 @@ package com.ecsite.architecture;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.AllowedHandler;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.AllowedJob;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.BaseClassAggregateHandler;
+import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.BaseHandler;
+import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.CustomListener;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.CustomListenerHandler;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.DomainPortJob;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.EntityHandler;
@@ -13,10 +15,13 @@ import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.applic
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.NestedClassHandler;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.RepeatedScheduleJob;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.SampleService;
+import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.model.SampleView;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.port.SampleRepository;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.domain.SampleAggregate;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.domain.SampleBaseAggregate;
+import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.domain.SampleCreatedEvent;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.domain.SampleEntity;
+import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.domain.SampleId;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.domain.tax.port.TaxDirectory;
 import com.ecsite.architecture.sample.handlerjob.naming.MarkedListener;
 import com.ecsite.architecture.sample.handlerjob.naming.OrderListener;
@@ -68,11 +73,6 @@ class HandlerAndJobTest {
      * 依存の違反の例の、モジュールのパッケージ
      */
     private static final String EXAMPLE_MODULE_PACKAGE = "com.ecsite.architecture.sample.handlerjob.dependency.module";
-
-    /**
-     * 名前の違反の例のパッケージ
-     */
-    private static final String EXAMPLE_NAMING_PACKAGE = "com.ecsite.architecture.sample.handlerjob.naming";
 
     /**
      * リスナーのクラスの名前の終わり
@@ -187,7 +187,7 @@ class HandlerAndJobTest {
         @DisplayName("規則の対象は、リスナーか @Scheduled のメソッドを持つクラスだけ（継承したものを含む）")
         void ruleTargetsOnlyClassesWithListenerOrScheduledMethods() {
             // 準備：例のうち、リスナーかジョブのメソッドを持つクラス
-            JavaClasses examples = new ClassFileImporter().importPackages(EXAMPLE_MODULE_PACKAGE);
+            JavaClasses examples = moduleExamples();
             List<String> targets = classesWith(examples, method -> isListenerMethod(method) || isScheduledMethod(method)).stream()
                     .map(JavaClass::getSimpleName).toList();
 
@@ -266,8 +266,23 @@ class HandlerAndJobTest {
      * @return 違反の詳細
      */
     private static List<String> exampleDetails() {
-        JavaClasses examples = new ClassFileImporter().importPackages(EXAMPLE_MODULE_PACKAGE);
-        return dependencyRule(EXAMPLE_MODULE_PACKAGE).evaluate(examples).getFailureReport().getDetails();
+        return dependencyRule(EXAMPLE_MODULE_PACKAGE).evaluate(moduleExamples()).getFailureReport().getDetails();
+    }
+
+    /**
+     * 依存の違反の例のクラス（入れ子のクラスを含む）を読み込む。
+     *
+     * @return 例のクラス
+     */
+    private static JavaClasses moduleExamples() {
+        return new ClassFileImporter().importClasses(
+                AllowedHandler.class, AllowedJob.class, BaseClassAggregateHandler.class, BaseHandler.class,
+                CustomListener.class, CustomListenerHandler.class, DomainPortJob.class, EntityHandler.class,
+                InheritedHandler.class, JobCallsAggregateJob.class, ListenerWithPortHandler.class,
+                NestedAggregateHandler.class, NestedClassHandler.class, NestedClassHandler.Inner.class,
+                RepeatedScheduleJob.class, SampleService.class, SampleView.class, SampleRepository.class,
+                SampleAggregate.class, SampleAggregate.Snapshot.class, SampleBaseAggregate.class,
+                SampleCreatedEvent.class, SampleEntity.class, SampleId.class, TaxDirectory.class);
     }
 
     /**
@@ -276,7 +291,10 @@ class HandlerAndJobTest {
      * @return 名前の合わないクラスの名前
      */
     private static List<String> exampleNameViolations() {
-        return nameViolations(new ClassFileImporter().importPackages(EXAMPLE_NAMING_PACKAGE));
+        return nameViolations(new ClassFileImporter().importClasses(
+                MarkedListener.class, OrderListener.class, OutcomeHandler.class, OutcomeHandler.Listener.class,
+                PlainHandler.class, ProperHandler.class, ProperJob.class, ProperJob.Properties.class,
+                ReportScheduler.class));
     }
 
     // ============================== 規則の補助 ==============================

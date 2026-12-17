@@ -385,10 +385,11 @@ system property：
   - 依存：T562-01-02、T562-01-03、T562-01-04、T562-01-05、T562-01-06
   - 範囲：変える範囲の「規則」「手順書」「観点」
   - 確認方法：決定 4〜9 と照合して読む。`rule-sections`・`doc-refs`・`note-numbers`・`ja-text` が通る
-- [ ] **T562-01-08** 重い検査を手元で実行する（DC-562-15、DN-562-1、DN-562-2）。
+- [x] **T562-01-08** 重い検査を手元で実行する（DC-562-15、DN-562-1、DN-562-2）。
   - 依存：T562-01-07
   - 範囲：なし（確認だけ）
   - 確認方法：`./gradlew check` と `CI=true scripts/ci/check-all.sh` が通る。`backend/ecsite/src/main` と `frontend/` に差分がないことを `git diff --stat` で確認する
+  - 結果：`./gradlew check` は、単体テスト 3073 件と統合テスト 2164 件のうち、失敗は 0 件だった。`CI=true scripts/ci/check-all.sh` も通った。`backend/ecsite/src/main` と `frontend/` に、`4546241be` からの差分はない
 - [ ] **T562-01-09** spec の最後のレビュー。指摘を修正し、draft の pull request を作る。pull request の本文の「起票する issue の案」に、テストだけが使う 3 つの判定のメソッドの削除を書く。
   - 依存：T562-01-08
   - 確認する項目：変えたコードを、[書き方の規則とレビュー](../../05-開発規則/review.md)と照合する

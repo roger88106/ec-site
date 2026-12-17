@@ -366,10 +366,11 @@ system property：
   - 範囲：`LayerDependencyTest`、`architecture/` の新しいテスト、`sample/`、`docs/02-設計/backend-architecture.md`
   - 確認方法：共通の確認方法のとおり。加えて、型の `switch` で分ける形を検出できるかを、違反の例で確認し、結果を書く
   - 結果：本番のクラスを検査して、違反は 0 件だった。3 つの検査のそれぞれで、本番のクラスに違反を一時的に加えると失敗することを確認した。`switch` で型ごとに場合分けする形は検出できない
-- [ ] **T562-01-04** [テスト] system property と設定の型の検査（DC-562-1、DC-562-7、DC-562-8、DC-562-11）。
+- [x] **T562-01-04** [テスト] system property と設定の型の検査（DC-562-1、DC-562-7、DC-562-8、DC-562-11）。
   - 依存：T562-01-01
   - 範囲：`ConfigurationPropertiesTest`、`architecture/` の新しいテスト、`sample/`
   - 確認方法：共通の確認方法のとおり
+  - 結果：テストと本番のクラスを検査して、違反は 0 件だった。許可の一覧から 1 つを外す、読んでいないクラスを一覧に加える、設定の型に自前の class の項目を加える、のどれでも検査が失敗することを確認した
 - [ ] **T562-01-05** [テスト] 例外の一覧と文書の表の照合。表の読み取りを共通の補助に移し、見出しの行で表を選び、2 列目も返す形にする（DC-562-1、DC-562-9、DC-562-11）。
   - 依存：T562-01-01
   - 範囲：`PackageSizeTest`、`TokenAccessTest`、`SchemaOwnershipTest`、`support/`、`.github/workflows/ci.yml` のコメント

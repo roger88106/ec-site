@@ -1,19 +1,32 @@
 package com.ecsite.architecture;
 
 import com.ecsite.EcSiteApplication;
+import com.ecsite.architecture.sample.configprops.ArrayClassProperties;
+import com.ecsite.architecture.sample.configprops.ClassFieldProperties;
+import com.ecsite.architecture.sample.configprops.ClassTypeProperties;
+import com.ecsite.architecture.sample.configprops.DeepGenericClassProperties;
+import com.ecsite.architecture.sample.configprops.EnclosingClassOfProperties;
 import com.ecsite.architecture.sample.configprops.EnumFieldProperties;
+import com.ecsite.architecture.sample.configprops.EnumWithClassFieldProperties;
 import com.ecsite.architecture.sample.configprops.ExampleProperties;
+import com.ecsite.architecture.sample.configprops.ListElementClassProperties;
+import com.ecsite.architecture.sample.configprops.MapValueClassProperties;
 import com.ecsite.architecture.sample.configprops.MappedSecretProperties;
 import com.ecsite.architecture.sample.configprops.MethodAnnotatedExampleConfig;
+import com.ecsite.architecture.sample.configprops.MethodOnlyClassProperties;
 import com.ecsite.architecture.sample.configprops.MisplacedExampleConfig;
+import com.ecsite.architecture.sample.configprops.MultiArrayClassProperties;
+import com.ecsite.architecture.sample.configprops.NestedRecordClassProperties;
 import com.ecsite.architecture.sample.configprops.NestedSecretProperties;
 import com.ecsite.architecture.sample.configprops.NestedSecretSafeProperties;
 import com.ecsite.architecture.sample.configprops.PresentationExampleController;
+import com.ecsite.architecture.sample.configprops.RecordAndEnumProperties;
 import com.ecsite.architecture.sample.configprops.SecretClassWithFinalToStringProperties;
 import com.ecsite.architecture.sample.configprops.SecretWithFinalToStringProperties;
 import com.ecsite.architecture.sample.configprops.SecretWithParameterizedToStringProperties;
 import com.ecsite.architecture.sample.configprops.SecretWithToStringProperties;
 import com.ecsite.architecture.sample.configprops.SecretWithoutToStringProperties;
+import com.ecsite.architecture.sample.configprops.StaticClassConstantProperties;
 import com.ecsite.architecture.sample.configprops.StaticConstantProperties;
 import com.ecsite.support.ProductionClasses;
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -29,6 +42,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
@@ -41,6 +56,7 @@ import java.lang.classfile.ClassFile;
 import java.lang.classfile.CodeModel;
 import java.lang.classfile.instruction.InvokeDynamicInstruction;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.LinkedHashMap;
@@ -50,11 +66,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * 設定の値の型と設定のクラスの検査
@@ -292,6 +310,41 @@ class ConfigurationPropertiesTest {
         assertThat(secretPropertiesRule(examples).evaluate(examples).hasViolation()).isFalse();
     }
 
+    @Test
+    @DisplayName("本番の設定の型と、その項目からたどれる自前の型は、record か enum である")
+    void productionConfigurationTypesAreRecordsOrEnums() {
+        // 準備：調べる設定の型が 1 件以上ある
+        ProductionClasses.requireNotEmpty(configurationTypes(ProductionClasses.handwritten(), false), "本番の設定の型");
+
+        // 操作と確認：record でも enum でもない型がない
+        assertThat(notRecordOrEnumNames(ProductionClasses.handwritten())).isEmpty();
+    }
+
+    @ParameterizedTest(name = "「{0}」")
+    @MethodSource("com.ecsite.architecture.ConfigurationPropertiesTest#notRecordExamples")
+    @DisplayName("record か enum の規則は、class の設定の型と、項目からたどれる自前の class の例に当たる")
+    void recordRuleMatchesClassExample(String label, Class<?> example, Class<?> violating) {
+        // 準備：例のクラスと、その入れ子のクラス
+        var examples = importWithNested(example);
+
+        // 操作と確認：違反の型だけが見つかる
+        assertThat(notRecordOrEnumNames(examples)).as(label).containsExactly(violating.getName());
+    }
+
+    @ParameterizedTest(name = "「{0}」")
+    @MethodSource("com.ecsite.architecture.ConfigurationPropertiesTest#recordOrEnumExamples")
+    @DisplayName("record か enum の規則は、規則に合う例に当たらない")
+    void recordRuleDoesNotMatchCompliantExample(String label, Class<?> example) {
+        // 準備：例のクラスと、その入れ子のクラス
+        var examples = importWithNested(example);
+
+        // 確認（前提）：設定の型が対象に入っている
+        assertThat(configurationTypes(examples, false)).as(label).isNotEmpty();
+
+        // 操作と確認：違反にならない
+        assertThat(notRecordOrEnumNames(examples)).as(label).isEmpty();
+    }
+
     @Nested
     @DisplayName("秘密の値の項目の名前")
     class SecretFieldNames {
@@ -318,7 +371,71 @@ class ConfigurationPropertiesTest {
         }
     }
 
+    // ============================== 準備の補助 ==============================
+
+    /**
+     * 規則に当たる例（record でも enum でもない設定の型）を返す。
+     *
+     * @return 例の説明、例のクラス、違反になる型
+     */
+    static Stream<Arguments> notRecordExamples() {
+        return Stream.of(
+                arguments("設定の型が class", ClassTypeProperties.class, ClassTypeProperties.class),
+                arguments("項目が自前の class", ClassFieldProperties.class, ClassFieldProperties.Item.class),
+                arguments("一覧の要素が自前の class", ListElementClassProperties.class, ListElementClassProperties.Item.class),
+                arguments("Map の値が自前の class", MapValueClassProperties.class, MapValueClassProperties.Item.class),
+                arguments("自前の class の配列", ArrayClassProperties.class, ArrayClassProperties.Item.class),
+                arguments("自前の class の多次元の配列", MultiArrayClassProperties.class, MultiArrayClassProperties.Item.class),
+                arguments("総称型の引数の 2 階層目が自前の class", DeepGenericClassProperties.class,
+                        DeepGenericClassProperties.Item.class),
+                arguments("項目の record が、さらに自前の class を持つ", NestedRecordClassProperties.class,
+                        NestedRecordClassProperties.Item.class));
+    }
+
+    /**
+     * 規則に当たらない例（record か enum の設定の型）を返す。
+     *
+     * @return 例の説明と、例のクラス
+     */
+    static Stream<Arguments> recordOrEnumExamples() {
+        return Stream.of(
+                arguments("設定の型と項目の型が、record か enum で JDK の型を使う", RecordAndEnumProperties.class),
+                arguments("class の中に宣言した record の設定の型", EnclosingClassOfProperties.class),
+                arguments("static の定数に自前の型が出る", StaticClassConstantProperties.class),
+                arguments("メソッドの引数と戻り値にだけ自前の型が出る", MethodOnlyClassProperties.class),
+                arguments("enum が、自前の class を項目に持つ", EnumWithClassFieldProperties.class));
+    }
+
+    /**
+     * 例のクラスと、その入れ子のクラスを読み込む。
+     *
+     * @param example 例のクラス
+     * @return 例のクラスと、入れ子のクラス
+     */
+    private static JavaClasses importWithNested(Class<?> example) {
+        var all = new ArrayList<Class<?>>();
+        all.add(example);
+        all.addAll(Arrays.asList(example.getDeclaredClasses()));
+        return new ClassFileImporter().importClasses(all);
+    }
+
     // ============================== 規則の補助 ==============================
+
+    /**
+     * 設定の型のうち、record でも enum でもないものの名前を返す。
+     *
+     * <p>設定の型の項目からたどる型も含む。設定の型を囲むクラスと、メソッドの引数と戻り値の型は対象にしない。
+     *
+     * @param classes 設定の型を探すクラス
+     * @return 型の名前（名前の順）
+     */
+    private static List<String> notRecordOrEnumNames(JavaClasses classes) {
+        return configurationTypes(classes, false).stream()
+                .filter(javaClass -> !javaClass.isRecord() && !javaClass.isEnum())
+                .map(JavaClass::getName)
+                .sorted()
+                .toList();
+    }
 
     /**
      * 設定の型のうち、秘密の値の項目を自分で持つものが toString を宣言する規則を作る。
@@ -403,6 +520,20 @@ class ConfigurationPropertiesTest {
      * @return 設定の型
      */
     private static List<JavaClass> configurationTypes(JavaClasses classes) {
+        return configurationTypes(classes, true);
+    }
+
+    /**
+     * 設定の型（{@code @ConfigurationProperties} の型と、その項目からたどれる自分のコードの型）を返す。
+     *
+     * <p>項目の型は、総称型の引数（全ての階層）と配列の要素の型（多次元を含む）を含め、再帰的にたどる。
+     * static の項目は設定の値でないのでたどらない。
+     *
+     * @param classes          設定の型を探すクラス
+     * @param followEnumFields enum の項目もたどるなら true（enum は設定の値の項目を持たないので、false なら enum の項目をたどらない）
+     * @return 設定の型
+     */
+    private static List<JavaClass> configurationTypes(JavaClasses classes, boolean followEnumFields) {
         Map<String, JavaClass> found = new LinkedHashMap<>();
         Deque<JavaClass> pending = classes.stream()
                 .filter(javaClass -> javaClass.isAnnotatedWith(ConfigurationProperties.class))
@@ -412,9 +543,13 @@ class ConfigurationPropertiesTest {
             if (found.putIfAbsent(current.getName(), current) != null) {
                 continue;
             }
+            if (current.isEnum() && !followEnumFields) {
+                continue;
+            }
             current.getFields().stream()
                     .filter(field -> !field.getModifiers().contains(JavaModifier.STATIC))
                     .flatMap(field -> field.getType().getAllInvolvedRawTypes().stream())
+                    .map(JavaClass::getBaseComponentType)
                     .filter(type -> type.getPackageName().startsWith(OWN_PACKAGE_PREFIX))
                     .forEach(pending::push);
         }

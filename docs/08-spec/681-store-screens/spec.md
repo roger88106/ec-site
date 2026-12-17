@@ -141,7 +141,7 @@
   - 依存：T681-01-03
   - 範囲：`frontend/store/src/actions/auth.ts`
   - 確認方法：T681-01-03 のテストが通る
-- [ ] **T681-01-05** [テスト] 失敗の文が残ることのテストを書き、そのテストが失敗することを確認する（AC-681-1〜4）。テストは、ページを描画し、支払か申請を失敗させ、状態の変わった注文で描画し直す。確認の画面は、新しいサーバーアクションが、支払に失敗したときに再表示を要求しないことも確認する。`payOrder` の今の確認は残し、弱めない。AC-681-3 は今も通る。
+- [x] **T681-01-05** [テスト] 失敗の文が残ることのテストを書き、そのテストが失敗することを確認する（AC-681-1〜4）。テストは、ページを描画し、支払か申請を失敗させ、状態の変わった注文で描画し直す。確認の画面は、新しいサーバーアクションが、支払に失敗したときに再表示を要求しないことも確認する。`payOrder` の今の確認は残し、弱めない。AC-681-3 は今も通る。
   - 依存：T681-01-04
   - 範囲：`frontend/store/src/app/orders/[orderId]/page.test.tsx`、`frontend/store/src/app/checkout/pending-orders/page.test.tsx`、`frontend/store/src/features/checkout/components/PendingOrdersConfirmation.test.tsx`、`frontend/store/src/actions/order.test.ts`
   - 確認方法：AC-681-1、AC-681-2、AC-681-4 のテストが失敗する

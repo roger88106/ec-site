@@ -198,8 +198,7 @@ class SystemPropertyReadTest {
     private static Stream<JavaAccess<?>> reads(JavaClasses classes, Set<String> allowed) {
         return classes.stream()
                 .filter(javaClass -> !allowed.contains(ProductionClasses.outermostName(javaClass)))
-                .flatMap(javaClass -> Stream.<JavaAccess<?>>concat(
-                        javaClass.getMethodCallsFromSelf().stream(), javaClass.getMethodReferencesFromSelf().stream()))
+                .flatMap(MethodAccesses::fromSelf)
                 .filter(SystemPropertyReadTest::readsSystemProperty);
     }
 

@@ -1,12 +1,15 @@
-// バックエンドの書き方の規則のうち、ソースの文字で確認できるものを確認する（バックエンドの書き方の「他のモジュールは腐敗防止層で包む」「検査を抑えるとき」）。
+// バックエンドの書き方の規則のうち、ソースの文字で確認できるものを確認する（バックエンドの書き方の「他のモジュールは腐敗防止層で包む」「検査を抑えるとき」、バックエンドのテストの書き方の「テストのコードの重複」）。
 // - 本番のソースで、列挙型の変換に name() を渡さない（valueOf(x.name())、fromValue(x.name())、Enum.valueOf(型, x.name())）。共通の変換のメソッドのファイルは除く。値を追加したときの写し忘れを、コンパイルで見つけられないため
 // - 全てのソースセットで、@SuppressWarnings の直前の行に、理由を // のコメントで書く。間にある他の注釈の行は飛ばし、Javadoc だけでは違反にする
-// - テストのソース（test、integrationTest、testFixtures）で、コメントの中の CPD-OFF と CPD-ON を、「// CPD-OFF <理由>」か「// CPD-ON」だけを書いた行にし、対にする。閉じない CPD-OFF、CPD-OFF のない CPD-ON、CPD-OFF の中の CPD-OFF は違反。囲み忘れや閉じ忘れで、重複の検査（CPD）が見るコードの範囲が意図と変わらないようにするため
+// - テストのソース（test、integrationTest、testFixtures）で、コメントの中の CPD-OFF と CPD-ON を、「// CPD-OFF <理由>」か「// CPD-ON」だけを書いた行にし、対にする。閉じない CPD-OFF、CPD-OFF のない CPD-ON、CPD-OFF の中の CPD-OFF は違反。
+//   囲み忘れや閉じ忘れで、重複の検査（CPD）が見るコードの範囲が意図と変わらないようにするため
 //
 // コメントの中は、@SuppressWarnings と name() の規則では読まない。この 2 つの規則は、クラスファイルに残らないもの（引数の式、ソースだけの注釈）を見るので、ArchUnit で書けない。
 // 列挙型を名前の文字列から変換する場所は ArchUnit（EnumStringConversionTest）が、JSpecify 以外の Nullable は Checkstyle が確認する。
 //
-// 失敗したとき：名前の集合が同じ列挙は com.ecsite.common.conversion.EnumConversion.byName で、違う列挙は switch 式で変換する。@SuppressWarnings の直前の行に、なぜ抑えてよいかを // で書く。CPD-OFF は、「// CPD-OFF <理由>」だけを書いた行にし（CPD-OFF の前と後ろは半角の空白）、範囲の終わりに「// CPD-ON」だけの行を書く。コードの後ろの行末、ブロックコメント、文の途中には書かない。
+// 失敗したとき：名前の集合が同じ列挙は com.ecsite.common.conversion.EnumConversion.byName で、違う列挙は switch 式で変換する。@SuppressWarnings の直前の行に、なぜ抑えてよいかを // で書く。CPD-OFF は、「// CPD-OFF <理由>」だけを書いた行にする（CPD-OFF の前と後ろは半角の空白）。
+// 範囲の終わりに「// CPD-ON」だけの行を書く。コードの後ろの行末、ブロックコメント、文の途中には書かない。
+// 1 行に CPD-OFF と CPD-ON を 2 つ以上書かない（理由の文の中にも書かない）。
 //
 // 除外：name() の規則は、共通の変換のメソッドのファイル（ENUM_CONVERSION_FILE）だけを除く
 //
@@ -199,6 +202,8 @@ export function isEnumNameTarget(file) {
  * @returns {{ line: number, text: string, kind: string }[]} 見つけた行
  */
 export function findCpdMarkerViolations(text) {
+  // ほとんどのソースには CPD-OFF も CPD-ON もないので、ないときはコメントを読む処理を省く
+  if (text.search(CPD_MARKER) < 0) return []
   const lineOf = createLineLocator(text)
   const hits = []
   const items = []
@@ -284,6 +289,6 @@ if (import.meta.main) {
     if (!isEnumNameTarget(file)) continue
     report(file, findEnumNameConversions(text), '列挙型の変換に name() を渡す')
   }
-  console.log(`バックエンドの書き方の違反：${count}`)
+  console.log(`バックエンドの書き方とテストの書き方の違反：${count}`)
   process.exit(count ? 1 : 0)
 }

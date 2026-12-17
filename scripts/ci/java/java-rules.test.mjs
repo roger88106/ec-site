@@ -276,15 +276,21 @@ describe('CPD-OFF と CPD-ON の対と理由の検査', () => {
   })
 
   test('閉じない CPD-OFF を、CPD-OFF の行で見つける', () => {
-    assert.deepEqual(lines(['int x;', '// CPD-OFF 理由', 'a();'].join('\n')), [2])
+    const hits = findCpdMarkerViolations(['int x;', '// CPD-OFF 理由', 'a();'].join('\n'))
+    assert.deepEqual(hits.map((hit) => hit.line), [2])
+    assert.match(hits[0].kind, /閉じない CPD-OFF/)
   })
 
   test('CPD-OFF のない CPD-ON を見つける', () => {
-    assert.deepEqual(lines(['// CPD-ON', '// CPD-OFF 理由', '// CPD-ON', '// CPD-ON'].join('\n')), [1, 4])
+    const hits = findCpdMarkerViolations(['// CPD-ON', '// CPD-OFF 理由', '// CPD-ON', '// CPD-ON'].join('\n'))
+    assert.deepEqual(hits.map((hit) => hit.line), [1, 4])
+    for (const hit of hits) assert.match(hit.kind, /CPD-OFF のない CPD-ON/)
   })
 
   test('CPD-OFF の中の CPD-OFF を見つける', () => {
-    assert.deepEqual(lines(['// CPD-OFF 理由', '// CPD-OFF 理由', '// CPD-ON'].join('\n')), [2])
+    const hits = findCpdMarkerViolations(['// CPD-OFF 理由', '// CPD-OFF 理由', '// CPD-ON'].join('\n'))
+    assert.deepEqual(hits.map((hit) => hit.line), [2])
+    assert.match(hits[0].kind, /CPD-OFF の中に CPD-OFF/)
   })
 
   test('/* CPD-OFF 理由 */ や Javadoc の中の行は、許可する形でないので見つける', () => {
@@ -315,14 +321,26 @@ describe('CPD-OFF と CPD-ON の対と理由の検査', () => {
   })
 
   test('1 行に 2 つあれば、2 つ目を見つける', () => {
-    assert.deepEqual(lines(['// CPD-OFF 理由 CPD-OFF 別の理由', '// CPD-ON'].join('\n')), [1])
+    const hits = findCpdMarkerViolations(['// CPD-OFF 理由 CPD-OFF 別の理由', '// CPD-ON'].join('\n'))
+    assert.deepEqual(hits.map((hit) => hit.line), [1])
+    assert.match(hits[0].kind, /1 行に/)
+  })
+
+  test('理由の文の中に CPD-ON を書いた行（// CPD-OFF 次の CPD-ON まで）を見つける', () => {
+    const hits = findCpdMarkerViolations(['// CPD-OFF 次の CPD-ON まで', 'a();', '// CPD-ON'].join('\n'))
+    assert.deepEqual(hits.map((hit) => hit.line), [1])
+    assert.match(hits[0].kind, /1 行に/)
+  })
+
+  test('CPD-OFF と CPD-ON の語が 1 つもないソースは、違反なしにする', () => {
+    assert.deepEqual(findCpdMarkerViolations('// 重複を避ける\nint x;\n'), [])
   })
 
   test('違反の種類が分かる kind と、行の文字を返す', () => {
     const hits = findCpdMarkerViolations('// CPD-OFF')
     assert.equal(hits.length, 1)
     assert.equal(hits[0].text, '// CPD-OFF')
-    assert.ok(hits[0].kind.length > 0)
+    assert.match(hits[0].kind, /CPD-OFF に理由がない/)
   })
 
   test('テストのソースセット（test、integrationTest、testFixtures）の .java だけを対象にする', () => {
@@ -367,7 +385,7 @@ describe('script として実行する', () => {
   test('違反がなければ、終了コード 0 で、違反の数を出して終わる', () => {
     const result = run({ [main]: '// 理由\n@SuppressWarnings("unchecked")\nMap a() {}\n' })
     assert.equal(result.status, 0, result.stdout)
-    assert.match(result.stdout, /バックエンドの書き方の違反：0/)
+    assert.match(result.stdout, /バックエンドの書き方とテストの書き方の違反：0/)
   })
 
   test('違反があれば、ファイルと行を出し、終了コード 1 で終わる', () => {
@@ -375,7 +393,7 @@ describe('script として実行する', () => {
     assert.equal(result.status, 1, result.stdout)
     assert.ok(result.stdout.includes(`${main}:2 @SuppressWarnings の直前の行に`), result.stdout)
     assert.ok(result.stdout.includes(`${main}:4 列挙型の変換に name() を渡す`), result.stdout)
-    assert.match(result.stdout, /バックエンドの書き方の違反：2/)
+    assert.match(result.stdout, /バックエンドの書き方とテストの書き方の違反：2/)
   })
 
   test('共通の変換のメソッドのファイルでは Enum.valueOf(型, x.name()) を違反にせず、他の本番のファイルでは違反にする', () => {
@@ -418,6 +436,6 @@ describe('script として実行する', () => {
     })
     assert.equal(result.status, 1, result.stdout)
     assert.ok(result.stdout.includes('FooApiTest.java:2 CPD-OFF に理由がない：// CPD-OFF'), result.stdout)
-    assert.match(result.stdout, /バックエンドの書き方の違反：1/)
+    assert.match(result.stdout, /バックエンドの書き方とテストの書き方の違反：1/)
   })
 })

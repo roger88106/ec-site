@@ -65,7 +65,7 @@ token は `TestTokens`、画像は `TestImages`、ログの確認は `LogCapture
 
 理由：テストの本文に、確認する項目だけを残すため。
 
-package-private の本番クラス（ジョブ、スケジュールのキャッシュなど）を別のパッケージの統合テストから使うときは、同じパッケージの `src/integrationTest` に public final の補助クラスを置く。補助クラスは、Spring のコンテキストから Bean を取り出して呼ぶ。テストのために可視性を広げない。
+package-private の本番クラス（ジョブ、スケジュールのキャッシュなど）を別のパッケージの統合テストから使うときは、同じパッケージの `src/integrationTest` に public final の補助クラスを置く。補助クラスは、Spring のコンテキストから Bean を取り出して呼ぶ。テストのために本番のクラスを public にしない。
 
 確認方法：レビュー（記録を読む操作は自動。`EventPublicationReadTest`。在庫と支払の作成を補助の外で呼ばないことも自動。`TestDataCreationTest`）
 
@@ -95,7 +95,7 @@ private のメソッドを package-private にして直接テストしてよい�
 - 入口から確認すると組み合わせが多くなる変換や計算を確認するとき
 - 入口から起こせない失敗を確認するとき
 
-理由：同じパッケージに置くと本番のクラスの可視性を広げずに済み、ソースセットを分けると Docker のない環境でも単体テストを実行できるため。
+理由：同じパッケージに置くと、本番のクラスを public にせずに済む。ソースセットを分けると、Docker のない環境でも単体テストを実行できる。package-private にする場合を 2 つに限るのは、他の場合は入口から確認でき、メソッドの可視性を広げると、実装の形に依存するテストが増えるため。
 
 確認方法：
 
@@ -113,7 +113,7 @@ private のメソッドを package-private にして直接テストしてよい�
 | `TestSettings` | 設定のテスト | `load(profile…)` と `bind(接頭辞, 設定の型, 値)` で読む。設定ファイルの読み込みと `Binder` の組み立てを、テストのクラスに書かない |
 | `Contracts`（`src/testFixtures` の `contract/`） | 契約のテストと構成の検査、店舗 API の token と Keycloak の統合テスト | OpenAPI の契約と realm の設定と設計書の置き場所は、この補助の関数（`openApi`・`realm`・`path`）で読む。テストのクラスに `System.getProperty` や既定の相対パスを書かない ※2 |
 
-※2：system property を読んでよいテストのクラスは、`SchemaOwnershipTest`、`TestCodeClasses`、`RegionApiTest`、`ProductionJarStartupTest` だけ。理由：契約の置き場所とは別の、Gradle が渡す値を読むため。増やすときは `SystemPropertyReadTest` の許可の一覧にも加える。
+※2：system property の値を読む呼び出しを置いてよいテストのクラスは、`SchemaOwnershipTest`、`TestCodeClasses`、`RegionApiTest`、`ProductionJarStartupTest` だけ。切り替えだけに使う `Boolean.getBoolean` は対象にしない。理由：これらは、`Contracts` が読む契約の置き場所とは別の、Gradle が渡す値を読むため。増やすときは `SystemPropertyReadTest` の許可の一覧にも加える。
 
 理由：クラスの複製で heap を使わず（`ProductionClasses`）、全ての設定のテストが同じ重ね方で値を読み（`TestSettings`）、Gradle の設定の誤りに気づく（`Contracts`）ため。
 
@@ -121,7 +121,7 @@ private のメソッドを package-private にして直接テストしてよい�
 
 - `ProductionClasses` を使うこと：自動（`ProductionClassesTest`。探す呼び出しの一覧はそのテストにある）
 - system property を読むクラスを限ること：自動（`SystemPropertyReadTest`）
-- `Contracts` を使い、既定の相対パスを書かないことと、`TestSettings` を使うこと：レビュー
+- `Contracts` を使うこと、既定の相対パスを書かないこと、`TestSettings` を使うこと：レビュー
 
 ## テストのコードの重複
 
@@ -132,7 +132,9 @@ PMD の CPD（Gradle のプラグイン `de.aaschmid.cpd`）が、`./gradlew che
 | 対象 | `src/test`、`src/integrationTest`、`src/testFixtures` の Java のファイル。`src/main` は、生成したコードを含むので見ない |
 | 基準 | 100 トークン以上の同じ並び（CPD の既定。変数名と値の違いは同じとみなさない）。基準を上げるときは、値と理由をこの節に書く |
 | 修正方法 | 補助に移す。同じ種類のテストデータの作り方は、補助のクラス（「テストデータは補助のクラスで作る」）か、テストのパッケージの補助に置く |
-| 修正しない重複 | 重複の場所を `// CPD-OFF <理由>` と `// CPD-ON` で囲む。どちらもコメントだけの行にし、1 つのファイルの中で対にして、入れ子にしない。理由：除外と理由を一緒に読めるため |
+| 修正しない重複 | 重複の場所を `// CPD-OFF <理由>` と `// CPD-ON` で囲む。理由は `CPD-OFF` の行に書く（除外と理由を一緒に読めるため） |
+
+`CPD-OFF` と `CPD-ON` は、どちらもコメントだけの行にし、1 行に 2 つ以上書かない。1 つのファイルの中で対にし、入れ子にしない。
 
 囲むのは、補助に移すとテストが何を確認するかが読めなくなるとき、または補助にするほどの共通の意味がないときだけ（例：各 API のテストの登録の応答の確認の並び、テストデータの並び）。「修正が面倒」は理由にならない。
 

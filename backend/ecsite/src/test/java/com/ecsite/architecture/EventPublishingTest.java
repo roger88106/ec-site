@@ -11,7 +11,6 @@ import com.ecsite.architecture.sample.eventpublishing.module.sample.infrastructu
 import com.ecsite.common.model.base.DomainEvents;
 import com.ecsite.support.ProductionClasses;
 import com.tngtech.archunit.base.DescribedPredicate;
-import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -26,7 +25,6 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 
 import java.util.List;
-import java.util.stream.Stream;
 
 import static com.ecsite.architecture.ArchRuleViolations.assertNoViolation;
 import static com.ecsite.architecture.ArchRuleViolations.assertViolation;
@@ -36,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * イベントの送り出しの検査
  *
- * <p>根拠はバックエンドのアーキテクチャの「モジュール間の連携」。
+ * <p>根拠はバックエンドの書き方の「標準の構成」。
  * モジュールの infrastructure は、イベントを {@code DomainEvents} を通して送り出し、
  * {@code ApplicationEventPublisher} の {@code publishEvent} を直接呼ばない。
  * {@code ApplicationContext} など、{@code ApplicationEventPublisher} を継承した型を通した呼び出しと、
@@ -227,9 +225,8 @@ class EventPublishingTest {
          */
         @Override
         public void check(JavaClass javaClass, ConditionEvents events) {
-            Stream<JavaAccess<?>> accesses = Stream.concat(
-                    javaClass.getMethodCallsFromSelf().stream(), javaClass.getMethodReferencesFromSelf().stream());
-            accesses.filter(access -> access.getTarget().getName().equals(PUBLISH_EVENT)
+            MethodAccesses.fromSelf(javaClass)
+                    .filter(access -> access.getTarget().getName().equals(PUBLISH_EVENT)
                             && access.getTargetOwner().isAssignableTo(ApplicationEventPublisher.class))
                     .forEach(access -> events.add(SimpleConditionEvent.violated(access, access.getDescription())));
         }

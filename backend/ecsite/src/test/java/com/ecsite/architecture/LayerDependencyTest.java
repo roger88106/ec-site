@@ -402,12 +402,7 @@ class LayerDependencyTest {
          * @return 付いていれば true
          */
         private static boolean isConfigurationProperties(JavaClass target) {
-            for (JavaClass current = target; current != null; current = current.getEnclosingClass().orElse(null)) {
-                if (current.isAnnotatedWith(ConfigurationProperties.class)) {
-                    return true;
-                }
-            }
-            return false;
+            return EnclosingClasses.anySelfOrEnclosing(target, current -> current.isAnnotatedWith(ConfigurationProperties.class));
         }
     }
 }

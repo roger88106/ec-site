@@ -11,7 +11,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 public class JobCallsAggregateJob {
 
     /**
-     * 定期に動く。
+     * 定期的に動く。
      */
     @Scheduled(fixedDelay = 1000)
     void run() {

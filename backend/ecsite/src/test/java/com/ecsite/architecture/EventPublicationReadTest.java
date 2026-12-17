@@ -14,7 +14,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -99,8 +98,7 @@ class EventPublicationReadTest {
     private static List<String> violations(JavaClasses classes) {
         return classes.stream()
                 .filter(javaClass -> !HELPERS.contains(ProductionClasses.outermostName(javaClass)))
-                .flatMap(javaClass -> Stream.concat(
-                        javaClass.getMethodCallsFromSelf().stream(), javaClass.getMethodReferencesFromSelf().stream()))
+                .flatMap(MethodAccesses::fromSelf)
                 .filter(EventPublicationReadTest::readsRegistry)
                 .map(access -> ProductionClasses.outermostName(access.getOriginOwner()) + " -> " + access.getName())
                 .distinct()

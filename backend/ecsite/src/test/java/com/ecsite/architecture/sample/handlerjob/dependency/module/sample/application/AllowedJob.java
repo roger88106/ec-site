@@ -6,13 +6,27 @@ import com.ecsite.common.error.CommonErrorCode;
 import org.springframework.scheduling.annotation.Scheduled;
 
 import java.time.Clock;
+import java.time.Duration;
 
 /**
- * ハンドラーとジョブの依存の検査の例：service と時計、エラーの定義、識別子、application/model の型だけを使うジョブ（違反にならない）
+ * ハンドラーとジョブの依存の検査の例：service と時計、エラーの定義、識別子、application/model の型、設定の型だけを使うジョブ（違反にならない）
  *
  * <p>構成の検査が違反を見つけられることを確認するための例であり、本番のコードではない。
  */
 public class AllowedJob {
+
+    /**
+     * 入れ子の設定の型（{@code @ConfigurationProperties} は付けない）
+     *
+     * @param interval 間隔
+     */
+    public record Properties(Duration interval) {
+    }
+
+    /**
+     * 設定の型
+     */
+    Properties properties;
 
     /**
      * ジョブが使う service
@@ -40,7 +54,7 @@ public class AllowedJob {
     SampleView view;
 
     /**
-     * 定期に動く。
+     * 定期的に動く。
      */
     @Scheduled(fixedDelay = 1000)
     void run() {

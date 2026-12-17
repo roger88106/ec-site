@@ -17,7 +17,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -94,8 +93,7 @@ class EnumStringConversionTest {
     private static List<String> violations(JavaClasses classes) {
         return classes.stream()
                 .filter(javaClass -> !ALLOWED.test(javaClass))
-                .flatMap(javaClass -> Stream.concat(
-                        javaClass.getMethodCallsFromSelf().stream(), javaClass.getMethodReferencesFromSelf().stream()))
+                .flatMap(MethodAccesses::fromSelf)
                 .filter(EnumStringConversionTest::convertsFromString)
                 .filter(access -> !access.getOriginOwner().equals(access.getTargetOwner()))
                 .map(access -> ProductionClasses.outermostName(access.getOriginOwner()) + " -> "

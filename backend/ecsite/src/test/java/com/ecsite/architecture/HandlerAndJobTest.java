@@ -6,6 +6,8 @@ import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.applic
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.BaseHandler;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.CustomListener;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.CustomListenerHandler;
+import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.DefaultMethodListener;
+import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.DefaultMethodListenerHandler;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.DomainPortJob;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.EntityHandler;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.application.InheritedHandler;
@@ -23,6 +25,8 @@ import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.domain
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.domain.SampleEntity;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.domain.SampleId;
 import com.ecsite.architecture.sample.handlerjob.dependency.module.sample.domain.tax.port.TaxDirectory;
+import com.ecsite.architecture.sample.handlerjob.naming.BothHandler;
+import com.ecsite.architecture.sample.handlerjob.naming.BothJob;
 import com.ecsite.architecture.sample.handlerjob.naming.MarkedListener;
 import com.ecsite.architecture.sample.handlerjob.naming.OrderListener;
 import com.ecsite.architecture.sample.handlerjob.naming.OutcomeHandler;
@@ -47,7 +51,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.annotation.Schedules;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Predicate;
 
 import static com.ecsite.architecture.ArchRuleViolations.assertNoViolation;
@@ -58,7 +61,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * ハンドラーとジョブの依存と名前の検査
  *
- * <p>根拠はバックエンドの書き方の「名前の形」、バックエンドのアーキテクチャの「モジュール間の連携」。
+ * <p>根拠はバックエンドの書き方の「名前の形」。
  * ハンドラーとジョブは、メソッドのアノテーションで決める。クラスの名前では決めない（名前を検査するので、名前で決めると検査が空になる）。
  * 依存と名前は、対象の決め方を共有するので、1 つのファイルに置く。
  *
@@ -139,6 +142,18 @@ class HandlerAndJobTest {
         @DisplayName("規則は、対象のクラスの入れ子のクラスの port に当たる")
         void ruleMatchesNestedClass() {
             assertViolation(exampleDetails(), NestedClassHandler.Inner.class, SampleRepository.class);
+        }
+
+        @Test
+        @DisplayName("規則は、対象のクラスの入れ子のクラスの集約に当たる")
+        void ruleMatchesNestedClassAggregate() {
+            assertViolation(exampleDetails(), NestedClassHandler.AggregateInner.class, SampleAggregate.class);
+        }
+
+        @Test
+        @DisplayName("規則は、default メソッドのリスナーを持つインターフェースを実装したクラスの port に当たる")
+        void ruleMatchesListenerInterfaceDefaultMethod() {
+            assertViolation(exampleDetails(), DefaultMethodListenerHandler.class, SampleRepository.class);
         }
 
         @Test
@@ -235,7 +250,14 @@ class HandlerAndJobTest {
         @DisplayName("規則は、名前の合わない例だけに当たる")
         void ruleMatchesOnlyMisnamedExamples() {
             assertThat(exampleNameViolations()).containsExactlyInAnyOrder(
-                    OrderListener.class.getName(), ReportScheduler.class.getName(), OutcomeHandler.Listener.class.getName());
+                    OrderListener.class.getName(), ReportScheduler.class.getName(), OutcomeHandler.Listener.class.getName(),
+                    BothHandler.class.getName(), BothJob.class.getName());
+        }
+
+        @Test
+        @DisplayName("規則は、リスナーと @Scheduled のメソッドを両方持つ XxxHandler と XxxJob に当たる")
+        void ruleMatchesClassWithBothRoles() {
+            assertThat(exampleNameViolations()).contains(BothHandler.class.getName(), BothJob.class.getName());
         }
 
         @Test
@@ -277,9 +299,11 @@ class HandlerAndJobTest {
     private static JavaClasses moduleExamples() {
         return new ClassFileImporter().importClasses(
                 AllowedHandler.class, AllowedJob.class, BaseClassAggregateHandler.class, BaseHandler.class,
-                CustomListener.class, CustomListenerHandler.class, DomainPortJob.class, EntityHandler.class,
-                InheritedHandler.class, JobCallsAggregateJob.class, ListenerWithPortHandler.class,
+                AllowedJob.Properties.class, CustomListener.class, CustomListenerHandler.class,
+                DefaultMethodListener.class, DefaultMethodListenerHandler.class, DomainPortJob.class,
+                EntityHandler.class, InheritedHandler.class, JobCallsAggregateJob.class, ListenerWithPortHandler.class,
                 NestedAggregateHandler.class, NestedClassHandler.class, NestedClassHandler.Inner.class,
+                NestedClassHandler.AggregateInner.class,
                 RepeatedScheduleJob.class, SampleService.class, SampleView.class, SampleRepository.class,
                 SampleAggregate.class, SampleAggregate.Snapshot.class, SampleBaseAggregate.class,
                 SampleCreatedEvent.class, SampleEntity.class, SampleId.class, TaxDirectory.class);
@@ -292,7 +316,7 @@ class HandlerAndJobTest {
      */
     private static List<String> exampleNameViolations() {
         return nameViolations(new ClassFileImporter().importClasses(
-                MarkedListener.class, OrderListener.class, OutcomeHandler.class, OutcomeHandler.Listener.class,
+                BothHandler.class, BothJob.class, MarkedListener.class, OrderListener.class, OutcomeHandler.class, OutcomeHandler.Listener.class,
                 PlainHandler.class, ProperHandler.class, ProperJob.class, ProperJob.Properties.class,
                 ReportScheduler.class));
     }
@@ -354,12 +378,8 @@ class HandlerAndJobTest {
      * @return 自分か外側のクラスが、リスナーか {@code @Scheduled} のメソッドを持つなら true
      */
     private static boolean isHandlerOrJobClass(JavaClass javaClass) {
-        for (Optional<JavaClass> current = Optional.of(javaClass); current.isPresent(); current = current.get().getEnclosingClass()) {
-            if (hasMethod(current.get(), method -> isListenerMethod(method) || isScheduledMethod(method))) {
-                return true;
-            }
-        }
-        return false;
+        return EnclosingClasses.anySelfOrEnclosing(javaClass,
+                current -> hasMethod(current, method -> isListenerMethod(method) || isScheduledMethod(method)));
     }
 
     /**
@@ -394,13 +414,9 @@ class HandlerAndJobTest {
      * @return 自分か外側のクラスが集約なら true
      */
     private static boolean isAggregateOrNested(JavaClass javaClass) {
-        for (Optional<JavaClass> current = Optional.of(javaClass); current.isPresent(); current = current.get().getEnclosingClass()) {
-            if (current.get().isAnnotatedWith(org.jmolecules.ddd.annotation.AggregateRoot.class)
-                    || current.get().isAssignableTo(AggregateRoot.class)) {
-                return true;
-            }
-        }
-        return false;
+        return EnclosingClasses.anySelfOrEnclosing(javaClass,
+                current -> current.isAnnotatedWith(org.jmolecules.ddd.annotation.AggregateRoot.class)
+                        || current.isAssignableTo(AggregateRoot.class));
     }
 
     /**

@@ -133,7 +133,7 @@ class RuleTablesTest {
 
             // 操作と確認：失敗
             assertThatThrownBy(() -> RuleTables.read(lines, SECTION, EXCEPTION_HEADER, 2))
-                    .isInstanceOf(IllegalStateException.class);
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("表が見つからない");
         }
 
         @Test
@@ -146,7 +146,7 @@ class RuleTablesTest {
 
             // 操作と確認：失敗
             assertThatThrownBy(() -> RuleTables.read(lines, SECTION, EXCEPTION_HEADER, 2))
-                    .isInstanceOf(IllegalStateException.class);
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("節が見つからない");
         }
 
         @Test
@@ -157,7 +157,7 @@ class RuleTablesTest {
 
             // 操作と確認：失敗
             assertThatThrownBy(() -> RuleTables.read(lines, SECTION, EXCEPTION_HEADER, 2))
-                    .isInstanceOf(IllegalStateException.class);
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("表の行が 0 件");
         }
     }
 

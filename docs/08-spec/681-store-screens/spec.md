@@ -137,7 +137,7 @@
   - 依存：T681-01-02
   - 範囲：`frontend/store/src/actions/auth.test.ts`（新しい）
   - 確認方法：テストが失敗する
-- [ ] **T681-01-04** ログアウトで知らせの Cookie も削除する（AC-681-8）。
+- [x] **T681-01-04** ログアウトで知らせの Cookie も削除する（AC-681-8）。
   - 依存：T681-01-03
   - 範囲：`frontend/store/src/actions/auth.ts`
   - 確認方法：T681-01-03 のテストが通る

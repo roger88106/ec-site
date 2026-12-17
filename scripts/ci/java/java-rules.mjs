@@ -1,11 +1,12 @@
 // バックエンドの書き方の規則のうち、ソースの文字で確認できるものを確認する（バックエンドの書き方の「他のモジュールは腐敗防止層で包む」「検査を抑えるとき」）。
 // - 本番のソースで、列挙型の変換に name() を渡さない（valueOf(x.name())、fromValue(x.name())、Enum.valueOf(型, x.name())）。共通の変換のメソッドのファイルは除く。値を追加したときの写し忘れを、コンパイルで見つけられないため
 // - 全てのソースセットで、@SuppressWarnings の直前の行に、理由を // のコメントで書く。間にある他の注釈の行は飛ばし、Javadoc だけでは違反にする
+// - テストのソース（test、integrationTest、testFixtures）で、コメントの中の CPD-OFF と CPD-ON を、「// CPD-OFF <理由>」か「// CPD-ON」だけを書いた行にし、対にする。閉じない CPD-OFF、CPD-OFF のない CPD-ON、CPD-OFF の中の CPD-OFF は違反。囲み忘れや閉じ忘れで、重複の検査（CPD）が見るコードの範囲が意図と変わらないようにするため
 //
-// コメントの中は、どの規則でも読まない。どちらの規則も、クラスファイルに残らないもの（引数の式、ソースだけの注釈）を見るので、ArchUnit で書けない。
+// コメントの中は、@SuppressWarnings と name() の規則では読まない。この 2 つの規則は、クラスファイルに残らないもの（引数の式、ソースだけの注釈）を見るので、ArchUnit で書けない。
 // 列挙型を名前の文字列から変換する場所は ArchUnit（EnumStringConversionTest）が、JSpecify 以外の Nullable は Checkstyle が確認する。
 //
-// 失敗したとき：名前の集合が同じ列挙は com.ecsite.common.conversion.EnumConversion.byName で、違う列挙は switch 式で変換する。@SuppressWarnings の直前の行に、なぜ抑えてよいかを // で書く。
+// 失敗したとき：名前の集合が同じ列挙は com.ecsite.common.conversion.EnumConversion.byName で、違う列挙は switch 式で変換する。@SuppressWarnings の直前の行に、なぜ抑えてよいかを // で書く。CPD-OFF は、「// CPD-OFF <理由>」だけを書いた行にし（CPD-OFF の前と後ろは半角の空白）、範囲の終わりに「// CPD-ON」だけの行を書く。コードの後ろの行末、ブロックコメント、文の途中には書かない。
 //
 // 除外：name() の規則は、共通の変換のメソッドのファイル（ENUM_CONVERSION_FILE）だけを除く
 //
@@ -14,7 +15,7 @@ import { readFileSync } from 'node:fs'
 import { closingParen } from '../../shared/source/closing-paren.mjs'
 import { exitIfNoFiles, listGitFiles } from '../../shared/git/git-files.mjs'
 import { createLineLocator } from '../lib/source/line-number.mjs'
-import { stripJavaComments } from '../../shared/source/strip-comments.mjs'
+import { keepJavaComments, stripJavaComments } from '../../shared/source/strip-comments.mjs'
 
 /** 本番のソース */
 const MAIN_SOURCE = /^backend\/ecsite\/src\/main\/.*\.java$/
@@ -24,6 +25,15 @@ const ENUM_CONVERSION_FILE = 'backend/ecsite/src/main/java/com/ecsite/common/con
 
 /** 手で書いた全てのソース：本番、テスト、tools、errorprone（生成したコードは含まない） */
 const JAVA_SOURCE = /^backend\/ecsite\/src\/(?:main|test|integrationTest|testFixtures|tools|errorprone)\/.*\.java$/
+
+/** CPD-OFF と CPD-ON を検査するソース（テストのソースセット） */
+const CPD_SOURCE = /^backend\/ecsite\/src\/(?:test|integrationTest|testFixtures)\/.*\.java$/
+
+/** コメントの中の CPD-OFF と CPD-ON（大文字と小文字を区別しない） */
+const CPD_MARKER = /CPD-(?:OFF|ON)/gi
+
+/** 許可する形の、CPD-OFF・CPD-ON より前の部分（字下げと // と空白 1 つだけ） */
+const CPD_LINE_HEAD = /^[ \t]*\/\/ $/
 
 /** 列挙型の変換の呼び出しの開き括弧まで */
 const ENUM_CALL = /\b(?:valueOf|fromValue)\(/g
@@ -182,19 +192,95 @@ export function isEnumNameTarget(file) {
   return MAIN_SOURCE.test(file) && file !== ENUM_CONVERSION_FILE
 }
 
+/**
+ * CPD-OFF と CPD-ON の違反を探す。
+ *
+ * @param {string} text ソース
+ * @returns {{ line: number, text: string, kind: string }[]} 見つけた行
+ */
+export function findCpdMarkerViolations(text) {
+  const lineOf = createLineLocator(text)
+  const hits = []
+  const items = []
+  let lastLine = 0
+  for (const match of keepJavaComments(text).matchAll(CPD_MARKER)) {
+    const line = lineOf(match.index)
+    const lineStart = text.lastIndexOf('\n', match.index - 1) + 1
+    const lineEnd = text.indexOf('\n', match.index)
+    const lineText = text.slice(lineStart, lineEnd < 0 ? text.length : lineEnd).replace(/\r$/, '')
+    const column = match.index - lineStart
+    const fail = (kind) => hits.push({ line, text: lineText.trim(), kind })
+    if (line === lastLine) {
+      fail('1 行に CPD-OFF・CPD-ON を 2 つ以上書かない')
+      continue
+    }
+    lastLine = line
+    const rest = lineText.slice(column + match[0].length)
+    const allowedHead = CPD_LINE_HEAD.test(lineText.slice(0, column)) && isLineComment(text, match.index, lineStart + column - 3)
+    const kind = match[0] === 'CPD-OFF' ? 'OFF' : match[0] === 'CPD-ON' ? 'ON' : ''
+    const allowedRest = kind === 'OFF' ? rest === '' || rest.startsWith(' ') : kind === 'ON' && rest.trim() === ''
+    if (!allowedHead || !allowedRest) {
+      fail('許可する形（行にコメントだけの // CPD-OFF <理由> と // CPD-ON）でない')
+      continue
+    }
+    if (kind === 'OFF' && rest.trim() === '') {
+      fail('CPD-OFF に理由がない')
+      continue
+    }
+    items.push({ kind, line, text: lineText.trim() })
+  }
+  let open = null
+  for (const item of items) {
+    if (item.kind === 'OFF') {
+      if (open) hits.push({ line: item.line, text: item.text, kind: 'CPD-OFF の中に CPD-OFF がある' })
+      else open = item
+    } else if (open) open = null
+    else hits.push({ line: item.line, text: item.text, kind: 'CPD-OFF のない CPD-ON' })
+  }
+  if (open) hits.push({ line: open.line, text: open.text, kind: 'CPD-ON で閉じない CPD-OFF' })
+  return hits.sort((a, b) => a.line - b.line)
+}
+
+/**
+ * 行頭（字下げの後）にある // が、行コメントの始まりか（ブロックコメントや Javadoc の中の // でないか）。
+ *
+ * // を、コメントでない字に置き換えて読み直す。行コメントなら、その後ろがコメントでなくなる。ブロックコメントの中なら、後ろはコメントのまま残る。
+ *
+ * @param {string} text ソース
+ * @param {number} index CPD-OFF・CPD-ON の始まりの位置
+ * @param {number} slashes // の位置
+ * @returns {boolean} 行コメントの始まりなら true
+ */
+function isLineComment(text, index, slashes) {
+  const probe = `${text.slice(0, slashes)}ab${text.slice(slashes + 2)}`
+  return keepJavaComments(probe)[index] === ' '
+}
+
+/**
+ * CPD-OFF と CPD-ON を検査する場所か。
+ *
+ * @param {string} file リポジトリのルートからのパス
+ * @returns {boolean} test、integrationTest、testFixtures の .java なら true
+ */
+export function isCpdMarkerTarget(file) {
+  return CPD_SOURCE.test(file)
+}
+
 if (import.meta.main) {
   const files = listGitFiles().filter((file) => isSuppressWarningsTarget(file))
   exitIfNoFiles(files, 'Java の規則の対象のファイル')
+  exitIfNoFiles(files.filter((file) => isCpdMarkerTarget(file)), 'CPD-OFF の対象のファイル')
   let count = 0
   const report = (file, hits, message) => {
     for (const hit of hits) {
-      console.log(`${file}:${hit.line} ${message}：${hit.text}`)
+      console.log(`${file}:${hit.line} ${hit.kind ?? message}：${hit.text}`)
       count += 1
     }
   }
   for (const file of files) {
     const text = readFileSync(file, 'utf8')
     report(file, findUnexplainedSuppressWarnings(text), '@SuppressWarnings の直前の行に、理由の // のコメントを書く')
+    if (isCpdMarkerTarget(file)) report(file, findCpdMarkerViolations(text), '')
     if (!isEnumNameTarget(file)) continue
     report(file, findEnumNameConversions(text), '列挙型の変換に name() を渡す')
   }

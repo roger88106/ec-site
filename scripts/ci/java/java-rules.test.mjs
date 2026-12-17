@@ -7,8 +7,10 @@ import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { withoutGitEnv } from '../../shared/git/git-env.mjs'
 import {
+  findCpdMarkerViolations,
   findEnumNameConversions,
   findUnexplainedSuppressWarnings,
+  isCpdMarkerTarget,
   isEnumNameTarget,
   isSuppressWarningsTarget,
 } from './java-rules.mjs'
@@ -241,22 +243,118 @@ describe('name() の変換の検査の境界', () => {
   })
 })
 
+describe('CPD-OFF と CPD-ON の対と理由の検査', () => {
+  const lines = (text) => findCpdMarkerViolations(text).map((hit) => hit.line)
+
+  test('理由のある // CPD-OFF と // CPD-ON の対は、1 組も順に並んだ 2 組も見つけない', () => {
+    const text = ['// CPD-OFF 理由 1', 'a();', '// CPD-ON', '// CPD-OFF 理由 2', 'b();', '// CPD-ON'].join('\n')
+    assert.deepEqual(findCpdMarkerViolations(text), [])
+  })
+
+  test('字下げした行コメントと、メソッドの連鎖の途中の行の // CPD-ON は見つけない', () => {
+    const text = ['    // CPD-OFF 理由', '    given()', '        .when()', '        // CPD-ON', '        .then();'].join('\n')
+    assert.deepEqual(findCpdMarkerViolations(text), [])
+  })
+
+  test('改行が CRLF のファイルでも、対を見つけない。理由のない行は見つける', () => {
+    assert.deepEqual(findCpdMarkerViolations(['// CPD-OFF 理由', 'a();', '// CPD-ON', ''].join('\r\n')), [])
+    // 理由のない CPD-OFF は対に数えないので、対応する CPD-ON も、CPD-OFF のない CPD-ON として見つける
+    assert.deepEqual(lines(['// CPD-OFF ', 'a();', '// CPD-ON', ''].join('\r\n')), [1, 3])
+  })
+
+  test('文字列とテキストブロックの中の CPD-OFF は数えない', () => {
+    const text = ['String a = "// CPD-OFF 理由";', 'String b = """', '// CPD-OFF 理由', '""";'].join('\n')
+    assert.deepEqual(findCpdMarkerViolations(text), [])
+  })
+
+  test('理由のない // CPD-OFF（理由が空、半角の空白だけ）を見つける', () => {
+    assert.deepEqual(lines(['// CPD-OFF', '// CPD-OFF   ', 'int x;'].join('\n')), [1, 2])
+  })
+
+  test('理由が全角の空白だけの // CPD-OFF は、理由がないとみなして見つける', () => {
+    assert.deepEqual(lines(['// CPD-OFF 　　', 'int x;'].join('\n')), [1])
+  })
+
+  test('閉じない CPD-OFF を、CPD-OFF の行で見つける', () => {
+    assert.deepEqual(lines(['int x;', '// CPD-OFF 理由', 'a();'].join('\n')), [2])
+  })
+
+  test('CPD-OFF のない CPD-ON を見つける', () => {
+    assert.deepEqual(lines(['// CPD-ON', '// CPD-OFF 理由', '// CPD-ON', '// CPD-ON'].join('\n')), [1, 4])
+  })
+
+  test('CPD-OFF の中の CPD-OFF を見つける', () => {
+    assert.deepEqual(lines(['// CPD-OFF 理由', '// CPD-OFF 理由', '// CPD-ON'].join('\n')), [2])
+  })
+
+  test('/* CPD-OFF 理由 */ や Javadoc の中の行は、許可する形でないので見つける', () => {
+    const text = ['/* CPD-OFF 理由 */', '/**', ' * CPD-OFF 理由', ' */', '/*', '// CPD-OFF 理由', '*/', '// CPD-ON'].join('\n')
+    assert.deepEqual(lines(text), [1, 3, 6, 8])
+  })
+
+  test('//CPD-OFF 理由（空白なし）と // CPD-OFF：理由 を見つける', () => {
+    assert.deepEqual(lines(['//CPD-OFF 理由', '// CPD-OFF：理由'].join('\n')), [1, 2])
+  })
+
+  test('小文字の // cpd-off 理由 と // cpd-on を見つける', () => {
+    assert.deepEqual(lines(['// cpd-off 理由', 'a();', '// cpd-on'].join('\n')), [1, 3])
+  })
+
+  test('Javadoc や説明の文の途中の CPD-OFF を見つける', () => {
+    const text = ['/** CPD-OFF で重複の検査を止める。 */', '// ここで CPD-OFF を使う', 'int x;'].join('\n')
+    assert.deepEqual(lines(text), [1, 2])
+  })
+
+  test('コードの後ろの行末の // CPD-OFF 理由 を見つける', () => {
+    assert.deepEqual(lines(['a(); // CPD-OFF 理由', 'int x;'].join('\n')), [1])
+  })
+
+  test('後ろに文のある // CPD-ON を見つける', () => {
+    // 後ろに文のある CPD-ON は対に数えないので、CPD-OFF も閉じないものとして見つける
+    assert.deepEqual(lines(['// CPD-OFF 理由', '// CPD-ON ここまで'].join('\n')), [1, 2])
+  })
+
+  test('1 行に 2 つあれば、2 つ目を見つける', () => {
+    assert.deepEqual(lines(['// CPD-OFF 理由 CPD-OFF 別の理由', '// CPD-ON'].join('\n')), [1])
+  })
+
+  test('違反の種類が分かる kind と、行の文字を返す', () => {
+    const hits = findCpdMarkerViolations('// CPD-OFF')
+    assert.equal(hits.length, 1)
+    assert.equal(hits[0].text, '// CPD-OFF')
+    assert.ok(hits[0].kind.length > 0)
+  })
+
+  test('テストのソースセット（test、integrationTest、testFixtures）の .java だけを対象にする', () => {
+    const base = 'backend/ecsite/src'
+    for (const set of ['test', 'integrationTest', 'testFixtures']) {
+      assert.equal(isCpdMarkerTarget(`${base}/${set}/java/com/ecsite/Foo.java`), true)
+    }
+    assert.equal(isCpdMarkerTarget(`${base}/main/java/com/ecsite/Foo.java`), false)
+    assert.equal(isCpdMarkerTarget(`${base}/test/resources/a.yml`), false)
+    assert.equal(isCpdMarkerTarget('backend/ecsite/build/generated-sources/Foo.java'), false)
+  })
+})
+
 describe('script として実行する', () => {
   const script = fileURLToPath(new URL('./java-rules.mjs', import.meta.url))
   const main = 'backend/ecsite/src/main/java/com/ecsite/Foo.java'
+  const testSource = 'backend/ecsite/src/test/java/com/ecsite/EmptyTest.java'
 
   /**
    * 一時の Git のリポジトリにファイルを置いて、script を実行する。
    *
    * @param {Record<string, string>} files リポジトリのルートからのパスと内容
+   * @param {{ withTestSource?: boolean }} [options] withTestSource が false なら、検査の対象のテストのソースを加えない
    * @returns {import('node:child_process').SpawnSyncReturns<string>} 実行の結果
    */
-  function run(files) {
+  function run(files, { withTestSource = true } = {}) {
     const dir = mkdtempSync(path.join(tmpdir(), 'java-rules-'))
     const env = withoutGitEnv()
     try {
       spawnSync('git', ['init', '-q'], { cwd: dir, env })
-      for (const [file, text] of Object.entries(files)) {
+      const all = withTestSource ? { [testSource]: 'class Empty {}\n', ...files } : files
+      for (const [file, text] of Object.entries(all)) {
         mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
         writeFileSync(path.join(dir, file), text)
       }
@@ -296,9 +394,30 @@ describe('script として実行する', () => {
   })
 
   test('対象のファイルが 0 件なら、理由を出して終了コード 2 で終わる（lib の exitIfNoFiles）', () => {
-    const result = run({ 'README.md': '@SuppressWarnings\n' })
+    const result = run({ 'README.md': '@SuppressWarnings\n' }, { withTestSource: false })
     assert.equal(result.status, 2, result.stdout)
     assert.match(result.stdout, /1 件も見つからない/)
     assert.doesNotMatch(result.stdout, /違反：/)
+  })
+
+  test('CPD-OFF の対象のファイル（テストのソース）だけが 0 件でも、理由を出して終了コード 2 で終わる', () => {
+    const result = run({ [main]: 'int x;\n' }, { withTestSource: false })
+    assert.equal(result.status, 2, result.stdout)
+    assert.match(result.stdout, /CPD-OFF の対象のファイル.*1 件も見つからない/)
+  })
+
+  test('CPD-OFF の組が 0 件でも失敗にしない', () => {
+    const result = run({})
+    assert.equal(result.status, 0, result.stdout)
+  })
+
+  test('CPD-OFF と CPD-ON の違反は、ファイルと行と違反の種類を出し、終了コード 1 で終わる。本番のソースは見ない', () => {
+    const result = run({
+      'backend/ecsite/src/integrationTest/java/com/ecsite/FooApiTest.java': 'int x;\n// CPD-OFF\n',
+      [main]: '// CPD-ON\n',
+    })
+    assert.equal(result.status, 1, result.stdout)
+    assert.ok(result.stdout.includes('FooApiTest.java:2 CPD-OFF に理由がない：// CPD-OFF'), result.stdout)
+    assert.match(result.stdout, /バックエンドの書き方の違反：1/)
   })
 })

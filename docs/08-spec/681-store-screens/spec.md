@@ -171,7 +171,7 @@
   - 依存：T681-01-10
   - 範囲：`frontend/shared/src/ui/textarea.tsx`（新しい。管理画面の `frontend/admin/src/components/ui/textarea.tsx` から移す）、管理画面の import（`frontend/admin/src/features/inventory/components/AdjustStockForm.tsx`、`frontend/admin/src/features/order/components/CancelOrderDialog.tsx`、`frontend/admin/src/features/product/components/ProductFields.tsx`）、`frontend/store/src/features/order/components/CancellationRequestForm.tsx`
   - 確認方法：`pnpm lint` と、両方の画面のテストが通る。見た目は T681-01-13 のスクリーンショットで確認する
-- [ ] **T681-01-12** 店舗画面の構成を更新する。書くことは、失敗の知らせ方、支払のサーバーアクション、確認の画面、エラーの画面、ログアウト、キャッシュ、認証のライブラリを再検討する時点。
+- [x] **T681-01-12** 店舗画面の構成を更新する。書くことは、失敗の知らせ方、支払のサーバーアクション、確認の画面、エラーの画面、ログアウト、キャッシュ、認証のライブラリを再検討する時点。
   - 依存：T681-01-11
   - 範囲：`docs/02-設計/apps/store.md`
   - 確認方法：文書の検査が通る

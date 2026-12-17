@@ -2,6 +2,7 @@
 
 import { Button } from '@ec-site/shared/ui/button'
 import { Label } from '@ec-site/shared/ui/label'
+import { Textarea } from '@ec-site/shared/ui/textarea'
 import { useTranslations } from 'next-intl'
 import { schemas } from '@/api/generated/constraints'
 import { useKeepInputsSubmit } from '@/lib/useKeepInputsSubmit'
@@ -32,12 +33,7 @@ export function CancellationRequestForm({
       <input name="orderId" type="hidden" value={orderId} />
       <div className="w-full space-y-1.5">
         <Label htmlFor="cancellation-reason">{t('reason') /* 理由 */}</Label>
-        <textarea
-          className="border-input focus-visible:border-ring focus-visible:ring-ring/50 min-h-20 w-full rounded-lg border bg-transparent px-2.5 py-2 text-sm outline-none focus-visible:ring-3"
-          id="cancellation-reason"
-          maxLength={REASON_MAX_LENGTH}
-          name="reason"
-        />
+        <Textarea id="cancellation-reason" maxLength={REASON_MAX_LENGTH} name="reason" />
         <p className="text-muted-foreground text-xs">{t('maxLength', { max: REASON_MAX_LENGTH }) /* 長さの上限 */}</p>
       </div>
       <Button disabled={pending} type="submit" variant="outline">

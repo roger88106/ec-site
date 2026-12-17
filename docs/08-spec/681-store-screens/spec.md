@@ -167,7 +167,7 @@
   - 依存：T681-01-09
   - 範囲：`frontend/store/src/app/page.tsx`、`frontend/store/src/components/ProductImage.tsx`、`frontend/store/src/features/catalog/components/ProductCard.tsx`、`frontend/store/src/api/client.ts`
   - 確認方法：T681-01-09 のテストが通る
-- [ ] **T681-01-11** 複数行の入力欄のコンポーネントを共有パッケージに移し、キャンセルの理由の入力欄で使う（決定 10）。
+- [x] **T681-01-11** 複数行の入力欄のコンポーネントを共有パッケージに移し、キャンセルの理由の入力欄で使う（決定 10）。
   - 依存：T681-01-10
   - 範囲：`frontend/shared/src/ui/textarea.tsx`（新しい。管理画面の `frontend/admin/src/components/ui/textarea.tsx` から移す）、管理画面の import（`frontend/admin/src/features/inventory/components/AdjustStockForm.tsx`、`frontend/admin/src/features/order/components/CancelOrderDialog.tsx`、`frontend/admin/src/features/product/components/ProductFields.tsx`）、`frontend/store/src/features/order/components/CancellationRequestForm.tsx`
   - 確認方法：`pnpm lint` と、両方の画面のテストが通る。見た目は T681-01-13 のスクリーンショットで確認する

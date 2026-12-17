@@ -1,12 +1,12 @@
 import { flattenTree } from '@ec-site/shared/lib/categoryTree'
 import { Input } from '@ec-site/shared/ui/input'
+import { Textarea } from '@ec-site/shared/ui/textarea'
 import { Controller, useFormContext } from 'react-hook-form'
 import { useTranslations } from 'use-intl'
 import { $api } from '@/api/client'
 import { LabeledCheckbox } from '@/components/LabeledCheckbox'
 import { OptionSelect } from '@/components/OptionSelect'
 import { Field, FieldError, FieldLabel, FieldSet } from '@/components/ui/field'
-import { Textarea } from '@/components/ui/textarea'
 import type { ProductFieldsValues } from '@/features/product/product'
 import { formatRate } from '@/lib/rate'
 

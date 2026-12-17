@@ -149,7 +149,7 @@
   - 依存：T681-01-05
   - 範囲：`frontend/store/src/actions/order.ts`、`frontend/store/src/components/PayForm.tsx`、`frontend/store/src/features/order/components/PaymentSection.tsx`、`frontend/store/src/features/order/components/CancellationSection.tsx`、`frontend/store/src/features/order/components/CancellationRequestForm.tsx`、`frontend/store/src/features/checkout/components/PendingOrdersConfirmation.tsx`、`frontend/store/src/app/orders/[orderId]/page.tsx`
   - 確認方法：T681-01-05 のテストと、今のテストが通る
-- [ ] **T681-01-07** [テスト] エラーの画面のテストを書き、失敗することを確認する（AC-681-5〜7）。
+- [x] **T681-01-07** [テスト] エラーの画面のテストを書き、失敗することを確認する（AC-681-5〜7）。
   - 依存：T681-01-06
   - 範囲：`frontend/store/src/app/error.test.tsx`（新しい）、`frontend/store/src/app/global-error.test.tsx`（新しい）
   - 確認方法：テストが失敗する

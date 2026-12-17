@@ -3,6 +3,7 @@
 // - 全てのソースセットで、@SuppressWarnings の直前の行に、理由を // のコメントで書く。間にある他の注釈の行は飛ばし、Javadoc だけでは違反にする
 // - テストのソース（test、integrationTest、testFixtures）で、コメントの中の CPD-OFF と CPD-ON を、「// CPD-OFF <理由>」か「// CPD-ON」だけを書いた行にし、対にする。閉じない CPD-OFF、CPD-OFF のない CPD-ON、CPD-OFF の中の CPD-OFF は違反。
 //   囲み忘れや閉じ忘れで、重複の検査（CPD）が見るコードの範囲が意図と変わらないようにするため
+// - テストのソースで、@SuppressWarnings の値に CPD-START か CPD-END を書かない（大文字と小文字は区別しない）。PMD の CPD は、この 2 つの値でも範囲を検査から外すため。注釈の中の文字列だけを見る
 //
 // コメントの中は、@SuppressWarnings と name() の規則では読まない。この 2 つの規則は、クラスファイルに残らないもの（引数の式、ソースだけの注釈）を見るので、ArchUnit で書けない。
 // 列挙型を名前の文字列から変換する場所は ArchUnit（EnumStringConversionTest）が、JSpecify 以外の Nullable は Checkstyle が確認する。
@@ -10,6 +11,7 @@
 // 失敗したとき：名前の集合が同じ列挙は com.ecsite.common.conversion.EnumConversion.byName で、違う列挙は switch 式で変換する。@SuppressWarnings の直前の行に、なぜ抑えてよいかを // で書く。CPD-OFF は、「// CPD-OFF <理由>」だけを書いた行にする（CPD-OFF の前と後ろは半角の空白）。
 // 範囲の終わりに「// CPD-ON」だけの行を書く。コードの後ろの行末、ブロックコメント、文の途中には書かない。
 // 1 行に CPD-OFF と CPD-ON を 2 つ以上書かない（理由の文の中にも書かない）。
+// 重複の検査を止めるときは、@SuppressWarnings の CPD-START・CPD-END でなく、// CPD-OFF と // CPD-ON を使う。
 //
 // 除外：name() の規則は、共通の変換のメソッドのファイル（ENUM_CONVERSION_FILE）だけを除く
 //
@@ -34,6 +36,15 @@ const CPD_SOURCE = /^backend\/ecsite\/src\/(?:test|integrationTest|testFixtures)
 
 /** コメントの中の CPD-OFF と CPD-ON（大文字と小文字を区別しない） */
 const CPD_MARKER = /CPD-(?:OFF|ON)/gi
+
+/** CPD の語のどれか（語がないソースを早く返す判定に使う。大文字と小文字を区別しない） */
+const CPD_ANY = /CPD-(?:OFF|ON|START|END)/i
+
+/** 注釈の引数の中の、CPD の範囲を外す値（大文字と小文字を区別しない） */
+const CPD_RANGE_VALUE = /CPD-(?:START|END)/i
+
+/** Java の文字列のリテラル（エスケープを含む） */
+const STRING_LITERAL = /"(?:[^"\\\r\n]|\\.)*"/g
 
 /** 許可する形の、CPD-OFF・CPD-ON より前の部分（字下げと // と空白 1 つだけ） */
 const CPD_LINE_HEAD = /^[ \t]*\/\/ $/
@@ -202,7 +213,46 @@ export function isEnumNameTarget(file) {
  * @returns {{ line: number, text: string, kind: string }[]} 見つけた行
  */
 export function findCpdMarkerViolations(text) {
-  // ほとんどのソースには CPD-OFF も CPD-ON もないので、ないときはコメントを読む処理を省く
+  // ほとんどのソースには CPD の語がないので、ないときは読む処理を省く
+  if (text.search(CPD_ANY) < 0) return []
+  return [...findCommentMarkerViolations(text), ...findCpdRangeSuppressions(text)].sort((a, b) => a.line - b.line)
+}
+
+/**
+ * @SuppressWarnings の値に CPD-START か CPD-END がある注釈を探す。
+ *
+ * 注釈の引数の中の文字列だけを見る。注釈の外の文字列とコメントは見ない。
+ * 1 つの値、波括弧の並び、value = の形、改行を挟んだ形、@java.lang.SuppressWarnings の形を見つける。
+ *
+ * @param {string} text ソース
+ * @returns {{ line: number, text: string, kind: string }[]} 見つけた行（注釈の始まりの行）
+ */
+function findCpdRangeSuppressions(text) {
+  const code = stripJavaComments(text)
+  const lines = text.split('\n')
+  const lineOf = createLineLocator(text)
+  const hits = []
+  for (const match of code.matchAll(SUPPRESS_WARNINGS)) {
+    let open = match.index + match[0].length
+    while (open < code.length && /\s/.test(code[open])) open += 1
+    if (code[open] !== '(') continue
+    const argument = code.slice(open + 1, closingParen(code, open, { regex: false }))
+    const values = argument.match(STRING_LITERAL) ?? []
+    if (!values.some((value) => CPD_RANGE_VALUE.test(value))) continue
+    const line = lineOf(match.index)
+    const kind = '@SuppressWarnings の CPD-START・CPD-END で、注釈で重複の検査を止めている'
+    hits.push({ line, text: lines[line - 1].replace(/\r$/, '').trim(), kind })
+  }
+  return hits
+}
+
+/**
+ * コメントの中の CPD-OFF と CPD-ON の違反を探す。
+ *
+ * @param {string} text ソース
+ * @returns {{ line: number, text: string, kind: string }[]} 見つけた行
+ */
+function findCommentMarkerViolations(text) {
   if (text.search(CPD_MARKER) < 0) return []
   const lineOf = createLineLocator(text)
   const hits = []

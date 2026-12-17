@@ -38,7 +38,7 @@
 |--------|----------|------------|
 | `MockShipmentQuery` | `shipping/infrastructure/mock/` | mock の物流の画面だけが使う問い合わせ。`persistence/` に置くと、本番で使うクラスと区別しにくくなる |
 
-`TokenAccessTest` と `SchemaOwnershipTest` が 2 つの表を読むので、表の書式を変えない。1 列目と 2 列目は、バッククォートで囲んだ 1 つの名前にする。2 列目は、`com.ecsite.` と `module.` を除いたパッケージの名前を `/` で区切り、末尾に `/` を付ける。
+`TokenAccessTest` と `SchemaOwnershipTest` が 2 つの表を読むので、表の書式を変えない。1 列目と 2 列目は、バッククォートで囲んだ 1 つの名前にし、理由の列は空にしない。2 列目は、`com.ecsite.` と `module.` を除いたパッケージの名前を `/` で区切り、末尾に `/` を付ける。
 
 ※1：会員の ID を読むだけのために、腐敗防止層の port と実装の組をモジュールごとに作らないため。presentation 層に限るのは、他のモジュールの `api/` の規則だけでは、application 層が directory を経てリクエストの会員 ID を得る形を防げないため。
 
@@ -48,7 +48,7 @@
 
 - 層の間の依存：依存の表の組と表にない依存、`api/` の interface と外からの実装・継承、domain のパッケージの循環は自動（ArchUnit）。presentation が依存する domain をエラーの定義と値の型に限ることはレビュー（集約に依存しないことは次の行で自動）
 - 参照の service が返す型：presentation が集約に依存しないことは自動（ArchUnit）、外部の呼び出しの前の読み取りの置き場所はレビュー
-- 公開の API：`api/` が application を通すか domain を直接呼ぶかの選び方はレビュー。依存の向き（application が `api` に、`api/` が application の `port/` に依存しないこと）は自動（`LayerDependencyTest`）
+- 公開の API：`api/` が application を通すか domain を直接呼ぶかの選び方はレビュー。依存の向き（application が `api` に、`api/` と `event/` が application の `port/` に依存しないこと）は自動（`LayerDependencyTest`）
 - 転送だけのメソッド：転送だけのメソッドを理由に層を飛ばしていないことはレビュー
 - `vo/` の型と entity の置き場所：レビュー
 - イベントの置き場所と送り出し：レベル A の application が送り出さないことは自動（ArchUnit）。infrastructure が `publishEvent` を直接呼ばないことは自動（`EventPublishingTest`）。置き場所はレビュー

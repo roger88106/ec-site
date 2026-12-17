@@ -76,7 +76,10 @@ public final class RuleTables {
      * @param header      表の見出しの行の、全ての列の名前
      * @param nameColumns 名前の列の数（先頭から数える）
      * @return 行ごとの列の値（名前の列はバッククォートを除く。ほかの列はそのまま）
-     * @throws IllegalStateException 節か表が見つからないとき、行が 0 件のとき、名前の列が名前の形でない行があるとき
+     * @throws IllegalStateException 次のとき。
+     *                               節か表が見つからない。行が 0 件。名前の列が名前の形でない行がある。
+     *                               セルの数が見出しの行と違う行か、空のセルがある行がある。
+     *                               表の最後の行の直後に、空行でも見出しでもない行が続く（字下げした行と、先頭の {@code |} を省いた行）。
      */
     public static List<List<String>> read(List<String> lines, String sectionName, List<String> header, int nameColumns) {
         Pattern heading = Pattern.compile("^#{1,6} (?:[\\d.]+\\s+)?" + Pattern.quote(sectionName) + "\\s*$");
@@ -90,7 +93,7 @@ public final class RuleTables {
         }
         List<List<String>> rows = new ArrayList<>();
         for (String line : table) {
-            rows.add(parseRow(line, nameColumns));
+            rows.add(parseRow(line, nameColumns, header.size()));
         }
         if (rows.isEmpty()) {
             throw new IllegalStateException("表の行が 0 件: " + sectionName + " の見出しの行 " + header);
@@ -208,6 +211,9 @@ public final class RuleTables {
             }
             List<String> table = section.subList(index, end);
             if (splitCells(table.get(0)).equals(header)) {
+                if (end < section.size() && !section.get(end).isBlank()) {
+                    throw new IllegalStateException("表の直後に、空行でも見出しでもない行が続く（字下げした行か、先頭の | を省いた行）: " + section.get(end));
+                }
                 int bodyStart = table.size() > 1 && SEPARATOR_ROW.matcher(table.get(1)).matches() ? 2 : 1;
                 return table.subList(bodyStart, table.size());
             }
@@ -226,12 +232,16 @@ public final class RuleTables {
     }
 
     /**
-     * 表の 1 行をセルに分け、名前の列のバッククォートを除く。名前の形でなければ、行を示して失敗にする。
+     * 表の 1 行をセルに分け、名前の列のバッククォートを除く。
+     * セルの数が見出しの行と違うとき、空のセルがあるとき、名前の形でないときは、行を示して失敗にする。
      */
-    private static List<String> parseRow(String line, int nameColumns) {
+    private static List<String> parseRow(String line, int nameColumns, int columns) {
         List<String> cells = new ArrayList<>(splitCells(line));
-        if (cells.size() < nameColumns) {
-            throw new IllegalStateException("名前の列が足りない行: " + line);
+        if (cells.size() != columns) {
+            throw new IllegalStateException("セルの数が見出しの行（" + columns + " 列）と違う行: " + line);
+        }
+        if (cells.stream().anyMatch(String::isEmpty)) {
+            throw new IllegalStateException("空のセルがある行: " + line);
         }
         for (int column = 0; column < nameColumns; column++) {
             Matcher name = NAME_CELL.matcher(cells.get(column));

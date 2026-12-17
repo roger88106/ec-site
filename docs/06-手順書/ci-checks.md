@@ -20,7 +20,7 @@ CI の検査の script（`scripts/ci/`）の一覧と、検査ごとの注。検
 | `ignored-tracked` | 追跡しているファイルが、リポジトリの `.gitignore` で除外の対象になっていないことを確認する |
 | `ja-text` | 使わない語（error）がないことを確認する。文脈で決める語と文体の型は、`--warning` で一覧にする |
 | `ja-text`（`--changed`） | `develop` から分けた後に追加した行の長い文、読点の多い文、長い表のセルを、注釈の形で示す（失敗にしない） |
-| `java-rules` | 本番のソースで、共通の変換のメソッドの外では列挙型の変換に name() を渡さないこと、@SuppressWarnings に理由があること、テストのソースの `CPD-OFF`・`CPD-ON` が決めた形と対になっていることを確認する |
+| `java-rules` | 列挙型の変換に name() を渡さないこと、@SuppressWarnings に理由があること、テストのソースの `CPD-OFF`・`CPD-ON` の形と対、注釈で重複の検査を止めていないことを確認する |
 | `local-ports` | ローカルのポートの一覧（`ports.json`）と、compose・script・文書・設定のポートが食い違わないことを確認する |
 | `message-comments` | 文言をキーで引く呼び出しに、表示する内容のコメントがあることを確認する |
 | `migrations` | 適用済みのマイグレーションを、変更・削除・改名していないことを確認する |

@@ -12,6 +12,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("example-static-class-constant")
 public record StaticClassConstantProperties(String value) {
 
+    /**
+     * static の定数に持つ、自前の class の型の値
+     */
     static final Item DEFAULT_ITEM = new Item();
 
     /**

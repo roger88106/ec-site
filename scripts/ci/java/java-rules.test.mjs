@@ -343,6 +343,55 @@ describe('CPD-OFF と CPD-ON の対と理由の検査', () => {
     assert.match(hits[0].kind, /CPD-OFF に理由がない/)
   })
 
+  describe('@SuppressWarnings の CPD-START と CPD-END', () => {
+    const forms = {
+      '1 つの値（CPD-START）': '@SuppressWarnings("CPD-START")',
+      '1 つの値（CPD-END）': '@SuppressWarnings("CPD-END")',
+      '小文字': '@SuppressWarnings("cpd-start")',
+      '波括弧で並べた形': '@SuppressWarnings({"unchecked", "CPD-END"})',
+      'value = の形': '@SuppressWarnings(value = "CPD-START")',
+      'value = と波括弧': '@SuppressWarnings(value = {"CPD-START"})',
+      '改行を挟んだ形': '@SuppressWarnings(\n    {"unchecked",\n     "CPD-END"})',
+      '@java.lang.SuppressWarnings': '@java.lang.SuppressWarnings("CPD-START")',
+    }
+    for (const [name, annotation] of Object.entries(forms)) {
+      test(`${name}を見つけ、注釈で重複の検査を止めたことが分かる kind を返す`, () => {
+        const hits = findCpdMarkerViolations(`class A {\n  ${annotation}\n  void f() {}\n}\n`)
+        assert.equal(hits.length, 1)
+        assert.equal(hits[0].line, 2)
+        assert.match(hits[0].kind, /@SuppressWarnings/)
+        assert.match(hits[0].kind, /重複の検査を止めている/)
+      })
+    }
+
+    test('他の値だけの注釈は見つけない', () => {
+      assert.deepEqual(findCpdMarkerViolations('@SuppressWarnings("unchecked")\nclass A {}\n'), [])
+      assert.deepEqual(findCpdMarkerViolations('@SuppressWarnings({"unchecked", "rawtypes"})\nclass A {}\n'), [])
+    })
+
+    test('注釈の外の文字列とコメントの CPD-START は見つけない', () => {
+      const text = [
+        'class A {',
+        '  String a = "CPD-START";',
+        '  // @SuppressWarnings("CPD-END")',
+        '  /* @SuppressWarnings("CPD-START") */',
+        '  @SuppressWarnings("unchecked")',
+        '  String b = "CPD-END";',
+        '}',
+      ].join('\n')
+      assert.deepEqual(findCpdMarkerViolations(text), [])
+    })
+
+    test('注釈の後ろの文字列は、同じ行にあっても見ない', () => {
+      assert.deepEqual(findCpdMarkerViolations('@SuppressWarnings("unchecked") String a = "CPD-START";\n'), [])
+    })
+
+    test('CPD-OFF の違反と一緒でも、両方を行の順に返す', () => {
+      const text = ['// CPD-OFF', '@SuppressWarnings("CPD-END")', 'class A {}'].join('\n')
+      assert.deepEqual(lines(text), [1, 2])
+    })
+  })
+
   test('テストのソースセット（test、integrationTest、testFixtures）の .java だけを対象にする', () => {
     const base = 'backend/ecsite/src'
     for (const set of ['test', 'integrationTest', 'testFixtures']) {

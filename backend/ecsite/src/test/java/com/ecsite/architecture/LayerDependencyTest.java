@@ -13,6 +13,8 @@ import com.ecsite.architecture.sample.layerdeps.module.sample.application.port.S
 import com.ecsite.architecture.sample.layerdeps.module.sample.application.port.SampleQueryPort;
 import com.ecsite.architecture.sample.layerdeps.module.sample.domain.DomainToApplication;
 import com.ecsite.architecture.sample.layerdeps.module.sample.domain.SampleDomain;
+import com.ecsite.architecture.sample.layerdeps.module.sample.event.EventWithApplicationModel;
+import com.ecsite.architecture.sample.layerdeps.module.sample.event.EventWithPortRow;
 import com.ecsite.architecture.sample.layerdeps.module.sample.extra.ExtraLayerClass;
 import com.ecsite.architecture.sample.layerdeps.module.sample.infrastructure.InfrastructureToPort;
 import com.ecsite.architecture.sample.layerdeps.module.sample.infrastructure.InfrastructureToService;
@@ -78,7 +80,7 @@ class LayerDependencyTest {
      */
     private static final Map<String, List<AllowedTarget>> ALLOWED_LAYER_DEPENDENCIES = Map.of(
             "api", List.of(AllowedTarget.except("application", "port"), AllowedTarget.whole("domain"), AllowedTarget.whole("event")),
-            "event", List.of(AllowedTarget.whole("application"), AllowedTarget.whole("domain")),
+            "event", List.of(AllowedTarget.except("application", "port"), AllowedTarget.whole("domain")),
             "presentation", List.of(AllowedTarget.except("application", "port"), AllowedTarget.whole("domain")),
             "application", List.of(AllowedTarget.whole("domain"), AllowedTarget.whole("event")),
             "domain", List.of(AllowedTarget.whole("event")),
@@ -99,7 +101,7 @@ class LayerDependencyTest {
      */
     private static final Class<?>[] ALLOWED_LAYER_EXAMPLES = {
             ApiToApplication.class, ApiToApplicationModel.class, ApiToDomainPort.class, SampleService.class, SamplePort.class, SampleProperties.class,
-            InfrastructureToPort.class, SampleDomain.class};
+            InfrastructureToPort.class, SampleDomain.class, EventWithApplicationModel.class};
 
     // ============================== テスト ==============================
 
@@ -198,6 +200,8 @@ class LayerDependencyTest {
                 Arguments.of(Named.of("presentation → application.port", PresentationToPort.class), SamplePort.class),
                 Arguments.of(Named.of("api → application.port の入れ子の型", ApiWithPortParameter.class), SampleQueryPort.Row.class),
                 Arguments.of(Named.of("api/model の型の一覧の項目 → application.port の入れ子の型", ApiModelWithPortRows.class),
+                        SampleQueryPort.Row.class),
+                Arguments.of(Named.of("event の型の項目 → application.port の入れ子の型", EventWithPortRow.class),
                         SampleQueryPort.Row.class));
     }
 

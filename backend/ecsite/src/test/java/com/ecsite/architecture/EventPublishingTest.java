@@ -150,7 +150,10 @@ class EventPublishingTest {
      * @return 違反の詳細
      */
     private static List<String> exampleDetails() {
-        JavaClasses examples = new ClassFileImporter().importPackages(EXAMPLE_MODULE_PACKAGE);
+        JavaClasses examples = new ClassFileImporter().importClasses(
+                ServiceCallsPublishEvent.class, ServicePassesMethodReference.class, CallsPublishEventOutsidePersistence.class,
+                CallsContextPublishEvent.class, CallsPublishApplicationEvent.class, CallsPublishEvent.class,
+                PassesMethodReference.class, PassesPublisherToDomainEvents.class);
         return rule(EXAMPLE_MODULE_PACKAGE).evaluate(examples).getFailureReport().getDetails();
     }
 

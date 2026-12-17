@@ -3,6 +3,7 @@ package com.ecsite.architecture;
 import com.ecsite.architecture.sample.jooquse.module.sample.application.ApplicationUsesJooq;
 import com.ecsite.architecture.sample.jooquse.module.sample.infrastructure.persistence.PersistenceUsesJooq;
 import com.ecsite.support.ProductionClasses;
+import com.ecsite.support.RuleTables;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -171,6 +172,16 @@ class SchemaOwnershipTest {
                     .anyMatch(dependency -> dependency.getTargetClass().getPackageName().startsWith("org.jooq"));
             assertThat(used).as(exception).isTrue();
         }
+    }
+
+    @Test
+    @DisplayName("jOOQ の置き場所の例外の一覧は、バックエンドの書き方の「標準の構成」の例外の表と、クラスと置き場所が一致する")
+    void jooqExceptionsMatchTable() {
+        // 準備：文書の表の行
+        List<List<String>> table = RuleTables.standardStructureExceptions("クラス");
+
+        // 操作と確認：一覧と表に食い違いがない
+        assertThat(RuleTables.exceptionMismatches(JOOQ_EXCEPTIONS, table)).isEmpty();
     }
 
     // ============================== 準備の補助 ==============================

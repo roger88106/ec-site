@@ -8,6 +8,7 @@ import com.ecsite.common.security.CurrentOperator;
 import com.ecsite.common.security.CurrentToken;
 import com.ecsite.module.member.api.CurrentMemberIds;
 import com.ecsite.support.ProductionClasses;
+import com.ecsite.support.RuleTables;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -112,6 +113,16 @@ class TokenAccessTest {
                     .anyMatch(dependency -> TOKEN_ACCESSORS.contains(dependency.getTargetClass().getName()));
             assertThat(used).as(exception).isTrue();
         }
+    }
+
+    @Test
+    @DisplayName("token の取り出しを使う許可の一覧は、バックエンドの書き方の「標準の構成」の例外の表と、クラスと置き場所が一致する")
+    void tokenAccessExceptionsMatchTable() {
+        // 準備：文書の表の行
+        List<List<String>> table = RuleTables.standardStructureExceptions("呼び出し元");
+
+        // 操作と確認：一覧と表に食い違いがない
+        assertThat(RuleTables.exceptionMismatches(TOKEN_ACCESS_EXCEPTIONS, table)).isEmpty();
     }
 
     // ============================== 準備の補助 ==============================

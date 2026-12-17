@@ -1,11 +1,16 @@
 package com.ecsite.architecture;
 
 import com.ecsite.architecture.sample.layerdeps.module.sample.api.ApiToApplication;
+import com.ecsite.architecture.sample.layerdeps.module.sample.api.ApiToApplicationModel;
+import com.ecsite.architecture.sample.layerdeps.module.sample.api.ApiToDomainPort;
 import com.ecsite.architecture.sample.layerdeps.module.sample.api.ApiToPresentation;
+import com.ecsite.architecture.sample.layerdeps.module.sample.api.ApiWithPortParameter;
+import com.ecsite.architecture.sample.layerdeps.module.sample.api.model.ApiModelWithPortRows;
 import com.ecsite.architecture.sample.layerdeps.module.sample.application.ApplicationToApi;
 import com.ecsite.architecture.sample.layerdeps.module.sample.application.SampleProperties;
 import com.ecsite.architecture.sample.layerdeps.module.sample.application.SampleService;
 import com.ecsite.architecture.sample.layerdeps.module.sample.application.port.SamplePort;
+import com.ecsite.architecture.sample.layerdeps.module.sample.application.port.SampleQueryPort;
 import com.ecsite.architecture.sample.layerdeps.module.sample.domain.DomainToApplication;
 import com.ecsite.architecture.sample.layerdeps.module.sample.domain.SampleDomain;
 import com.ecsite.architecture.sample.layerdeps.module.sample.extra.ExtraLayerClass;
@@ -72,7 +77,7 @@ class LayerDependencyTest {
      * {@code ModuleRoleTest} が確認するので、ここでは domain の全体を許す。
      */
     private static final Map<String, List<AllowedTarget>> ALLOWED_LAYER_DEPENDENCIES = Map.of(
-            "api", List.of(AllowedTarget.whole("application"), AllowedTarget.whole("domain"), AllowedTarget.whole("event")),
+            "api", List.of(AllowedTarget.except("application", "port"), AllowedTarget.whole("domain"), AllowedTarget.whole("event")),
             "event", List.of(AllowedTarget.whole("application"), AllowedTarget.whole("domain")),
             "presentation", List.of(AllowedTarget.except("application", "port"), AllowedTarget.whole("domain")),
             "application", List.of(AllowedTarget.whole("domain"), AllowedTarget.whole("event")),
@@ -93,7 +98,7 @@ class LayerDependencyTest {
      * 層の依存の規則に合う例（表にある組だけ）のクラス
      */
     private static final Class<?>[] ALLOWED_LAYER_EXAMPLES = {
-            ApiToApplication.class, SampleService.class, SamplePort.class, SampleProperties.class,
+            ApiToApplication.class, ApiToApplicationModel.class, ApiToDomainPort.class, SampleService.class, SamplePort.class, SampleProperties.class,
             InfrastructureToPort.class, SampleDomain.class};
 
     // ============================== テスト ==============================
@@ -190,7 +195,10 @@ class LayerDependencyTest {
                 Arguments.of(Named.of("infrastructure → application の service", InfrastructureToService.class), SampleService.class),
                 Arguments.of(Named.of("domain → application", DomainToApplication.class), SampleService.class),
                 Arguments.of(Named.of("application → api", ApplicationToApi.class), ApiToApplication.class),
-                Arguments.of(Named.of("presentation → application.port", PresentationToPort.class), SamplePort.class));
+                Arguments.of(Named.of("presentation → application.port", PresentationToPort.class), SamplePort.class),
+                Arguments.of(Named.of("api → application.port の入れ子の型", ApiWithPortParameter.class), SampleQueryPort.Row.class),
+                Arguments.of(Named.of("api/model の型の一覧の項目 → application.port の入れ子の型", ApiModelWithPortRows.class),
+                        SampleQueryPort.Row.class));
     }
 
     // ============================== 規則の補助 ==============================

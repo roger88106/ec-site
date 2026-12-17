@@ -145,7 +145,7 @@
   - 依存：T681-01-04
   - 範囲：`frontend/store/src/app/orders/[orderId]/page.test.tsx`、`frontend/store/src/app/checkout/pending-orders/page.test.tsx`、`frontend/store/src/features/checkout/components/PendingOrdersConfirmation.test.tsx`、`frontend/store/src/actions/order.test.ts`
   - 確認方法：AC-681-1、AC-681-2、AC-681-4 のテストが失敗する
-- [ ] **T681-01-06** 失敗の文を残す実装（AC-681-1〜4）。
+- [x] **T681-01-06** 失敗の文を残す実装（AC-681-1〜4）。
   - 依存：T681-01-05
   - 範囲：`frontend/store/src/actions/order.ts`、`frontend/store/src/components/PayForm.tsx`、`frontend/store/src/features/order/components/PaymentSection.tsx`、`frontend/store/src/features/order/components/CancellationSection.tsx`、`frontend/store/src/features/order/components/CancellationRequestForm.tsx`、`frontend/store/src/features/checkout/components/PendingOrdersConfirmation.tsx`、`frontend/store/src/app/orders/[orderId]/page.tsx`
   - 確認方法：T681-01-05 のテストと、今のテストが通る

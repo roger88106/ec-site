@@ -5,8 +5,8 @@ import Link from 'next/link'
 import { useTranslations } from 'next-intl'
 import type { Order } from '@/api/types'
 import { OrderLineList } from '@/components/OrderLineList'
-import { PayForm } from '@/components/PayForm'
 import { NewOrderForm } from '@/features/checkout/components/NewOrderForm'
+import { PendingOrderPayForm } from '@/features/checkout/components/PendingOrderPayForm'
 
 /**
  * 支払待ちの注文の確認
@@ -66,13 +66,7 @@ export function PendingOrdersConfirmation({
             <p className="text-right font-semibold tabular-nums">
               {t('total', { total: formatYen(order.amounts.total) }) /* 総額 */}
             </p>
-            {order.actions.pay && (
-              <PayForm
-                label={t('pay') /* 支払へ進む */}
-                orderId={order.id}
-                pendingLabel={t('paying') /* 移っています */}
-              />
-            )}
+            {order.actions.pay && <PendingOrderPayForm orderId={order.id} />}
           </li>
         ))}
       </ul>

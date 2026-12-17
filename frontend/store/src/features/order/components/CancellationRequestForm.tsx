@@ -3,10 +3,7 @@
 import { Button } from '@ec-site/shared/ui/button'
 import { Label } from '@ec-site/shared/ui/label'
 import { useTranslations } from 'next-intl'
-import { useActionState } from 'react'
-import { requestCancellation } from '@/actions/order'
 import { schemas } from '@/api/generated/constraints'
-import { ActionError } from '@/components/ActionError'
 import { useKeepInputsSubmit } from '@/lib/useKeepInputsSubmit'
 
 /** 理由の長さの上限 */
@@ -17,10 +14,19 @@ const REASON_MAX_LENGTH = schemas.RequestOrderCancellationRequest.reason.maxLeng
  *
  * 理由は任意。申請は 1 つの注文に 1 回だけなので、送る前に確認する。
  */
-export function CancellationRequestForm({ orderId }: { orderId: string }) {
+export function CancellationRequestForm({
+  orderId,
+  action,
+  pending,
+}: {
+  orderId: string
+  /** 申請する操作（`useActionState` が返すもの。結果は呼ぶ側が持つ） */
+  action: (formData: FormData) => void
+  /** 申請する操作の送信中か */
+  pending: boolean
+}) {
   const t = useTranslations('order.requestForm')
-  const [result, formAction, pending] = useActionState(requestCancellation, null)
-  const submit = useKeepInputsSubmit(formAction, () => window.confirm(t('confirm') /* 申請の確認 */))
+  const submit = useKeepInputsSubmit(action, () => window.confirm(t('confirm') /* 申請の確認 */))
   return (
     <form {...submit} className="flex flex-col items-start gap-3">
       <input name="orderId" type="hidden" value={orderId} />
@@ -37,7 +43,6 @@ export function CancellationRequestForm({ orderId }: { orderId: string }) {
       <Button disabled={pending} type="submit" variant="outline">
         {pending ? t('requesting') /* 申請中 */ : t('submit') /* 申請する */}
       </Button>
-      <ActionError result={result} />
     </form>
   )
 }

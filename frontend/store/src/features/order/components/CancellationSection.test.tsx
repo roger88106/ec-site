@@ -3,6 +3,9 @@ import { CancellationSection } from '@/features/order/components/CancellationSec
 import { order } from '@/test/fixtures'
 import { renderStatic } from '@/test/render'
 
+/** 申請する操作（結果の表示は欄を囲むパネルのテストで確認する） */
+const noop = () => {}
+
 /** 申請も支払もできない（API のフラグ） */
 const NO_ACTIONS = { requestCancellation: false, pay: false }
 
@@ -10,7 +13,9 @@ describe('注文のキャンセルの欄', () => {
   test('AC-155 支払期限切れでキャンセルされた注文は、そのことを示す', () => {
     const view = renderStatic(
       <CancellationSection
+        action={noop}
         contactEmail="contact@shop.example"
+        pending={false}
         order={order({
           status: 'CANCELLED',
           actions: NO_ACTIONS,
@@ -25,7 +30,9 @@ describe('注文のキャンセルの欄', () => {
   test('申請中の注文は、申請の日時と、受け付けたことを示す', () => {
     const view = renderStatic(
       <CancellationSection
+        action={noop}
         contactEmail="contact@shop.example"
+        pending={false}
         order={order({
           status: 'CANCELLATION_REQUESTED',
           actions: NO_ACTIONS,
@@ -42,7 +49,9 @@ describe('注文のキャンセルの欄', () => {
   test('申請が承認されなかった注文は、そのことと、問い合わせ先のリンクと注文番号を示す', () => {
     const view = renderStatic(
       <CancellationSection
+        action={noop}
         contactEmail="contact@shop.example"
+        pending={false}
         order={order({
           status: 'ACCEPTED',
           actions: NO_ACTIONS,
@@ -62,7 +71,9 @@ describe('注文のキャンセルの欄', () => {
   test('キャンセル済みの注文は、キャンセルされたことを示す', () => {
     const view = renderStatic(
       <CancellationSection
+        action={noop}
         contactEmail="contact@shop.example"
+        pending={false}
         order={order({
           status: 'CANCELLED',
           actions: NO_ACTIONS,
@@ -78,7 +89,9 @@ describe('注文のキャンセルの欄', () => {
     expect(() =>
       renderStatic(
         <CancellationSection
+          action={noop}
           contactEmail="contact@shop.example"
+          pending={false}
           order={order({ status: 'PENDING_PAYMENT', actions: NO_ACTIONS })}
         />,
       ),

@@ -133,7 +133,7 @@
   - 依存：T681-01-01
   - 範囲：`frontend/store/src/features/order/components/CancellationSection.test.tsx`、`frontend/store/src/actions/cart.test.ts`
   - 確認方法：テストが通る。期待値を一時的に変えて、失敗しうることを確認する
-- [ ] **T681-01-03** [テスト] ログアウトのテストを書き、知らせの Cookie が残って失敗することを確認する（AC-681-8）。
+- [x] **T681-01-03** [テスト] ログアウトのテストを書き、知らせの Cookie が残って失敗することを確認する（AC-681-8）。
   - 依存：T681-01-02
   - 範囲：`frontend/store/src/actions/auth.test.ts`（新しい）
   - 確認方法：テストが失敗する

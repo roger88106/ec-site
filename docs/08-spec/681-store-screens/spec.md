@@ -153,10 +153,11 @@
   - 依存：T681-01-06
   - 範囲：`frontend/store/src/app/error.test.tsx`（新しい）、`frontend/store/src/app/global-error.test.tsx`（新しい）
   - 確認方法：テストが失敗する
-- [ ] **T681-01-08** エラーの画面の実装（AC-681-5〜7）。
+- [x] **T681-01-08** エラーの画面の実装（AC-681-5〜7）。
   - 依存：T681-01-07
   - 範囲：`frontend/store/src/app/error.tsx`、`frontend/store/src/app/global-error.tsx`（新しい）、2 つの画面で共有する表示のコンポーネント（新しい。`frontend/store/src/components/` に置く）
   - 確認方法：T681-01-07 のテストが通る。ビルドが通る。共通のレイアウトを一時的に失敗させ、ビルドした画面で表示と再試行を確認する
+  - 結果：ビルドした画面で共通のレイアウトを一時的に失敗させた。失敗が続く間は同じ画面のままで、失敗をなくして「もう一度読み込む」を押すと、トップが表示された
 - [ ] **T681-01-09** [テスト] トップ、カードの画像、API クライアントのテストを書き、失敗することを確認する（AC-681-9、AC-681-10、NFR-681-1）。商品の詳細の画像が遅延読み込みにならないこと（決定 9）も確認する。不足しているテストとして、注文の一覧、検索、品目のあるカート、注文手続きが成立したときの画面遷移のテストも加える。決定 9 と不足の分は、今の振る舞いを固定するテストで、初めから通る。
   - 依存：T681-01-08
   - 範囲：`frontend/store/src/app/page.test.tsx`（新しい）、`frontend/store/src/app/orders/page.test.tsx`（新しい）、`frontend/store/src/app/search/page.test.tsx`（新しい）、`frontend/store/src/app/cart/page.test.tsx`、`frontend/store/src/app/checkout/[checkoutId]/page.test.tsx`、`frontend/store/src/features/catalog/components/ProductCard.test.tsx`、`frontend/store/src/features/catalog/components/ProductShowcase.test.tsx`、`frontend/store/src/api/client.test.ts`

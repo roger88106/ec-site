@@ -1,5 +1,6 @@
 package com.ecsite.module.tax.api;
 
+import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.tax.api.model.ConsumptionTaxAmount;
 import com.ecsite.module.tax.api.model.TaxRateSchedule;
@@ -8,6 +9,7 @@ import com.ecsite.module.tax.application.TaxCategoryCommandService;
 import com.ecsite.module.tax.application.model.command.CreateTaxCategoryCommand;
 import com.ecsite.module.tax.application.model.command.ReplaceTaxRatesCommand;
 import com.ecsite.module.tax.application.model.command.ReplaceTaxRatesCommand.Rate;
+import com.ecsite.module.tax.domain.TaxErrorCode;
 import com.ecsite.support.config.IntegrationTest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -20,6 +22,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -123,7 +126,91 @@ class TaxRateApiTest {
         @DisplayName("存在しない税区分は、率が空になる")
         void returnsEmptyForUnknownCategory() {
             // 操作と確認：登録していない ID の率は空
-            assertThat(taxRateApi.rateAt(UUID.randomUUID(), APR_2027)).isEmpty();
+            assertThat(taxRateApi.rateAt(new TaxCategoryId(UUID.randomUUID()), APR_2027)).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("複数の税区分の指定した時点の率")
+    class RatesAt {
+
+        @Test
+        @DisplayName("1 件の税区分の、指定した時点の率を返す")
+        void returnsRateOfSingleCategory() {
+            // 準備：2027-04-01 に税率が変わる税区分
+            var id = createSwitchingCategory();
+
+            // 操作：切り替えの時点の率をまとめて求める
+            var rates = taxRateApi.ratesAt(List.of(id), APR_2027);
+
+            // 確認：後の率だけが入る
+            assertThat(rates).containsOnlyKeys(id);
+            assertThat(rates.get(id)).isEqualByComparingTo(AFTER_RATE);
+        }
+
+        @Test
+        @DisplayName("複数の税区分の、指定した時点の率を、税区分ごとに返す")
+        void returnsRatesOfMultipleCategories() {
+            // 準備：2027-04-01 に税率が変わる税区分と、率が変わらない税区分
+            var switching = createSwitchingCategory();
+            var fixed = createWithRates(new Rate(null, new BigDecimal("0"), null, null));
+
+            // 操作：切り替えの直前の率をまとめて求める
+            var rates = taxRateApi.ratesAt(List.of(switching, fixed), APR_2027.minusSeconds(1));
+
+            // 確認：税区分ごとに、その時点の率が入る
+            assertThat(rates).containsOnlyKeys(switching, fixed);
+            assertThat(rates.get(switching)).isEqualByComparingTo(BEFORE_RATE);
+            assertThat(rates.get(fixed)).isEqualByComparingTo(BigDecimal.ZERO);
+        }
+
+        @Test
+        @DisplayName("1 件ずつ求めた率と一致する")
+        void matchesRateAtOfEachCategory() {
+            // 準備：2027-04-01 に税率が変わる税区分と、率が変わらない税区分
+            var switching = createSwitchingCategory();
+            var fixed = createWithRates(new Rate(null, AFTER_RATE, null, null));
+
+            // 操作：切り替えの時点の率を、まとめて求めた率と 1 件ずつ求めた率を比べる
+            var rates = taxRateApi.ratesAt(List.of(switching, fixed), APR_2027);
+
+            // 確認：税区分ごとに、1 件の率と同じ
+            assertThat(rates.get(switching)).isEqualByComparingTo(taxRateApi.rateAt(switching, APR_2027).orElseThrow());
+            assertThat(rates.get(fixed)).isEqualByComparingTo(taxRateApi.rateAt(fixed, APR_2027).orElseThrow());
+        }
+
+        @Test
+        @DisplayName("その時点の税率がない税区分は、結果に含まれない")
+        void excludesCategoryWithoutRateAtInstant() {
+            // 準備：2027-04-01 から始まる税率だけを持つ税区分と、率のある税区分
+            var noRate = createWithRates(new Rate(null, BEFORE_RATE, APR_2027, null));
+            var withRate = createSwitchingCategory();
+
+            // 操作：開始より前の率をまとめて求める
+            var rates = taxRateApi.ratesAt(List.of(noRate, withRate), APR_2027.minusSeconds(1));
+
+            // 確認：率のある税区分だけが入る
+            assertThat(rates).containsOnlyKeys(withRate);
+        }
+
+        @Test
+        @DisplayName("存在しない税区分は、結果に含まれない")
+        void excludesUnknownCategory() {
+            // 準備：登録した税区分と、登録していない ID
+            var id = createSwitchingCategory();
+
+            // 操作：両方の率をまとめて求める
+            var rates = taxRateApi.ratesAt(List.of(id, new TaxCategoryId(UUID.randomUUID())), APR_2027);
+
+            // 確認：登録した税区分だけが入る
+            assertThat(rates).containsOnlyKeys(id);
+        }
+
+        @Test
+        @DisplayName("空のコレクションなら、空を返す")
+        void returnsEmptyForEmptyIds() {
+            // 操作と確認：税区分 ID がなければ空
+            assertThat(taxRateApi.ratesAt(List.of(), APR_2027)).isEmpty();
         }
     }
 
@@ -155,6 +242,25 @@ class TaxRateApiTest {
                     new ConsumptionTaxAmount(new BigDecimal("10"), Money.of(3_970), Money.of(360)),
                     new ConsumptionTaxAmount(new BigDecimal("8"), Money.of(1_332), Money.of(98)));
         }
+
+        @Test
+        @DisplayName("AC-7 税込価格の計算に 100% 以上の率を渡すと拒否される")
+        void rejectsInvalidRateForPriceInclTax() {
+            // 操作と確認：100% の率は、業務のエラー INVALID_RATE_PERCENT で拒否される
+            assertBusinessError(() -> taxRateApi.priceInclTax(Money.of(1_000), new BigDecimal("100")), TaxErrorCode.INVALID_RATE_PERCENT);
+        }
+
+        @Test
+        @DisplayName("AC-7 消費税額の計算に 0% 未満の率を含めると拒否される")
+        void rejectsInvalidRateForConsumptionTaxes() {
+            // 準備：10% の 1,100 円と、-1% の 1,000 円
+            var taxables = List.of(
+                    new TaxableAmount(new BigDecimal("10"), Money.of(1_100)),
+                    new TaxableAmount(new BigDecimal("-1"), Money.of(1_000)));
+
+            // 操作と確認：業務のエラー INVALID_RATE_PERCENT で拒否される
+            assertBusinessError(() -> taxRateApi.consumptionTaxes(taxables), TaxErrorCode.INVALID_RATE_PERCENT);
+        }
     }
 
     // ============================== 準備の補助 ==============================
@@ -166,7 +272,7 @@ class TaxRateApiTest {
      *
      * @return 税区分 ID
      */
-    private UUID createSwitchingCategory() {
+    private TaxCategoryId createSwitchingCategory() {
         return createWithRates(new Rate(null, BEFORE_RATE, null, APR_2027), new Rate(null, AFTER_RATE, APR_2027, null));
     }
 
@@ -178,7 +284,7 @@ class TaxRateApiTest {
      * @param rates 税率の一覧
      * @return 税区分 ID
      */
-    private UUID createWithRates(Rate... rates) {
+    private TaxCategoryId createWithRates(Rate... rates) {
         var id = commandService.createTaxCategory(new CreateTaxCategoryCommand("標準 " + UUID.randomUUID().toString().substring(0, 8)));
         commandService.replaceTaxRates(new ReplaceTaxRatesCommand(id, 0, List.of(rates)));
         return id;
@@ -192,7 +298,7 @@ class TaxRateApiTest {
      * @param id 税区分 ID
      * @return 税区分の税率の一覧
      */
-    private TaxRateSchedule scheduleOf(UUID id) {
+    private TaxRateSchedule scheduleOf(TaxCategoryId id) {
         return taxRateApi.listRateSchedules().stream()
                 .filter(s -> s.taxCategoryId().equals(id))
                 .findFirst().orElseThrow();

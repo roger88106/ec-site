@@ -12,6 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +22,8 @@ import java.util.UUID;
 import static com.ecsite.module.catalog.presentation.ProductRequests.BASE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -193,7 +196,7 @@ class ProductVariantApiTest {
             // 準備：商品
             var id = products.product(PRODUCT_CODE);
 
-            // 操作と確認：英小文字の品番は、リクエストの誤りで拒否される
+            // 操作と確認：英小文字の品番は、400 で拒否される
             products.addVariant(id, "v-1", 0)
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -258,7 +261,7 @@ class ProductVariantApiTest {
             // 準備：軸のない商品
             var id = products.product(PRODUCT_CODE);
 
-            // 操作と確認：リクエストの誤りで拒否される
+            // 操作と確認：400 で拒否される
             products.addVariant(id, "V".repeat(length), 0)
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -285,7 +288,7 @@ class ProductVariantApiTest {
             // 準備：色の軸を持つ商品
             var id = products.product(PRODUCT_CODE, AXIS_COLOR);
 
-            // 操作と確認：リクエストの誤りで拒否される
+            // 操作と確認：400 で拒否される
             products.addVariant(id, "V1", 0, "あ".repeat(length))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -310,8 +313,23 @@ class ProductVariantApiTest {
             // 準備：軸が 3 つの商品
             var id = products.product(PRODUCT_CODE, AXIS_COLOR, AXIS_SIZE, AXIS_MATERIAL);
 
-            // 操作と確認：リクエストの誤りで拒否される
+            // 操作と確認：400 で拒否される
             products.addVariant(id, "V1", 0, WHITE, SIZE_M, COTTON, "無地")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+        }
+
+        @Test
+        @DisplayName("軸の値の要素が null なら 400")
+        void rejectsNullAxisValue() throws Exception {
+            // 準備：軸のない商品
+            var id = products.product(PRODUCT_CODE);
+
+            // 操作と確認：400 で拒否される
+            mockMvc.perform(post(BASE + "/" + id + "/variants")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"variantCode": "V1", "axisValues": [null], "version": 0}"""))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
         }
@@ -374,6 +392,23 @@ class ProductVariantApiTest {
         }
 
         @Test
+        @DisplayName("今の並びと同じ並びで並び替えると、並びは変わらず、商品のバージョンは上がる（今の振る舞いを固定する）")
+        void incrementsVersionWhenOrderIsUnchanged() throws Exception {
+            // 準備：白・黒の順にバリアントを持つ商品（バージョン 2）
+            var id = products.product(PRODUCT_CODE, AXIS_COLOR);
+            var white = products.variantId(id, "V-WH", 0, WHITE);
+            var black = products.variantId(id, "V-BK", 1, BLACK);
+
+            // 操作：今と同じ白・黒の順で並び替える
+            products.reorderVariants(id, 2, white, black).andExpect(status().isNoContent());
+
+            // 確認：バリアントが白・黒の順のまま、バージョンが 3
+            products.getProduct(id)
+                    .andExpect(jsonPath("$.variants[*].id", contains(white.toString(), black.toString())))
+                    .andExpect(jsonPath("$.version").value(3));
+        }
+
+        @Test
         @DisplayName("並びのバリアントが足りなければ 400")
         void rejectsMissingVariant() throws Exception {
             // 準備：白・黒のバリアントを持つ商品（バージョン 2）
@@ -405,8 +440,24 @@ class ProductVariantApiTest {
             var id = products.product(PRODUCT_CODE);
             products.variantId(id, "V1", 0);
 
-            // 操作と確認：リクエストの誤りで拒否される
+            // 操作と確認：400 で拒否される
             products.reorderVariants(id, 1)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+        }
+
+        @Test
+        @DisplayName("要素が null の並びは 400")
+        void rejectsNullElement() throws Exception {
+            // 準備：軸がなく、バリアントを 1 つ持つ商品（バージョン 1）
+            var id = products.product(PRODUCT_CODE);
+            products.variantId(id, "V1", 0);
+
+            // 操作と確認：400 で拒否される
+            mockMvc.perform(put(BASE + "/" + id + "/variants/order")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"variantIds": [null], "version": 1}"""))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
         }

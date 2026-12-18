@@ -55,6 +55,8 @@ jacoco = "0.8.13"
 # テストの Java のコードの重複の検出（PMD の CPD）。Gradle のプラグインと PMD の本体でバージョンが別
 cpd-plugin = "3.5"
 pmd = "7.29.0"
+# JUnit 4（検査のテストの補助が使う）。error_prone_test_helpers の間接の依存に合わせる。errorprone を上げるときに見直す
+junit4 = "4.13.2"
 # domain の mutation testing（PIT）。PIT の本体、Gradle のプラグイン、JUnit 5 との連携でバージョンが別
 pitest-engine = "1.30.1"
 pitest-gradle-plugin = "1.19.0"
@@ -92,6 +94,9 @@ spring-modulith-events-api = { module = "org.springframework.modulith:spring-mod
 spring-modulith-events-jdbc = { module = "org.springframework.modulith:spring-modulith-events-jdbc" }
 spring-modulith-events-jackson = { module = "org.springframework.modulith:spring-modulith-events-jackson" }
 
+# --- メモリのキャッシュ（Boot BOM 管理。会員 ID の対応と地域の一覧に使う） ---
+caffeine = { module = "com.github.ben-manes.caffeine:caffeine" }
+
 # --- 定期ジョブの分散ロック ---
 shedlock-spring = { module = "net.javacrumbs.shedlock:shedlock-spring", version.ref = "shedlock" }
 shedlock-provider-jdbc-template = { module = "net.javacrumbs.shedlock:shedlock-provider-jdbc-template", version.ref = "shedlock" }
@@ -126,6 +131,9 @@ spring-boot-configuration-processor = { module = "org.springframework.boot:sprin
 # --- 静的解析 ---
 # コンパイルのときだけ動く静的解析の検査（errorprone の構成に入れる）
 errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
+# 独自の検査（src/errorprone）を書く API と、その検査のテスト（CompilationTestHelper）
+errorprone-check-api = { module = "com.google.errorprone:error_prone_check_api", version.ref = "errorprone" }
+errorprone-test-helpers = { module = "com.google.errorprone:error_prone_test_helpers", version.ref = "errorprone" }
 # null の検査（errorprone の構成に入れる）
 nullaway = { module = "com.uber.nullaway:nullaway", version.ref = "nullaway" }
 # null を許す型の注釈（Nullable）。NullAway が見る（バージョンは Spring Boot の BOM が管理）
@@ -136,7 +144,6 @@ spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-star
 json-path = { module = "com.jayway.jsonpath:json-path" }
 snakeyaml = { module = "org.yaml:snakeyaml" }
 spring-core = { module = "org.springframework:spring-core" }
-spring-boot-testcontainers = { module = "org.springframework.boot:spring-boot-testcontainers" }
 spring-boot-starter-webmvc-test = { module = "org.springframework.boot:spring-boot-starter-webmvc-test" }
 spring-boot-starter-security-test = { module = "org.springframework.boot:spring-boot-starter-security-test" }
 spring-modulith-starter-test = { module = "org.springframework.modulith:spring-modulith-starter-test" }
@@ -144,6 +151,8 @@ spring-boot-micrometer-tracing-test = { module = "org.springframework.boot:sprin
 spring-boot-micrometer-metrics-test = { module = "org.springframework.boot:spring-boot-micrometer-metrics-test" }
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql", version.ref = "testcontainers" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+# 検査のテストの補助（error_prone_test_helpers）が実行で使う JUnit 4。コンパイルのクラスパスには入れない
+junit4 = { module = "junit:junit", version.ref = "junit4" }
 # CPD の Java の言語の部品（cpd の構成に入れる）
 pmd-java = { module = "net.sourceforge.pmd:pmd-java", version.ref = "pmd" }
 

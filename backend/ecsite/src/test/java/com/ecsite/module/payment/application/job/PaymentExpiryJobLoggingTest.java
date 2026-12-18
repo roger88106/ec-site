@@ -10,6 +10,7 @@ import com.ecsite.module.payment.application.model.view.AwaitingAuthorizationPay
 import com.ecsite.module.payment.application.model.view.PastDeadlinePaymentView;
 import com.ecsite.module.payment.application.port.PaymentGateway;
 import com.ecsite.module.payment.domain.PaymentErrorCode;
+import com.ecsite.module.payment.domain.payment.PaymentId;
 import com.ecsite.module.payment.domain.payment.PaymentPage;
 import com.ecsite.support.LogCapture;
 import com.ecsite.support.TestSettings;
@@ -53,26 +54,26 @@ class PaymentExpiryJobLoggingTest {
     /**
      * 支払画面を開いた、期限を過ぎた支払
      */
-    private static final PastDeadlinePaymentView FIRST = new PastDeadlinePaymentView(UUID.randomUUID(),
+    private static final PastDeadlinePaymentView FIRST = new PastDeadlinePaymentView(new PaymentId(UUID.randomUUID()),
             new PaymentPage("page-first", "https://payment.example.com/page-first"));
 
     /**
      * 支払画面を開いた、期限を過ぎたもう 1 つの支払
      */
-    private static final PastDeadlinePaymentView SECOND = new PastDeadlinePaymentView(UUID.randomUUID(),
+    private static final PastDeadlinePaymentView SECOND = new PastDeadlinePaymentView(new PaymentId(UUID.randomUUID()),
             new PaymentPage("page-second", "https://payment.example.com/page-second"));
 
     /**
      * 与信の反映を待つ支払
      */
     private static final AwaitingAuthorizationPaymentView AWAITING_FIRST =
-            new AwaitingAuthorizationPaymentView(UUID.randomUUID(), "page-awaiting-first");
+            new AwaitingAuthorizationPaymentView(new PaymentId(UUID.randomUUID()), "page-awaiting-first");
 
     /**
      * 与信の反映を待つもう 1 つの支払
      */
     private static final AwaitingAuthorizationPaymentView AWAITING_SECOND =
-            new AwaitingAuthorizationPaymentView(UUID.randomUUID(), "page-awaiting-second");
+            new AwaitingAuthorizationPaymentView(new PaymentId(UUID.randomUUID()), "page-awaiting-second");
 
     /**
      * 決済サービスから取得した与信
@@ -149,7 +150,7 @@ class PaymentExpiryJobLoggingTest {
         @DisplayName("AC-310 支払の保存で例外が起きても、warn のログに支払 ID を出して、残りの支払を期限切れにする")
         void continuesAfterSaveException() {
             // 準備：1 件目の保存で、ロックを取れない
-            doThrow(new CannotAcquireLockException("ロックを取れない")).when(commandService).expire(FIRST.id());
+            doThrow(new CannotAcquireLockException("ロックを取れない")).when(commandService).expire(FIRST.id(), "page-first");
 
             // 操作：ジョブを動かす
             job.expire();
@@ -182,7 +183,72 @@ class PaymentExpiryJobLoggingTest {
 
             // 確認：1 件目は待つ支払に、2 件目は期限切れに
             verify(commandService).awaitAuthorization(FIRST.id());
-            verify(commandService).expire(SECOND.id());
+            verify(commandService).expire(SECOND.id(), "page-second");
+        }
+    }
+
+    @Nested
+    @DisplayName("各処理の検索の失敗")
+    class QueryFailure {
+
+        @Test
+        @DisplayName("AC-310 期限切れの支払の検索が失敗しても、後続の処理を行い、warn のログに期限切れの処理の失敗を出す")
+        void continuesAfterExpiryQueryFailure() {
+            // 準備：期限切れの検索が失敗し、与信の取得の対象が 1 件ある
+            when(queryService.findPastDeadline(anyInt())).thenThrow(new CannotAcquireLockException("DB の接続の失敗"));
+            when(queryService.findAwaitingAuthorization(anyInt())).thenReturn(List.of(AWAITING_FIRST));
+            when(gateway.fetchAuthorization("page-awaiting-first")).thenReturn(AUTHORIZATION);
+
+            // 操作：ジョブを動かす
+            job.expire();
+
+            // 確認：後続の処理を行い、期限切れの処理の失敗を warn のログに出した
+            verify(commandService).authorizeFromGateway(AWAITING_FIRST.id(), AUTHORIZATION);
+            verify(queryService).findForCaptureReconcile(anyInt());
+            verify(queryService).countLongAwaitingAuthorization();
+            assertThat(warnLinesContaining("期限切れ")).isNotEmpty();
+        }
+
+        @Test
+        @DisplayName("AC-310 与信の反映を待つ支払の検索が失敗しても、後続の処理を行い、warn のログに与信の取得の処理の失敗を出す")
+        void continuesAfterAuthorizationQueryFailure() {
+            // 準備：与信の取得の検索が失敗する
+            when(queryService.findAwaitingAuthorization(anyInt())).thenThrow(new CannotAcquireLockException("DB の接続の失敗"));
+
+            // 操作：ジョブを動かす
+            job.expire();
+
+            // 確認：後続の処理を行い、与信の取得の処理の失敗を warn のログに出した
+            verify(queryService).findForCaptureReconcile(anyInt());
+            verify(queryService).countLongAwaitingAuthorization();
+            assertThat(warnLinesContaining("与信の取得")).isNotEmpty();
+        }
+
+        @Test
+        @DisplayName("AC-310 照合の検索が失敗しても、後続の処理を行い、warn のログに照合の処理の失敗を出す")
+        void continuesAfterReconcileQueryFailure() {
+            // 準備：照合の検索が失敗する
+            when(queryService.findForCaptureReconcile(anyInt())).thenThrow(new CannotAcquireLockException("DB の接続の失敗"));
+
+            // 操作：ジョブを動かす
+            job.expire();
+
+            // 確認：後続の処理を行い、照合の処理の失敗を warn のログに出した
+            verify(queryService).countLongAwaitingAuthorization();
+            assertThat(warnLinesContaining("照合")).isNotEmpty();
+        }
+
+        @Test
+        @DisplayName("AC-310 長く待つ支払の件数の集計が失敗しても、ジョブは例外を投げず、warn のログに失敗を出す")
+        void doesNotThrowWhenCountFails() {
+            // 準備：件数の集計が失敗する
+            when(queryService.countLongAwaitingAuthorization()).thenThrow(new CannotAcquireLockException("DB の接続の失敗"));
+
+            // 操作：ジョブを動かす
+            job.expire();
+
+            // 確認：例外を投げず、失敗を warn のログに出した
+            assertThat(warnLinesContaining("与信の反映を長く待つ")).isNotEmpty();
         }
     }
 
@@ -262,7 +328,7 @@ class PaymentExpiryJobLoggingTest {
         @DisplayName("AC-409-6 支払画面のない行があっても、warn のログに支払 ID を出して、残りの支払を処理する")
         void continuesAfterRowWithoutPage() {
             // 準備：1 件目は支払画面のない行
-            var broken = new AwaitingAuthorizationPaymentView(UUID.randomUUID(), null);
+            var broken = new AwaitingAuthorizationPaymentView(new PaymentId(UUID.randomUUID()), null);
             when(queryService.findAwaitingAuthorization(anyInt())).thenReturn(List.of(broken, AWAITING_SECOND));
             when(gateway.fetchAuthorization("page-awaiting-second")).thenReturn(AUTHORIZATION);
 
@@ -357,7 +423,7 @@ class PaymentExpiryJobLoggingTest {
             job.expire();
 
             // 確認：支払 ID を含む warn が 1 行で、取得して反映したと書いてある
-            assertThat(warnLinesOf(AWAITING_FIRST.id())).singleElement()
+            assertThat(warnLinesContaining(AWAITING_FIRST.id().toString())).singleElement()
                     .satisfies(line -> assertThat(line).contains("通知より先に、決済サービスから与信を取得して反映した"));
         }
 
@@ -373,7 +439,7 @@ class PaymentExpiryJobLoggingTest {
             job.expire();
 
             // 確認：支払 ID を含む warn がない
-            assertThat(warnLinesOf(AWAITING_FIRST.id())).isEmpty();
+            assertThat(warnLinesContaining(AWAITING_FIRST.id().toString())).isEmpty();
         }
     }
 
@@ -389,8 +455,8 @@ class PaymentExpiryJobLoggingTest {
      * </ul>
      */
     private void assertSkippedAndContinued() {
-        verify(commandService).expire(SECOND.id());
-        assertThat(warnLinesOf(FIRST.id())).hasSize(1);
+        verify(commandService).expire(SECOND.id(), "page-second");
+        assertThat(warnLinesContaining(FIRST.id().toString())).hasSize(1);
     }
 
     /**
@@ -405,21 +471,21 @@ class PaymentExpiryJobLoggingTest {
      *
      * @param skippedId 飛ばした 1 件目の支払 ID
      */
-    private void assertFetchSkippedAndContinued(UUID skippedId) {
+    private void assertFetchSkippedAndContinued(PaymentId skippedId) {
         verify(commandService, never()).authorizeFromGateway(eq(skippedId), any());
         verify(commandService).authorizeFromGateway(AWAITING_SECOND.id(), AUTHORIZATION);
-        assertThat(warnLinesOf(skippedId)).hasSize(1);
+        assertThat(warnLinesContaining(skippedId.toString())).hasSize(1);
     }
 
     /**
-     * 支払 ID を含む warn のログの文を返す。
+     * 指定の語（処理を識別する語、または支払 ID）を含む warn のログの文を返す。
      *
-     * @param paymentId 支払 ID
+     * @param keyword 語
      * @return 文の一覧
      */
-    private List<String> warnLinesOf(UUID paymentId) {
+    private List<String> warnLinesContaining(String keyword) {
         return logs.messages(Level.WARN).stream()
-                .filter(line -> line.contains(paymentId.toString()))
+                .filter(line -> line.contains(keyword))
                 .toList();
     }
 
@@ -433,7 +499,7 @@ class PaymentExpiryJobLoggingTest {
      */
     private static List<AwaitingAuthorizationPaymentView> awaitingPayments(int count) {
         return IntStream.range(0, count)
-                .mapToObj(index -> new AwaitingAuthorizationPaymentView(UUID.randomUUID(), "page-awaiting-" + index))
+                .mapToObj(index -> new AwaitingAuthorizationPaymentView(new PaymentId(UUID.randomUUID()), "page-awaiting-" + index))
                 .toList();
     }
 

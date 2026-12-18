@@ -1,0 +1,43 @@
+package com.ecsite.architecture.sample.configprops;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+/**
+ * 設定の型の検査の例：record の設定の型の項目が、自前の class である（規則に合わない）
+ *
+ * <p>構成の検査が違反を見つけられることを確認するための例であり、本番のコードではない。
+ *
+ * @param item 例の項目
+ */
+@ConfigurationProperties("example-class-field")
+public record ClassFieldProperties(Item item) {
+
+    /**
+     * 例の項目（record でも enum でもない）
+     */
+    public static class Item {
+
+        /**
+         * 例の値
+         */
+        private String value;
+
+        /**
+         * 値を返す。
+         *
+         * @return 例の値
+         */
+        public String getValue() {
+            return value;
+        }
+
+        /**
+         * 値を設定する。
+         *
+         * @param value 例の値
+         */
+        public void setValue(String value) {
+            this.value = value;
+        }
+    }
+}

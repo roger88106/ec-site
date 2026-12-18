@@ -95,6 +95,25 @@ class RegionApiTest {
     }
 
     @Nested
+    @DisplayName("都道府県の検索")
+    class FindPrefecture {
+
+        @Test
+        @DisplayName("都道府県をコードで引く")
+        void findsByCode() {
+            // 操作と確認：13 は東京都
+            assertThat(regionApi.findPrefecture("13")).contains(new RegionPrefecture("13", "東京都"));
+        }
+
+        @Test
+        @DisplayName("存在しないコードは空")
+        void emptyForUnknownCode() {
+            // 操作と確認：48 は都道府県にない
+            assertThat(regionApi.findPrefecture("48")).isEmpty();
+        }
+    }
+
+    @Nested
     @DisplayName("市区町村の検索")
     class FindMunicipality {
 
@@ -106,7 +125,7 @@ class RegionApiTest {
         }
 
         @Test
-        @DisplayName("ないコードは空")
+        @DisplayName("存在しないコードは空")
         void emptyForUnknownCode() {
             // 操作と確認：空
             assertThat(regionApi.findMunicipality("99999")).isEmpty();

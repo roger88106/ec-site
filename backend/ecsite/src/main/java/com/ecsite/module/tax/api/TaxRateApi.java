@@ -1,5 +1,6 @@
 package com.ecsite.module.tax.api;
 
+import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.tax.api.model.ConsumptionTaxAmount;
 import com.ecsite.module.tax.api.model.TaxRateSchedule;
@@ -8,15 +9,16 @@ import com.ecsite.module.tax.application.TaxCategoryQueryService;
 import com.ecsite.module.tax.application.model.view.TaxCategoryView;
 import com.ecsite.module.tax.domain.taxcategory.TaxCalculator;
 import com.ecsite.module.tax.domain.taxcategory.vo.RatePercent;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * 税モジュールの公開の API
@@ -46,8 +48,26 @@ public class TaxRateApi {
      * @param instant       時点
      * @return 率（%）。税区分がない、またはその時点の税率がなければ空
      */
-    public Optional<BigDecimal> rateAt(@NonNull UUID taxCategoryId, @NonNull Instant instant) {
+    public Optional<BigDecimal> rateAt(TaxCategoryId taxCategoryId, Instant instant) {
         return queryService.findTaxCategory(taxCategoryId).flatMap(view -> toSchedule(view).rateAt(instant));
+    }
+
+    /**
+     * 複数の税区分の、指定した時点の率をまとめて返す。
+     *
+     * <p>存在しない税区分と、その時点の税率がない税区分は、結果に含めない。
+     * 税区分は、数によらず決まった回数の問い合わせで読む。空のコレクションなら、問い合わせをせずに空を返す。
+     *
+     * @param taxCategoryIds 税区分 ID
+     * @param instant        時点
+     * @return 税区分 ID から率（%）への対応（変更不可）
+     */
+    public Map<TaxCategoryId, BigDecimal> ratesAt(Collection<TaxCategoryId> taxCategoryIds, Instant instant) {
+        var result = new HashMap<TaxCategoryId, BigDecimal>();
+        for (var view : queryService.findTaxCategories(taxCategoryIds)) {
+            toSchedule(view).rateAt(instant).ifPresent(rate -> result.put(view.id(), rate));
+        }
+        return Map.copyOf(result);
     }
 
     /**
@@ -57,7 +77,7 @@ public class TaxRateApi {
      * @param ratePercent  率（%）
      * @return 税込価格
      */
-    public Money priceInclTax(@NonNull Money priceExclTax, @NonNull BigDecimal ratePercent) {
+    public Money priceInclTax(Money priceExclTax, BigDecimal ratePercent) {
         return TaxCalculator.priceInclTax(priceExclTax, RatePercent.of(ratePercent));
     }
 
@@ -67,7 +87,7 @@ public class TaxRateApi {
      * @param taxables 税率と税込金額の組の一覧
      * @return 税率ごとの消費税額（税率の高い順）
      */
-    public List<ConsumptionTaxAmount> consumptionTaxes(@NonNull List<TaxableAmount> taxables) {
+    public List<ConsumptionTaxAmount> consumptionTaxes(List<TaxableAmount> taxables) {
         var domainTaxables = taxables.stream()
                 .map(taxable -> new TaxCalculator.Taxable(RatePercent.of(taxable.ratePercent()), taxable.amountInclTax()))
                 .toList();

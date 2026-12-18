@@ -1,6 +1,8 @@
 package com.ecsite.module.reporting.infrastructure.directory;
 
-import com.ecsite.module.catalog.api.ReportCatalogApi;
+import com.ecsite.common.model.id.ProductId;
+import com.ecsite.common.model.id.VariantId;
+import com.ecsite.module.catalog.api.CatalogApi;
 import com.ecsite.module.reporting.application.model.CatalogProduct;
 import com.ecsite.module.reporting.application.model.CatalogVariant;
 import com.ecsite.module.reporting.application.port.CatalogDirectory;
@@ -9,9 +11,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * 商品カタログの腐敗防止層
@@ -23,9 +25,9 @@ import java.util.UUID;
 class CatalogApiDirectory implements CatalogDirectory {
 
     /**
-     * レポート向けの商品カタログの API
+     * 商品カタログの API
      */
-    private final ReportCatalogApi reportCatalogApi;
+    private final CatalogApi catalogApi;
 
     /**
      * バリアントの商品 ID を、商品カタログの API で求める。
@@ -34,8 +36,11 @@ class CatalogApiDirectory implements CatalogDirectory {
      * @return バリアント ID → 商品 ID。存在しないバリアントは含めない
      */
     @Override
-    public Map<UUID, UUID> productIdsOf(Collection<UUID> variantIds) {
-        return reportCatalogApi.productIdsOf(variantIds);
+    public Map<VariantId, ProductId> productIdsOf(Collection<VariantId> variantIds) {
+        var result = new LinkedHashMap<VariantId, ProductId>();
+        catalogApi.findVariants(variantIds)
+                .forEach((variantId, variant) -> result.put(variantId, variant.productId()));
+        return result;
     }
 
     /**
@@ -45,8 +50,8 @@ class CatalogApiDirectory implements CatalogDirectory {
      * @return 商品。なければ空
      */
     @Override
-    public Optional<CatalogProduct> findProduct(UUID productId) {
-        return reportCatalogApi.findProduct(productId).map(product -> new CatalogProduct(product.productId(), product.name(),
+    public Optional<CatalogProduct> findProduct(ProductId productId) {
+        return catalogApi.findProduct(productId).map(product -> new CatalogProduct(product.productId(), product.name(),
                 product.variants().stream().map(variant -> new CatalogVariant(variant.variantId(), variant.variantCode(),
                                 variant.axisValues().stream()
                                         .map(axis -> new ReportOrder.AxisValue(axis.name(), axis.value()))

@@ -1,5 +1,7 @@
 package com.ecsite.module.storefront.presentation;
 
+import com.ecsite.common.model.id.ReservationHolderId;
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.inventory.api.StockReservationApi;
 import com.ecsite.module.inventory.domain.stock.port.StockItemRepository;
 import com.ecsite.support.MutableClock;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -29,6 +32,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static com.ecsite.jooq.catalog.Tables.PRODUCT;
+import static com.ecsite.jooq.inventory.Tables.STOCK_ITEM;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -41,16 +45,36 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 店舗 API の受け入れテスト
  *
  * <p>商品一覧・キーワード検索・商品の詳細・カテゴリの木を、店舗の API を通して確認する。
- * 一覧と検索の条件と並びの細かい規則（境界の値、同じ並びの基準の順、新着順の基準）は {@code StoreCatalogApiTest}・
- * {@code StoreProductSearchTest}、変更の反映の速さは {@code StorefrontFreshnessTest}、カートの表示は {@code StorefrontCartTest} が確認する。
+ * 一覧と検索の条件と並びの細かい規則（境界の値、同じ並びの基準の順、新着順の基準）は {@code CatalogApiShownProductsTest}・
+ * {@code CatalogApiShownProductSearchTest}、変更の反映の速さは {@code StorefrontFreshnessTest}、カートの表示は {@code StorefrontCartTest} が確認する。
  *
- * <p>商品は B 側の API で作って公開する。在庫はバリアント登録のイベント（コミット後に動く）では作られないので、
- * 在庫モジュールのリポジトリで直接作る。公開するごとに時計を 1 分進める。
+ * <p>商品は B 側の API で作って公開する。バリアントの在庫は、登録と同じトランザクションの中で在庫数 0 で作られるので、
+ * 在庫数は在庫モジュールのリポジトリで直接調整する。公開するごとに時計を 1 分進める。
  * 一覧はテストごとのカテゴリで、検索はテストごとの識別子で絞り、他のテストの商品が見えないようにする。テストごとにロールバックする。
  */
 @IntegrationTest
 @Transactional
 class StorefrontApiTest {
+
+    /**
+     * 1 ページの件数の下限（仕様の値。統合テストから見える本番の定数がないため、ここに書く）
+     */
+    private static final int PAGE_SIZE_MIN = 1;
+
+    /**
+     * 1 ページの件数の上限（仕様の値。統合テストから見える本番の定数がないため、ここに書く）
+     */
+    private static final int PAGE_SIZE_MAX = 100;
+
+    /**
+     * 検索の文字数の下限（仕様の値。統合テストから見える本番の定数がないため、ここに書く）
+     */
+    private static final int KEYWORD_MIN_LENGTH = 1;
+
+    /**
+     * 検索の文字数の上限（仕様の値。統合テストから見える本番の定数がないため、ここに書く）
+     */
+    private static final int KEYWORD_MAX_LENGTH = 100;
 
     // ============================== 定数 ==============================
 
@@ -134,6 +158,12 @@ class StorefrontApiTest {
     private InventoryTestData inventory;
 
     /**
+     * Spring のコンテキスト（画像を追加する補助に渡す）
+     */
+    @Autowired
+    ApplicationContext applicationContext;
+
+    /**
      * 税区分・カテゴリ・商品を作る補助
      */
     private CatalogTestData catalog;
@@ -146,7 +176,7 @@ class StorefrontApiTest {
     @BeforeEach
     void setUp() throws Exception {
         inventory = new InventoryTestData(stockItemRepository, NOW);
-        catalog = new CatalogTestData(mockMvc, clock);
+        catalog = new CatalogTestData(mockMvc, clock, applicationContext);
         standard = catalog.taxCategory("標準", "10");
     }
 
@@ -327,8 +357,10 @@ class StorefrontApiTest {
             // 操作：開始日時になる
             clock.setInstant(PUBLISH_START);
 
-            // 確認：詳細が見られる
-            mockMvc.perform(get(BASE + "/products/" + products.reserved().id)).andExpect(status().isOk());
+            // 確認：予約公開の商品の詳細が見られる
+            mockMvc.perform(get(BASE + "/products/" + products.reserved().id))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(products.reserved().id.toString()));
         }
 
         @Test
@@ -367,14 +399,14 @@ class StorefrontApiTest {
         @Test
         @DisplayName("AC-56 全バリアントが在庫なしの商品も一覧に出て、在庫なしと示される")
         void marksOutOfStock() throws Exception {
-            // 準備：1 つのバリアントに在庫のある商品と、在庫 0 と在庫のまだないバリアントだけの商品
+            // 準備：1 つのバリアントに在庫のある商品と、在庫 0 と在庫の行がないバリアントだけの商品
             var category = newCategory();
             var inStock = catalog.product(standard, "在庫あり", 1000, List.of(category), "色").variant("白").variant("黒").publish();
             inventory.stock(inStock.variantIds.getFirst(), 0);
             inventory.stock(inStock.variantIds.get(1), 3);
             var soldOut = catalog.product(standard, "在庫なし", 1000, List.of(category), "色").variant("白").variant("黒").publish();
             inventory.stock(soldOut.variantIds.getFirst(), 0);
-            // 2 つ目のバリアントの在庫は、まだない
+            removeStock(soldOut.variantIds.get(1));
 
             // 操作と確認：両方が出て、在庫なしの商品は在庫なし、在庫ありの商品は在庫あり
             mockMvc.perform(listIn(category))
@@ -383,11 +415,12 @@ class StorefrontApiTest {
         }
 
         @Test
-        @DisplayName("AC-56 在庫がまだ作られていないバリアントは、在庫なしとして数える")
+        @DisplayName("AC-56 在庫の行がないバリアントは、在庫なしとして数える")
         void treatsMissingStockAsOutOfStock() throws Exception {
-            // 準備：在庫をまだ作っていないバリアントだけの商品
+            // 準備：在庫の行がないバリアントだけの商品
             var category = newCategory();
-            catalog.product(standard, "在庫の記録なし", 1000, List.of(category)).publish();
+            var product = catalog.product(standard, "在庫の記録なし", 1000, List.of(category)).publish();
+            removeStock(product.variantIds.getFirst());
 
             // 操作と確認：在庫なし
             mockMvc.perform(listIn(category))
@@ -448,7 +481,7 @@ class StorefrontApiTest {
 
         @ParameterizedTest(name = "「{0}」")
         @ValueSource(strings = {"minPrice", "maxPrice"})
-        @DisplayName("価格の範囲の端が負なら、リクエストの誤り")
+        @DisplayName("価格の範囲の端が負なら 400")
         void rejectsNegativePrice(String param) throws Exception {
             // 操作と確認：-1 円は 400
             mockMvc.perform(get(BASE + "/products").param(param, "-1"))
@@ -457,7 +490,7 @@ class StorefrontApiTest {
         }
 
         @Test
-        @DisplayName("並び順が決められた値でなければ、リクエストの誤り")
+        @DisplayName("並び順が決められた値でなければ 400")
         void rejectsUnknownSort() throws Exception {
             // 操作と確認：決められていない並び順は 400
             mockMvc.perform(get(BASE + "/products").param("sort", "popular"))
@@ -497,20 +530,34 @@ class StorefrontApiTest {
                     .andExpect(jsonPath("$.totalPages").value(3));
         }
 
-        @ParameterizedTest(name = "「{0}」")
-        @ValueSource(ints = {1, 100})
-        @DisplayName("1 ページの大きさが範囲の端なら取得できる")
-        void acceptsPageSizeAtBoundary(int size) throws Exception {
+        @Test
+        @DisplayName("1 ページの件数が下限の 1 なら取得できる")
+        void acceptsPageSizeAtMinimum() throws Exception {
             // 操作と確認：取得できる
-            mockMvc.perform(get(BASE + "/products").param("size", String.valueOf(size))).andExpect(status().isOk());
+            mockMvc.perform(get(BASE + "/products").param("size", String.valueOf(PAGE_SIZE_MIN))).andExpect(status().isOk());
         }
 
-        @ParameterizedTest(name = "「{0}」")
-        @ValueSource(ints = {0, 101})
-        @DisplayName("1 ページの大きさが範囲の外なら、リクエストの誤り")
-        void rejectsPageSizeOutOfRange(int size) throws Exception {
+        @Test
+        @DisplayName("1 ページの件数が上限の 100 なら取得できる")
+        void acceptsPageSizeAtMaximum() throws Exception {
+            // 操作と確認：取得できる
+            mockMvc.perform(get(BASE + "/products").param("size", String.valueOf(PAGE_SIZE_MAX))).andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("1 ページの件数が下限の 1 より小さい 0 なら 400")
+        void rejectsPageSizeBelowMinimum() throws Exception {
             // 操作と確認：400
-            mockMvc.perform(get(BASE + "/products").param("size", String.valueOf(size)))
+            mockMvc.perform(get(BASE + "/products").param("size", String.valueOf(PAGE_SIZE_MIN - 1)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+        }
+
+        @Test
+        @DisplayName("1 ページの件数が上限の 100 より大きい 101 なら 400")
+        void rejectsPageSizeAboveMaximum() throws Exception {
+            // 操作と確認：400
+            mockMvc.perform(get(BASE + "/products").param("size", String.valueOf(PAGE_SIZE_MAX + 1)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
         }
@@ -523,7 +570,7 @@ class StorefrontApiTest {
         }
 
         @Test
-        @DisplayName("ページの番号が 0 なら、リクエストの誤り")
+        @DisplayName("ページの番号が 0 なら 400")
         void rejectsZeroPage() throws Exception {
             // 操作と確認：400
             mockMvc.perform(get(BASE + "/products").param("page", "0"))
@@ -579,7 +626,7 @@ class StorefrontApiTest {
         @Test
         @DisplayName("AC-58 検索の結果の商品は、税込価格と在庫の有無を持つ")
         void returnsPriceAndStock() throws Exception {
-            // 準備：税抜 1,000 円で、在庫を作っていない商品
+            // 準備：税抜 1,000 円で、在庫数 0 の商品（在庫は登録と同時に在庫数 0 で作られる）
             var mark = newMark();
             catalog.product(standard, mark + "綿のシャツ", 1000).publish();
 
@@ -606,7 +653,7 @@ class StorefrontApiTest {
         }
 
         @Test
-        @DisplayName("キーワードがなければ、リクエストの誤り")
+        @DisplayName("キーワードがなければ 400")
         void requiresKeyword() throws Exception {
             // 操作と確認：400
             mockMvc.perform(get(BASE + "/products/search"))
@@ -614,20 +661,33 @@ class StorefrontApiTest {
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
         }
 
-        @ParameterizedTest(name = "「{0}」")
-        @ValueSource(ints = {1, 100})
-        @DisplayName("キーワードが範囲の端の文字数なら検索できる")
-        void acceptsKeywordAtBoundary(int length) throws Exception {
+        @Test
+        @DisplayName("キーワードが下限の 1 文字なら検索できる")
+        void acceptsKeywordAtMinimum() throws Exception {
             // 操作と確認：検索できる
-            mockMvc.perform(search("あ".repeat(length))).andExpect(status().isOk());
+            mockMvc.perform(search("あ".repeat(KEYWORD_MIN_LENGTH))).andExpect(status().isOk());
         }
 
-        @ParameterizedTest(name = "「{0}」")
-        @ValueSource(ints = {0, 101})
-        @DisplayName("キーワードが範囲の外の文字数なら、リクエストの誤り")
-        void rejectsKeywordOutOfRange(int length) throws Exception {
+        @Test
+        @DisplayName("キーワードが上限の 100 文字なら検索できる")
+        void acceptsKeywordAtMaximum() throws Exception {
+            // 操作と確認：検索できる
+            mockMvc.perform(search("あ".repeat(KEYWORD_MAX_LENGTH))).andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("キーワードが下限の 1 文字より少ない 0 文字なら 400")
+        void rejectsKeywordBelowMinimum() throws Exception {
             // 操作と確認：400
-            mockMvc.perform(search("あ".repeat(length)))
+            mockMvc.perform(search("あ".repeat(KEYWORD_MIN_LENGTH - 1))).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+        }
+
+        @Test
+        @DisplayName("キーワードが上限の 100 文字より多い 101 文字なら 400")
+        void rejectsKeywordAboveMaximum() throws Exception {
+            // 操作と確認：400
+            mockMvc.perform(search("あ".repeat(KEYWORD_MAX_LENGTH + 1)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
         }
@@ -729,7 +789,7 @@ class StorefrontApiTest {
             var product = catalog.product(standard, SHIRT_NAME, SHIRT_PRICE_EXCL_TAX, "色").variant("白").variant("黒").publish();
             inventory.stock(product.variantIds.getFirst(), 1);
             inventory.stock(product.variantIds.get(1), 1);
-            stockReservationApi.reserve(UUID.randomUUID(), Map.of(product.variantIds.getFirst(), 1),
+            stockReservationApi.reserve(new ReservationHolderId(UUID.randomUUID()), Map.of(new VariantId(product.variantIds.getFirst()), 1),
                     clock.instant().plus(Duration.ofMinutes(15)));
 
             // 操作と確認：白は在庫なし、黒は在庫あり
@@ -916,6 +976,18 @@ class StorefrontApiTest {
     }
 
     // ============================== 準備の補助 ==============================
+
+    /**
+     * バリアントの在庫の行を消し、行がないことを確認する。
+     *
+     * <p>在庫はバリアントの登録と同時にできるので、在庫の行がないバリアントは、登録の後に消して作る。
+     *
+     * @param variantId バリアント ID
+     */
+    private void removeStock(UUID variantId) {
+        dsl.deleteFrom(STOCK_ITEM).where(STOCK_ITEM.VARIANT_ID.eq(variantId)).execute();
+        assertThat(dsl.fetchCount(STOCK_ITEM, STOCK_ITEM.VARIANT_ID.eq(variantId))).isZero();
+    }
 
     /**
      * 公開期間を指定した商品と、指定しない商品

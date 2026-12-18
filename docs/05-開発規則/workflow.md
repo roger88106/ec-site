@@ -68,7 +68,7 @@ CI の検査の script（`scripts/ci/`）のテストは、commit の前の hook
 | フロントの見た目 | 求めない（目視で確認する） |
 | E2E | 実装の後に書く（`[E2E]` のタスク）。レッドは求めない |
 
-※ E2E は、画面・API・バックエンドがそろってはじめて動き、先に書くと失敗の理由を絞れない。振る舞いのレッドは、単体・結合・統合のテストで確認する。
+※ E2E は、画面・API・バックエンドがそろってはじめて動き、先に書くと失敗の理由を絞れない。振る舞いのレッドは、単体・統合のテストと、管理画面の結合テストで確認する。店舗画面には結合テストがないので、[フロントのテストの書き方](test-writing-frontend.md)の「店舗画面のテストは、対象ごとの方法で書く」のテストで確認する。
 
 ## 規模と push
 
@@ -100,7 +100,7 @@ CI の検査の script（`scripts/ci/`）のテストは、commit の前の hook
 作業ブランチの最初の push は、draft の pull request を作る直前に行う（規模によらない）。それまでは commit だけにする。pull request を作った後の修正の commit も、push の前にまとめる。理由は 2 つある。
 
 - pull request を作った後は、push のたびに CI が全て実行されるが、途中の CI の結果は使わないので、実行が無駄になる。
-- push 済みの commit のメッセージを校閲の後に書き換えると、force push が要り、CI も実行し直しになる。`agent/` のブランチは、push 済みでも書き換えてよい（[AGENTS.md](../../AGENTS.md) の Git の「修正」）。
+- push 済みの commit のメッセージを校閲の後に書き換えると、force push が必要になり、CI も実行し直しになる。`agent/` のブランチは、push 済みでも書き換えてよい（[AGENTS.md](../../AGENTS.md) の Git の「修正」）。
 
 例外：CI でしか確認できない変更（ワークフローの設定、CI の環境でだけ動く検査など）は、pull request の前に push し、`gh workflow run ci.yml --ref <ブランチ>`（文書の検査は `docs.yml`）で実行してよい。作業ブランチへの push だけでは CI は実行されない。
 

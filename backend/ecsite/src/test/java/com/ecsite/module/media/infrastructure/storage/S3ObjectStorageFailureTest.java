@@ -183,6 +183,17 @@ class S3ObjectStorageFailureTest {
             assertThatThrownBy(() -> storage(baseUrl()).putPublished(PUBLIC_KEY, new byte[]{1}, "image/webp"))
                     .isInstanceOfSatisfying(S3Exception.class, e -> assertThat(e.statusCode()).isEqualTo(403));
         }
+
+        @Test
+        @DisplayName("受付のファイルの大きさの取得で権限がない（403）ときは、大きさが空にならず、S3 の例外のまま")
+        void forbiddenOnFindUploadSizeIsNotEmpty() {
+            // 準備：403 を返す
+            status.set(403);
+
+            // 操作と確認：403 の S3 の例外のまま（ファイルがないこととは区別する）
+            assertThatThrownBy(() -> storage(baseUrl()).findUploadSize(UPLOAD_KEY))
+                    .isInstanceOfSatisfying(S3Exception.class, e -> assertThat(e.statusCode()).isEqualTo(403));
+        }
     }
 
     @Nested

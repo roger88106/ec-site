@@ -1,12 +1,13 @@
 package com.ecsite.module.shipping.api;
 
+import com.ecsite.common.conversion.EnumConversion;
 import com.ecsite.common.error.exception.BusinessException;
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.module.shipping.api.model.ShipmentSummary;
 import com.ecsite.module.shipping.application.ShipmentService;
 import com.ecsite.module.shipping.domain.Carrier;
 import com.ecsite.module.shipping.domain.DeliveryStatus;
 import com.ecsite.module.shipping.domain.Shipment;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -14,7 +15,6 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * 出荷の API
@@ -31,7 +31,7 @@ public class ShippingApi {
     /**
      * 注文の出荷を作る。
      *
-     * <p>配送状態は「出荷済み」。呼んだ側のトランザクションに加わる。
+     * <p>配送状態は「出荷済み」。呼んだ側のトランザクションに加わる（トランザクションの外から呼ぶと例外）。
      *
      * @param orderId        注文 ID
      * @param carrier        配送業者
@@ -41,8 +41,8 @@ public class ShippingApi {
      * @throws BusinessException 送り状番号が形に合わない（{@code TRACKING_NUMBER_INVALID}）
      * @throws BusinessException 同じ注文にすでに出荷がある（{@code SHIPMENT_ALREADY_EXISTS}）
      */
-    public ShipmentSummary create(@NonNull UUID orderId, @NonNull ShipmentSummary.Carrier carrier, @Nullable String trackingNumber,
-                                  @NonNull Instant shippedAt) {
+    public ShipmentSummary create(OrderId orderId, ShipmentSummary.Carrier carrier, @Nullable String trackingNumber,
+                                  Instant shippedAt) {
         return toSummary(shipmentService.create(orderId, toCarrier(carrier), trackingNumber, shippedAt));
     }
 
@@ -52,7 +52,7 @@ public class ShippingApi {
      * @param orderIds 注文 ID
      * @return 出荷。出荷のない注文は含まない
      */
-    public List<ShipmentSummary> find(@NonNull Collection<UUID> orderIds) {
+    public List<ShipmentSummary> find(Collection<OrderId> orderIds) {
         return shipmentService.find(orderIds).stream().map(ShippingApi::toSummary).toList();
     }
 
@@ -61,7 +61,7 @@ public class ShippingApi {
      *
      * @return 注文 ID
      */
-    public List<UUID> returnedOrderIds() {
+    public List<OrderId> returnedOrderIds() {
         return shipmentService.returnedOrderIds();
     }
 
@@ -71,7 +71,7 @@ public class ShippingApi {
      * @param carrier 配送業者
      * @return 文言のキー
      */
-    public String carrierNameKey(@NonNull ShipmentSummary.Carrier carrier) {
+    public String carrierNameKey(ShipmentSummary.Carrier carrier) {
         return toCarrier(carrier).nameMessageKey();
     }
 
@@ -90,34 +90,21 @@ public class ShippingApi {
     /**
      * 公開の型の配送業者を、ドメインの型にする。
      */
-    private static Carrier toCarrier(ShipmentSummary.Carrier carrier) {
-        return switch (carrier) {
-            case YAMATO -> Carrier.YAMATO;
-            case SAGAWA -> Carrier.SAGAWA;
-            case JAPAN_POST -> Carrier.JAPAN_POST;
-        };
+    static Carrier toCarrier(ShipmentSummary.Carrier carrier) {
+        return EnumConversion.byName(carrier, Carrier.class);
     }
 
     /**
      * 配送業者を公開の型にする。
      */
-    private static ShipmentSummary.Carrier toSummaryCarrier(Carrier carrier) {
-        return switch (carrier) {
-            case YAMATO -> ShipmentSummary.Carrier.YAMATO;
-            case SAGAWA -> ShipmentSummary.Carrier.SAGAWA;
-            case JAPAN_POST -> ShipmentSummary.Carrier.JAPAN_POST;
-        };
+    static ShipmentSummary.Carrier toSummaryCarrier(Carrier carrier) {
+        return EnumConversion.byName(carrier, ShipmentSummary.Carrier.class);
     }
 
     /**
      * 配送状態を公開の型にする。
      */
-    private static ShipmentSummary.Status toSummaryStatus(DeliveryStatus status) {
-        return switch (status) {
-            case SHIPPED -> ShipmentSummary.Status.SHIPPED;
-            case IN_TRANSIT -> ShipmentSummary.Status.IN_TRANSIT;
-            case DELIVERED -> ShipmentSummary.Status.DELIVERED;
-            case RETURNED -> ShipmentSummary.Status.RETURNED;
-        };
+    static ShipmentSummary.Status toSummaryStatus(DeliveryStatus status) {
+        return EnumConversion.byName(status, ShipmentSummary.Status.class);
     }
 }

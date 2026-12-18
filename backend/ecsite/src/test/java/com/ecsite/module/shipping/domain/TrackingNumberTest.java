@@ -49,7 +49,7 @@ class TrackingNumberTest {
             var input = "1234-5678-9012-3456-7890-1234-";
 
             // 確認（前提）：30 文字
-            assertThat(input).hasSize(30);
+            assertThat(input).hasSize(TrackingNumber.MAX_LENGTH);
 
             // 操作と確認：ハイフンを除いた値で受け付ける
             assertThat(TrackingNumber.of(input).value()).isEqualTo("123456789012345678901234");
@@ -59,7 +59,7 @@ class TrackingNumberTest {
         @DisplayName("AC-173 31 文字の送り状番号は拒否される")
         void rejectsThirtyOneCharacters() {
             // 操作と確認：業務のエラー TRACKING_NUMBER_INVALID で拒否される
-            assertBusinessError(() -> TrackingNumber.of("1".repeat(31)), ShippingErrorCode.TRACKING_NUMBER_INVALID);
+            assertBusinessError(() -> TrackingNumber.of("1".repeat(TrackingNumber.MAX_LENGTH + 1)), ShippingErrorCode.TRACKING_NUMBER_INVALID);
         }
     }
 
@@ -96,6 +96,26 @@ class TrackingNumberTest {
         void rejectsOtherCharacters(String input) {
             // 操作と確認：業務のエラー TRACKING_NUMBER_INVALID で拒否される
             assertBusinessError(() -> TrackingNumber.of(input), ShippingErrorCode.TRACKING_NUMBER_INVALID);
+        }
+    }
+
+    @Nested
+    @DisplayName("コンストラクターの検査")
+    class Constructor {
+
+        @ParameterizedTest(name = "「{0}」")
+        @ValueSource(strings = {"", "-", "12-34", "ABC", "12 34", "１２３", "1234567890123456789012345678901"})
+        @DisplayName("復元でも、数字だけでない値と 31 桁以上は、業務のエラー TRACKING_NUMBER_INVALID で拒否される")
+        void rejectsInvalidForm(String value) {
+            // 操作と確認：業務のエラー TRACKING_NUMBER_INVALID で拒否される
+            assertBusinessError(() -> new TrackingNumber(value), ShippingErrorCode.TRACKING_NUMBER_INVALID);
+        }
+
+        @Test
+        @DisplayName("数字だけの 30 桁は作れる")
+        void acceptsThirtyDigits() {
+            // 操作と確認：そのままの値を持つ
+            assertThat(new TrackingNumber("1".repeat(TrackingNumber.MAX_LENGTH)).value()).isEqualTo("1".repeat(TrackingNumber.MAX_LENGTH));
         }
     }
 }

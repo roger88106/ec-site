@@ -1,12 +1,12 @@
 package com.ecsite.module.order.infrastructure.persistence;
 
+import com.ecsite.support.config.TestDatabases;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.UUID;
 
@@ -49,12 +49,9 @@ final class MigrationDatabase {
      */
     static MigrationDatabase migratedTo(PostgreSQLContainer postgres, String target) throws SQLException {
         var name = "migration_" + UUID.randomUUID().toString().replace("-", "");
-        try (var connection = DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
-             var statement = connection.createStatement()) {
-            statement.execute("CREATE DATABASE " + name);
-        }
-        var database = new MigrationDatabase(new DriverManagerDataSource("jdbc:postgresql://%s:%d/%s".formatted(postgres.getHost(),
-                postgres.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT), name), postgres.getUsername(), postgres.getPassword()));
+        TestDatabases.createIfAbsent(postgres, name);
+        var database = new MigrationDatabase(new DriverManagerDataSource(TestDatabases.jdbcUrl(postgres, name),
+                postgres.getUsername(), postgres.getPassword()));
         database.configuration().target(target).load().migrate();
         return database;
     }

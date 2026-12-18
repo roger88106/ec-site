@@ -1,6 +1,8 @@
 package com.ecsite.module.cart.application.job;
 
 import com.ecsite.common.error.CommonErrorCode;
+import com.ecsite.common.model.id.CartId;
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.cart.application.CartService;
 import com.ecsite.module.cart.application.port.CartRepository;
 import com.ecsite.module.cart.domain.Cart;
@@ -10,6 +12,7 @@ import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.data.OrderTestData;
 import com.ecsite.support.data.ShippingTaxCategory;
 import com.ecsite.support.http.TestJson;
+import com.ecsite.support.persistence.QueryPlans;
 import com.ecsite.support.security.TestTokens;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -88,6 +92,16 @@ class CartCleanupJobTest {
      * 小さくした件数の上限
      */
     private static final int SMALL_LIMIT = 2;
+
+    /**
+     * 保存期間を変えたジョブの保存期間（0 でない値）
+     */
+    private static final Duration RETENTION = Duration.ofDays(1);
+
+    /**
+     * 件数の上限（このテストのカートより多い）
+     */
+    private static final int DEFAULT_LIMIT = 1000;
 
     // ============================== Bean ==============================
 
@@ -187,6 +201,36 @@ class CartCleanupJobTest {
             assertThat(remaining(List.of(old, recent))).containsExactly(recent);
             assertThat(dsl.fetchCount(CART_ITEM, CART_ITEM.CART_ID.eq(recent))).isEqualTo(1);
         }
+
+        @Test
+        @DisplayName("AC-81 保存期間（1 日）がたっていないカートは、期限が切れていても残る")
+        void keepsExpiredCartWithinRetention() {
+            // 準備：最後の変更の日時を、他のテストが使わない古い時刻にしたカートと、保存期間を 1 日にしたジョブ
+            var cart = cartWithItem(LONG_AGO);
+            var retained = jobWithRetention(RETENTION);
+
+            // 操作：期限から保存期間の 1 マイクロ秒前に片付ける
+            clock.setInstant(LONG_AGO.plus(CART_LIFETIME).plus(RETENTION).minus(1, ChronoUnit.MICROS));
+            retained.cleanUp();
+
+            // 確認：カートが残る
+            assertThat(remaining(List.of(cart))).containsExactly(cart);
+        }
+
+        @Test
+        @DisplayName("AC-81 期限から保存期間（1 日）がたったカートは削除される")
+        void deletesCartAfterRetention() {
+            // 準備：最後の変更の日時を、他のテストが使わない古い時刻にしたカートと、保存期間を 1 日にしたジョブ
+            var cart = cartWithItem(LONG_AGO);
+            var retained = jobWithRetention(RETENTION);
+
+            // 操作：期限から保存期間の 1 マイクロ秒後に片付ける
+            clock.setInstant(LONG_AGO.plus(CART_LIFETIME).plus(RETENTION).plus(1, ChronoUnit.MICROS));
+            retained.cleanUp();
+
+            // 確認：カートがない
+            assertThat(remaining(List.of(cart))).isEmpty();
+        }
     }
 
     @Nested
@@ -251,10 +295,10 @@ class CartCleanupJobTest {
         void savingDeletedCartIsConcurrentModification() {
             // 準備：読み込んだ後に片付けで消し、読み込んだ方に品目を入れる
             var cartId = cartWithItem(NOW);
-            var loaded = cartRepository.findById(cartId).orElseThrow();
+            var loaded = cartRepository.findById(new CartId(cartId)).orElseThrow();
             clock.setInstant(AFTER_EXPIRY);
             job.cleanUp();
-            loaded.add(UUID.randomUUID(), 1, AFTER_EXPIRY);
+            loaded.add(new VariantId(UUID.randomUUID()), 1, AFTER_EXPIRY);
 
             // 操作と確認：同時の変更のエラー
             assertBusinessError(() -> cartRepository.save(loaded), CommonErrorCode.CONCURRENT_MODIFICATION);
@@ -285,6 +329,21 @@ class CartCleanupJobTest {
         void deletesUpToLimitAtOnce() {
             // 準備：ほかのテストが使わない古い時刻に変えた 3 つのカート
             var carts = cartsWithItem(3, LONG_AGO);
+
+            // 操作：上限を 2 にして 1 回消す
+            var deleted = service.deleteExpired(LONG_AGO_EXPIRED, SMALL_LIMIT);
+
+            // 確認：2 つだけ消え、1 つ残る
+            assertThat(deleted).isEqualTo(SMALL_LIMIT);
+            assertThat(remaining(carts)).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("NFR-24 選ぶ行を再評価する計画でも、1 回の削除は、件数の上限までしか消さない")
+        void deletesUpToLimitEvenIfSubqueryIsRescanned() {
+            // 準備：ほかのテストが使わない古い時刻に変えた 3 つのカートと、選ぶ行を外側の行ごとに再評価する計画
+            var carts = cartsWithItem(3, LONG_AGO);
+            QueryPlans.forceSubqueryRescan(dsl);
 
             // 操作：上限を 2 にして 1 回消す
             var deleted = service.deleteExpired(LONG_AGO_EXPIRED, SMALL_LIMIT);
@@ -351,6 +410,16 @@ class CartCleanupJobTest {
     }
 
     /**
+     * 保存期間を変えたジョブを作る（件数の上限は既定）。
+     *
+     * @param retention 保存期間（カートの期限から、削除するまでの時間）
+     * @return ジョブ
+     */
+    private CartCleanupJob jobWithRetention(Duration retention) {
+        return new CartCleanupJob(service, new CartCleanupProperties(Duration.ofHours(1), retention, DEFAULT_LIMIT), clock);
+    }
+
+    /**
      * 指定した時刻に 1 品目を入れたカートを、指定した数だけ作る。
      *
      * @param count     カートの数
@@ -368,11 +437,11 @@ class CartCleanupJobTest {
      * @return カート ID
      */
     private UUID cartWithItem(Instant changedAt) {
-        var cart = Cart.create(UUID.randomUUID(), changedAt);
-        assertThat(cartRepository.create(cart)).isTrue();
-        cart.add(UUID.randomUUID(), 1, changedAt);
+        var cart = Cart.create(new CartId(UUID.randomUUID()), changedAt);
+        cartRepository.create(cart);
+        cart.add(new VariantId(UUID.randomUUID()), 1, changedAt);
         cartRepository.save(cart);
-        return cart.id();
+        return cart.id().value();
     }
 
     /**

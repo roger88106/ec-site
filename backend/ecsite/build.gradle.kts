@@ -2,6 +2,9 @@ import net.ltgt.gradle.errorprone.CheckSeverity
 import net.ltgt.gradle.errorprone.errorprone
 import nu.studer.gradle.jooq.JooqGenerate
 import org.flywaydb.core.Flyway
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.process.CommandLineArgumentProvider
 import org.jooq.meta.jaxb.ForcedType
 import org.jooq.meta.jaxb.Logging
 import org.jooq.meta.jaxb.SchemaMappingType
@@ -86,11 +89,16 @@ sourceSets {
         compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
         runtimeClasspath += sourceSets.main.get().output + sourceSets.main.get().runtimeClasspath
     }
+    // src/errorprone : 独自の Error Prone の検査（EntityEqualityAssertion）。本番の jar に入れない。
+    //   出力を errorprone の構成に加え（下の dependencies）、テストのソースセットのコンパイルで動かす。単体テストのクラスパスにも加え、検査のテストが読む
+    create("errorprone")
     // tools の郵便番号の CSV を読む処理を単体テストで確認するため、単体テストのクラスパスに tools の出力を加える
     // （カバレッジと mutation の対象は main のままで、tools は含まない）
     test {
         compileClasspath += sourceSets["tools"].output
         runtimeClasspath += sourceSets["tools"].output
+        compileClasspath += sourceSets["errorprone"].output
+        runtimeClasspath += sourceSets["errorprone"].output
     }
 }
 
@@ -125,6 +133,9 @@ dependencies {
 
     // --- モジュラーモノリス（バックエンドのアーキテクチャの「モジュラーモノリス」） ---
     implementation(libs.bundles.spring.modulith)
+
+    // --- メモリのキャッシュ（Caffeine。件数の上限と期限を付けて持つ） ---
+    implementation(libs.caffeine)
 
     // --- 定期ジョブの分散ロック（ShedLock。ロックは PostgreSQL のテーブルに持つ） ---
     implementation(libs.shedlock.spring)
@@ -162,6 +173,11 @@ dependencies {
     // --- 静的解析（Error Prone。全てのソースセットのコンパイルで動く） ---
     errorprone(libs.errorprone.core)
     errorprone(libs.nullaway)
+    // 独自の検査（src/errorprone）。検査の本体を書くソースセットは、Error Prone の API でコンパイルする
+    errorprone(sourceSets["errorprone"].output)
+    "errorproneImplementation"(libs.errorprone.check.api)
+    // errorprone の構成は自分の出力を含むので、errorprone のソースセット自身の annotationProcessor は、そこから継がない（循環を断つ）
+    configurations.named("errorproneAnnotationProcessor") { setExtendsFrom(emptyList()) }
     // @Nullable（org.jspecify.annotations.Nullable）。Spring が間接で持つが、直接使うので明示する。
     // test などの classpath にも必要なので、compileOnly でなく implementation にする
     implementation(libs.jspecify)
@@ -178,15 +194,24 @@ dependencies {
     testFixturesImplementation(libs.json.path)
     testFixturesImplementation(libs.snakeyaml)
     testFixturesImplementation(libs.jspecify)
+    // テスト用の実装が識別子の型を使う。その共通の interface は jMolecules の Identifier を継承するので、コンパイルに必要
+    testFixturesImplementation(libs.jmolecules.ddd)
 
     // --- テスト：単体 ---
     testImplementation(libs.spring.boot.starter.test)
     testImplementation(libs.spring.modulith.starter.test)
     testRuntimeOnly(libs.junit.platform.launcher)
+    // 独自の検査のテスト（CompilationTestHelper）。検査の API と本体は、test のクラスパスにも必要になる
+    testImplementation(libs.errorprone.check.api)
+    // 補助が間接に依存する JUnit 4 は、テストのコンパイルのクラスパスに入れない（誤って org.junit.Test を import したテストが、
+    // コンパイルを通って実行されないのを防ぐ）。補助の実行には必要なので、実行のクラスパスだけに加える
+    testImplementation(libs.errorprone.test.helpers) {
+        exclude(group = "junit", module = "junit")
+    }
+    testRuntimeOnly(libs.junit4)
 
     // --- テスト：統合 ---
     "integrationTestImplementation"(testFixtures(project))
-    "integrationTestImplementation"(libs.spring.boot.testcontainers)
     "integrationTestImplementation"(libs.testcontainers.postgresql)
     "integrationTestImplementation"(libs.spring.boot.starter.webmvc.test)
     "integrationTestImplementation"(libs.spring.boot.starter.security.test)
@@ -203,38 +228,64 @@ dependencies {
 // 単体テストの JVM のヒープ。test と pitest の両方が通る最小の値に余裕を加えた値。ArchUnit のテストは、本番のクラスを補助 ProductionClasses から 1 回だけ読む
 val unitTestMaxHeap = "768m"
 
+// jOOQ の生成の対象にする schema（モジュールごと）。Flyway の履歴（public）は対象外。
+// SchemaOwnershipTest が、モジュールと schema の対応（SCHEMA_BY_MODULE）と照合する。下の「jOOQ コード生成」でも使う
+val jooqSchemas = listOf("common", "tax", "catalog", "media", "inventory", "cart", "ordering", "member", "payment", "shipping", "notification", "reporting", "region")
+
 // 単体テストの JVM の systemProperty。test の task と pitest で同じ値を使う（ないと、設定を読むテストが PIT で失敗する）。
 //   openapi.dir：契約テスト（AdminApiPermissionContractTest など）が読む OpenAPI の置き場所
 //   keycloak.realms.dir：契約テスト（AdminRealmPermissionContractTest など）が読む realm の設定の置き場所
-//   repo.root：リポジトリのルート。文書と比べるテスト（ModuleDiagramTest、ProductionClassesTest、PackageSizeTest）が、
+//   repo.root：リポジトリのルート。文書と比べるテスト（ModuleDiagramTest、ProductionClassesTest、PackageSizeTest、TokenAccessTest、SchemaOwnershipTest）が、
 //     ソースに書いた相対パスで文書を読む（Contracts.path）。文書のパスを渡さないのは、Windows では system property の日本語が文字化けするため
 //   test-classes.dirs：単体テストと統合テストのクラスの置き場所。テストの書き方の検査（TestNameTest など）が読む（TestCodeClasses）
+//   jooq.schemas：jOOQ の schema の一覧（コロン区切り。PIT は jvmArgs をカンマで分けるので、カンマを使わない）。SchemaOwnershipTest が読む
 // API の契約の正本（OpenAPI）の置き場所。テストが読むほか、下の「OpenAPI からのコード生成」でも使う
 val openApiDir = layout.projectDirectory.dir("../../api/openapi")
 val keycloakRealmsDir = file("../../docker/keycloak/realms")
-val unitTestSystemProperties = mapOf(
+val unitTestPathProperties = mapOf(
     "openapi.dir" to openApiDir.asFile.absolutePath,
     "keycloak.realms.dir" to keycloakRealmsDir.absolutePath,
     "repo.root" to file("../..").absolutePath,
     "test-classes.dirs" to (sourceSets.test.get().output.classesDirs + sourceSets["integrationTest"].output.classesDirs).asPath,
 )
+val jooqSchemasProperty = jooqSchemas.joinToString(":")
+val unitTestSystemProperties = unitTestPathProperties + ("jooq.schemas" to jooqSchemasProperty)
 
-// 単体テストが読む契約・realm の設定・文書・統合テストのクラスを、task の入力に宣言する（変わったときにテストと PIT を再実行するため）。
-// 統合テストのクラスは、テストの書き方の検査が読むので、そのコンパイルに依存する
+// 絶対パスの system property を JVM の引数にする。値の絶対パスは、task の入力に入れない（作業ツリーが違うと、同じ入力でもキャッシュのキーが変わるため）。
+// 読むファイルは、task に inputs.file などで宣言する
+class AbsolutePathArguments(@get:Internal val properties: Provider<Map<String, String>>) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = properties.get().map { (key, value) -> "-D$key=$value" }
+}
+
+// Error Prone の検査を JVM の中で動かすテスト（CompilationTestHelper）と、javac の内部の API を使う検査の本体のコンパイルに必要な、jdk.compiler のパッケージの export。
+// test の task と pitest で同じ値を使う
+val javacInternalPackages = listOf("api", "file", "main", "model", "parser", "processing", "tree", "util", "code", "comp")
+val javacExportArgs = javacInternalPackages.flatMap { listOf("--add-exports", "jdk.compiler/com.sun.tools.javac.$it=ALL-UNNAMED") }
+val javacOpenArgs = listOf("code", "comp").flatMap { listOf("--add-opens", "jdk.compiler/com.sun.tools.javac.$it=ALL-UNNAMED") }
+
+// 単体テストが読む契約・realm の設定・文書・テストのソースと統合テストのクラスを、task の入力に宣言する（変わったときにテストと PIT を再実行するため）。
+// 統合テストのクラスは、テストの書き方の検査が読むので、そのコンパイルに依存する。
+// パスは相対で比べる（作業ツリーの場所が違っても、同じ入力ならキャッシュを使うため）
 fun Task.declareUnitTestInputs() {
     dependsOn("integrationTestClasses")
-    inputs.files(sourceSets["integrationTest"].output.classesDirs)
-    inputs.dir(openApiDir)
-    inputs.dir(keycloakRealmsDir)
-    inputs.files(fileTree("../../docs/02-設計") { include("*.md") })
-    inputs.file("../../docs/03-機能仕様/glossary.md")
-    inputs.file("../../docs/05-開発規則/backend-coding.md")
+    inputs.files(sourceSets["integrationTest"].output.classesDirs).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(openApiDir).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(keycloakRealmsDir).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(fileTree("../../docs/02-設計") { include("*.md") }).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file("../../docs/03-機能仕様/glossary.md").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file("../../docs/05-開発規則/backend-coding.md").withPathSensitivity(PathSensitivity.RELATIVE)
+    // テストの書き方の検査（ProductionClassesTest など）が、テストのソースを読む
+    listOf("test", "integrationTest", "testFixtures").forEach { name ->
+        inputs.dir("src/$name/java").withPathSensitivity(PathSensitivity.RELATIVE)
+    }
 }
 
 tasks.named<Test>("test") {
     useJUnitPlatform()
     maxHeapSize = unitTestMaxHeap
-    unitTestSystemProperties.forEach { (key, value) -> systemProperty(key, value) }
+    jvmArgs(javacExportArgs + javacOpenArgs)
+    systemProperty("jooq.schemas", jooqSchemasProperty)
+    jvmArgumentProviders.add(AbsolutePathArguments(provider { unitTestPathProperties }))
     declareUnitTestInputs()
     // -PupdateDocs を付けると、ModuleDiagramTest が比べずに文書の図を書き直す（PIT には渡さない）
     if (project.hasProperty("updateDocs")) {
@@ -260,21 +311,28 @@ val integrationTest = tasks.register<Test>("integrationTest") {
     testClassesDirs = sourceSets["integrationTest"].output.classesDirs
     classpath = sourceSets["integrationTest"].runtimeClasspath
     useJUnitPlatform()
-    // 契約の補助（Contracts）が読む置き場所：店舗 API の token の契約のテストが読む OpenAPI、IdP の設定の統合テスト（KeycloakIntegrationTest）が Keycloak に取り込む realm の設定とテーマ
-    systemProperty("openapi.dir", openApiDir.asFile.absolutePath)
-    systemProperty("keycloak.realms.dir", keycloakRealmsDir.absolutePath)
-    systemProperty("keycloak.theme.dir", file("../../docker/keycloak/themes/ec-site").absolutePath)
-    // リポジトリのルート。コンテナのイメージの補助（ComposeImages）が docker/compose.yaml を読む
-    systemProperty("repo.root", file("../..").absolutePath)
-    inputs.file(composeFile)
-    // 地域の最初のデータの郵便番号の一覧（RegionApiTest が件数を照合する）
-    systemProperty("region.postal-codes", file("src/tools/resources/region/postal-codes.txt").absolutePath)
-    inputs.dir("../../docker/keycloak")
-    inputs.dir(openApiDir)
-    // 本番の jar の起動の統合テスト（ProductionJarStartupTest）が別のプロセスで起動する jar
+    val postalCodesFile = file("src/tools/resources/region/postal-codes.txt")
     val bootJarFile = tasks.bootJar.flatMap { it.archiveFile }
-    inputs.file(bootJarFile)
-    doFirst { systemProperty("ecsite.boot-jar", bootJarFile.get().asFile.absolutePath) }
+    // 絶対パスは task の入力に入れず、読むファイルを下で宣言する
+    jvmArgumentProviders.add(AbsolutePathArguments(provider {
+        mapOf(
+            // 契約の補助（Contracts）が読む置き場所：店舗 API の token の契約のテストが読む OpenAPI、IdP の設定の統合テスト（KeycloakIntegrationTest）が Keycloak に取り込む realm の設定とテーマ
+            "openapi.dir" to openApiDir.asFile.absolutePath,
+            "keycloak.realms.dir" to keycloakRealmsDir.absolutePath,
+            "keycloak.theme.dir" to file("../../docker/keycloak/themes/ec-site").absolutePath,
+            // リポジトリのルート。コンテナのイメージの補助（ComposeImages）が docker/compose.yaml を読む
+            "repo.root" to file("../..").absolutePath,
+            // 地域の最初のデータの郵便番号の一覧（RegionApiTest が件数を照合する）
+            "region.postal-codes" to postalCodesFile.absolutePath,
+            // 本番の jar の起動の統合テスト（ProductionJarStartupTest）が別のプロセスで起動する jar
+            "ecsite.boot-jar" to bootJarFile.get().asFile.absolutePath,
+        )
+    }))
+    inputs.file(composeFile).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(postalCodesFile).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("../../docker/keycloak").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(openApiDir).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(bootJarFile).withPathSensitivity(PathSensitivity.RELATIVE)
     shouldRunAfter(tasks.test)
 
     // 統合テストのフォーク（JVM）の数。各フォークがテストのコンテナを 1 回ずつ起動するので、手元の既定は 1。
@@ -365,7 +423,7 @@ tasks.register<JavaExec>("generateRegionMigration") {
 
 // -----------------------------------------------------------------------------
 // Checkstyle（Javadoc の書き漏れ：コメントの書き方の「Java」、import：バックエンドの書き方の「書式」、使わない注釈：「null の扱い」）
-//   全てのソースセット（main、test、integrationTest、testFixtures、tools）の Java のファイルで、次を確認する。
+//   全てのソースセット（main、test、integrationTest、testFixtures、tools、errorprone）の Java のファイルで、次を確認する。
 //   ・import：使われていないもの（UnusedImports）、* の import（AvoidStarImport）、並び（CustomImportOrder）
 //   ・Javadoc の書き漏れ（クラスとメンバー。private を含む。@param・@return は見ない）は main だけ。
 //     test などは config/checkstyle/suppressions.xml で抑える。上書き（@Override）も見ない。
@@ -410,7 +468,7 @@ tasks.cpdCheck {
 // mutation testing（PIT。カバレッジとは別に、テストが振る舞いを確認しているかを測る）
 //   ./gradlew pitest で、domain のクラスに小さな変異を入れ、単体テストが失敗するか（変異を検出するか）を見る。
 //   報告：build/reports/pitest/（html、xml。タイムスタンプのディレクトリを作らず、CI が決まったパスで読む）
-//   単体テスト（src/test）だけを使う（統合テストは Docker が要り、domain のテストもない）。
+//   単体テスト（src/test）だけを使う（統合テストは Docker が必要で、domain のテストもない）。
 //   テストは targetTests で src/test の全ての単体テスト（com.ecsite.*）を渡す。省くと targetClasses（domain）と同じ範囲になり、
 //   domain のクラスと同じパッケージのテストしか使われず、ほかのパッケージ（architecture、contract など）のテストが変異を検出できない。
 //   PIT は変異の前にカバレッジを取るため、渡した全ての単体テストを 1 回実行する（CI で約 1 分）。変異ごとには、対象のクラスを実行するテストだけを実行する。
@@ -424,13 +482,13 @@ pitest {
     targetTests = listOf("com.ecsite.*")
     // テストの JVM の設定（systemProperty、ヒープ）を、test の task と同じ値にする。ないと、設定を読むテスト（ModuleDiagramTest など）が失敗し、PIT が失敗する。
     // test の task から読まないので、pitest は test に依存しない
-    jvmArgs = unitTestSystemProperties.map { (key, value) -> "-D$key=$value" } + "-Xmx$unitTestMaxHeap"
+    jvmArgs = unitTestSystemProperties.map { (key, value) -> "-D$key=$value" } + "-Xmx$unitTestMaxHeap" + javacExportArgs + javacOpenArgs
     // 4 コア（GitHub の ubuntu-latest）と手元で動く値
     threads = 4
     outputFormats = listOf("HTML", "XML")
     timestampedReports = false
-    // mutation score（%）が下回ると失敗する。CI の値（94.66%。656 件中 621 件を検出）を整数に切り捨てて、さらに 1 下げた値
-    mutationThreshold = 93
+    // mutation score（%）が下回ると失敗する。CI の値（97.16%。810 件中 787 件を検出）を整数に切り捨てて、さらに 1 下げた値
+    mutationThreshold = 96
 }
 
 // jvmArgs で渡すファイルを、test の task と同じく inputs に宣言する（変わったときに PIT を再実行するため）
@@ -491,7 +549,7 @@ val coverageReport = tasks.register<JacocoReport>("coverageReport") {
 
 tasks.check { finalizedBy(coverageReport) }
 
-// 基準は、今の値（行 98.4%、分岐 79.17%）を整数に切り捨てて、さらに 1 下げた値。書き方の変更（引数の null の検査など）で少し下がっても止めないため
+// 基準は、CI の値（行 99.45%、分岐 94.22%）を整数に切り捨てて、さらに 1 下げた値。書き方の変更（引数の null の検査など）で少し下がっても止めないため
 tasks.register<JacocoCoverageVerification>("coverageVerification") {
     description = "単体と統合のテストを合わせたカバレッジが、基準を下回らないことを確認する"
     group = "verification"
@@ -500,11 +558,11 @@ tasks.register<JacocoCoverageVerification>("coverageVerification") {
         rule {
             limit {
                 counter = "LINE"
-                minimum = "0.97".toBigDecimal()
+                minimum = "0.98".toBigDecimal()
             }
             limit {
                 counter = "BRANCH"
-                minimum = "0.78".toBigDecimal()
+                minimum = "0.93".toBigDecimal()
             }
         }
     }
@@ -587,6 +645,7 @@ licenseReport {
         "testCompileClasspath", "testRuntimeClasspath",
         "integrationTestCompileClasspath", "integrationTestRuntimeClasspath",
         "testFixturesCompileClasspath", "testFixturesRuntimeClasspath",
+        "errorproneCompileClasspath",
         "annotationProcessor", "jooqGenerator",
         "pitest", "cpd",
     )
@@ -626,8 +685,7 @@ tasks.check { dependsOn("checkLicense") }
 // -----------------------------------------------------------------------------
 val migrationDir = layout.projectDirectory.dir("src/main/resources/db/migration")
 
-// 生成の対象にする schema（モジュールごと）。Flyway の履歴（public）は対象外
-val jooqSchemas = listOf("common", "tax", "catalog", "media", "inventory", "cart", "ordering", "member", "payment", "shipping", "notification", "reporting", "region")
+// 生成の対象にする schema の一覧（jooqSchemas）は、単体テストの system property でも使うので、上の単体テストの設定の前で定義する
 
 jooq {
     version.set(libs.versions.jooq.get())
@@ -732,6 +790,8 @@ val openApiGenerateTasks = openApiSpecs.map { spec ->
                 "useTags" to "true",
                 // 入力検証は Bean Validation で行う（API の規約）
                 "useBeanValidation" to "true",
+                // 一覧の要素の null は 400 で拒否する。要素の null を許す一覧は、契約で items に nullable: true と書く
+                "additionalItemsAnnotations" to "@NotNull",
                 // Swagger のアノテーションは付けない
                 "documentationProvider" to "none",
                 "annotationLibrary" to "none",
@@ -811,6 +871,9 @@ tasks.check { dependsOn(checkBootJar) }
 // クラスパスで片方が隠れ、テストが流れないか、別のクラスを読む
 val testSourceSetNames = listOf("test", "integrationTest", "testFixtures")
 
+/** テストのソースセットのコンパイルの task の名前（compileTestJava など）。コンパイルオプションで使う */
+val testCompileTaskNames = testSourceSetNames.map { "compile${it.replaceFirstChar { c -> c.uppercase() }}Java" }
+
 val checkTestClassNames = tasks.register("checkTestClassNames") {
     description = "テストのソースセットの間に、同じ完全修飾名のクラスがないことを確認する"
     group = "verification"
@@ -845,6 +908,12 @@ tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     // 警告も失敗にする（Error Prone の警告も、javac の -Werror で失敗になる）
     options.compilerArgs.add("-Werror")
+    // 独自の検査の本体（src/errorprone）：javac の内部の API を使うので、パッケージを export する。Error Prone は動かさない
+    //   （errorprone の構成が自分の出力を含むので、動かすと自分のコンパイルに自分が必要になる循環になる）
+    if (name == "compileErrorproneJava") {
+        options.compilerArgs.addAll(javacExportArgs)
+        options.errorprone.enabled.set(false)
+    }
     options.errorprone {
         // 生成したコード（jOOQ、OpenAPI。build/generated の下）は検査しない
         excludedPaths.set(".*[/\\\\]build[/\\\\]generated.*")
@@ -856,8 +925,14 @@ tasks.withType<JavaCompile>().configureEach {
         disable("ImmutableEnumChecker")
         // テストのソースセットだけ、次の 2 つを無効にする。テストの record の配列の成分（検証の確認のため）と、
         // テストのツール（JsonPath.read と同じ形の read）で、本番の誤りにつながらない
-        if (name == "compileTestJava" || name == "compileIntegrationTestJava" || name == "compileTestFixturesJava") {
+        if (name in testCompileTaskNames) {
             disable("ArrayRecordComponent", "TypeParameterUnusedInFormals")
+        }
+        // 独自の検査 EntityEqualityAssertion は、テストのソースセットのコンパイルだけで動かし、エラーにする（main と tools では動かさない）
+        if (name in testCompileTaskNames) {
+            check("EntityEqualityAssertion", CheckSeverity.ERROR)
+        } else {
+            disable("EntityEqualityAssertion")
         }
         // NullAway は main のコンパイルだけ動かし、報告はエラーにする。
         // 注釈のない引数・戻り値・フィールドは null でないとみなし、null を取りうる所は JSpecify の @Nullable で示す
@@ -872,9 +947,10 @@ tasks.withType<JavaCompile>().configureEach {
             // 生成した interface の @Nullable の引数を、実装側が注釈なしで上書きした所と、
             // 生成したモデルの @Nullable の getter の値を、null でないとみなす引数に渡す所
             option("NullAway:AcknowledgeRestrictiveAnnotations", "true")
-            // JSpecifyMode は付けない（JDK 22 以上が必要で、ここは JDK 21）
+            // ジェネリクスの型引数と配列の要素の null も検査する（JSpecify mode。JDK 22 以上が必要）
+            option("NullAway:JSpecifyMode", "true")
         } else {
-            // test、integrationTest、testFixtures、tools は検査しない。テストは検証の失敗を確認するため、
+            // test、integrationTest、testFixtures、tools、errorprone は検査しない。テストは検証の失敗を確認するため、
             // 意図して null を渡す
             disable("NullAway")
         }

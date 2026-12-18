@@ -1,10 +1,12 @@
 package com.ecsite.module.shipping.infrastructure.carrier;
 
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.module.shipping.api.ShippingApi;
 import com.ecsite.module.shipping.api.model.ShipmentSummary;
 import com.ecsite.module.shipping.application.port.ShipmentRepository;
 import com.ecsite.module.shipping.domain.DeliveryStatus;
 import com.ecsite.module.shipping.event.DeliveryStatusChanged;
+import com.ecsite.module.shipping.support.ShipmentTestData;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.async.Concurrently;
 import com.ecsite.support.config.IntegrationTest;
@@ -23,15 +25,18 @@ import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -43,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 物流サービスの通知のエンドポイントの統合テスト
  *
- * <p>通知で配送状態が進むこと、重ねて届いた通知・順序の入れ替わり・途中の欠けの扱い、署名の誤りと合わない通知の扱いを確認する。
+ * <p>通知で配送状態が進むこと、重ねて届いた通知・順序の入れ替わり・途中の欠けの扱い、署名の誤りと合わない通知の扱い、発生日時が出荷日時より前の通知と発生日時が範囲の外の通知の扱いを確認する。
  * 配送状態の変化のイベントは {@code DeliveryStatusChangedEventTest} が確認する。
  *
  * <p>HTTP（MockMvc）を通し、署名はエンドポイントの実装を使わずにテストで作る。
@@ -75,6 +80,17 @@ class CarrierWebhookTest {
     @Autowired
     ShippingApi shippingApi;
 
+    /**
+     * 出荷の作成を、呼んだ側のトランザクションに加えるためのテンプレート
+     */
+    @Autowired
+    TransactionTemplate transactionTemplate;
+
+    /**
+     * 出荷を作る補助
+     */
+    private ShipmentTestData shipments;
+
     @Autowired
     ShipmentRepository repository;
 
@@ -95,6 +111,7 @@ class CarrierWebhookTest {
 
     @BeforeEach
     void setUp() {
+        shipments = new ShipmentTestData(shippingApi, transactionTemplate);
         clock.setInstant(NOW);
     }
 
@@ -250,8 +267,8 @@ class CarrierWebhookTest {
         void advancesAllShipmentsWithSameTrackingNumber() throws Exception {
             // 準備：同じ送り状番号の、別の注文の出荷を 2 つ
             var first = shipped();
-            var second = new Created(UUID.randomUUID(), first.trackingNumber());
-            shippingApi.create(second.orderId(), ShipmentSummary.Carrier.YAMATO, second.trackingNumber(), NOW);
+            var second = new Created(new OrderId(UUID.randomUUID()), first.trackingNumber());
+            shipments.create(second.orderId(), ShipmentSummary.Carrier.YAMATO, second.trackingNumber(), NOW);
 
             // 操作：配達中を 1 回送る
             sendStatus(first, "配達中").andExpect(status().isOk());
@@ -266,6 +283,146 @@ class CarrierWebhookTest {
                     .containsExactlyInAnyOrder(
                             tuple(first.orderId(), DeliveryStatusChanged.Status.SHIPPED),
                             tuple(second.orderId(), DeliveryStatusChanged.Status.SHIPPED));
+        }
+    }
+
+    @Nested
+    @DisplayName("通知の発生日時と出荷日時")
+    class OccurredAtAndShippedAt {
+
+        @Test
+        @DisplayName("DC-548-1 発生日時が出荷日時より前の通知は 200 で、配送状態も最後に通知を反映した日時も変えず、イベントも出ない")
+        void ignoresNotificationBeforeShippedAt() throws Exception {
+            // 準備：出荷済みの出荷
+            var shipment = shipped();
+
+            // 操作：出荷日時の 1ms 前に起きた配達中の通知を送る
+            send(signed(body("YAMATO", shipment.trackingNumber(), "配達中", NOW.minusMillis(1)))).andExpect(status().isOk());
+
+            // 確認：出荷済みのままで、反映した日時は空。イベントは出荷時の 1 件だけ
+            assertThat(statusOf(shipment)).isEqualTo(DeliveryStatus.SHIPPED);
+            assertThat(lastNotifiedAtOf(shipment)).isEmpty();
+            assertThat(events.stream(DeliveryStatusChanged.class).filter(event -> event.orderId().equals(shipment.orderId())))
+                    .extracting(DeliveryStatusChanged::to).containsExactly(DeliveryStatusChanged.Status.SHIPPED);
+        }
+
+        @Test
+        @DisplayName("DC-548-1 発生日時が出荷日時と同じ通知は反映される")
+        void appliesNotificationAtShippedAt() throws Exception {
+            // 準備：出荷済みの出荷
+            var shipment = shipped();
+
+            // 操作：出荷日時と同じ発生日時の配達中の通知を送る
+            send(signed(body("YAMATO", shipment.trackingNumber(), "配達中", NOW))).andExpect(status().isOk());
+
+            // 確認：配送中になる
+            assertThat(statusOf(shipment)).isEqualTo(DeliveryStatus.IN_TRANSIT);
+        }
+
+        @Test
+        @DisplayName("DC-548-2 送り状番号が同じ 2 つの出荷のうち、出荷日時が発生日時以前の出荷だけが進む")
+        void advancesOnlyShipmentShippedBeforeOccurredAt() throws Exception {
+            // 準備：同じ送り状番号の、出荷日時が 1 時間違う出荷（古い出荷と、送り状番号を再利用した新しい出荷）
+            var older = shipped();
+            var newer = new Created(new OrderId(UUID.randomUUID()), older.trackingNumber());
+            shipments.create(newer.orderId(), ShipmentSummary.Carrier.YAMATO, newer.trackingNumber(), NOW.plus(Duration.ofHours(1)));
+            clock.setInstant(NOW.plus(Duration.ofHours(1)));
+
+            // 操作：2 つの出荷日時の間に起きた配達中の通知を送る
+            send(signed(body("YAMATO", older.trackingNumber(), "配達中", NOW.plus(Duration.ofMinutes(30))))).andExpect(status().isOk());
+
+            // 確認：出荷日時が前の出荷だけが配送中になる
+            assertThat(statusOf(older)).isEqualTo(DeliveryStatus.IN_TRANSIT);
+            assertThat(statusOf(newer)).isEqualTo(DeliveryStatus.SHIPPED);
+        }
+    }
+
+    @Nested
+    @DisplayName("範囲の外の発生日時")
+    class OccurredAtOutOfRange {
+
+        /**
+         * 古さの上限（既定）
+         */
+        private static final Duration MAX_AGE = Duration.ofDays(30);
+
+        /**
+         * 未来の許容（既定）
+         */
+        private static final Duration FUTURE_TOLERANCE = Duration.ofMinutes(5);
+
+        @Test
+        @DisplayName("DC-548-3 発生日時が現在時刻から古さの上限（30 日）ちょうど前の通知は 400 で処理せず、配送状態を変えない")
+        void rejectsOccurredAtAtMaxAge() throws Exception {
+            // 準備：古さの上限より前に出荷した出荷
+            var shipment = shippedAt(NOW.minus(MAX_AGE).minus(Duration.ofDays(1)));
+
+            // 操作と確認：現在時刻の 30 日前ちょうどの通知は 400
+            send(signed(body("YAMATO", shipment.trackingNumber(), "配達中", NOW.minus(MAX_AGE)))).andExpect(status().isBadRequest());
+
+            // 確認：出荷済みのまま
+            assertThat(statusOf(shipment)).isEqualTo(DeliveryStatus.SHIPPED);
+        }
+
+        @Test
+        @DisplayName("DC-548-3 発生日時が古さの上限のすぐ内側（1ms 後）の通知は受け付ける")
+        void acceptsOccurredAtJustInsideMaxAge() throws Exception {
+            // 準備：古さの上限より前に出荷した出荷
+            var shipment = shippedAt(NOW.minus(MAX_AGE).minus(Duration.ofDays(1)));
+
+            // 操作と確認：30 日前より 1ms 後の通知は 200
+            send(signed(body("YAMATO", shipment.trackingNumber(), "配達中", NOW.minus(MAX_AGE).plusMillis(1))))
+                    .andExpect(status().isOk());
+
+            // 確認：配送中になる
+            assertThat(statusOf(shipment)).isEqualTo(DeliveryStatus.IN_TRANSIT);
+        }
+
+        @Test
+        @DisplayName("DC-548-3 発生日時が未来の許容を超えて先の通知は 400 で処理せず、配送状態を変えない")
+        void rejectsOccurredAtBeyondFutureTolerance() throws Exception {
+            // 準備：出荷済みの出荷
+            var shipment = shipped();
+
+            // 操作と確認：5 分より 1ms 先の通知は 400
+            send(signed(body("YAMATO", shipment.trackingNumber(), "配達中", NOW.plus(FUTURE_TOLERANCE).plusMillis(1))))
+                    .andExpect(status().isBadRequest());
+
+            // 確認：出荷済みのまま
+            assertThat(statusOf(shipment)).isEqualTo(DeliveryStatus.SHIPPED);
+        }
+
+        @Test
+        @DisplayName("DC-548-3 発生日時が現在時刻から未来の許容（5 分）ちょうど先の通知は受け付ける")
+        void acceptsOccurredAtAtFutureTolerance() throws Exception {
+            // 準備：出荷済みの出荷
+            var shipment = shipped();
+
+            // 操作と確認：5 分先ちょうどの通知は 200
+            send(signed(body("YAMATO", shipment.trackingNumber(), "配達中", NOW.plus(FUTURE_TOLERANCE)))).andExpect(status().isOk());
+
+            // 確認：配送中になる
+            assertThat(statusOf(shipment)).isEqualTo(DeliveryStatus.IN_TRANSIT);
+        }
+    }
+
+    @Nested
+    @DisplayName("通知を反映した日時")
+    class LastNotifiedAt {
+
+        @Test
+        @DisplayName("DC-548-6 最後に通知を反映した日時は、通知の発生日時でなく、処理した時刻になる")
+        void usesProcessingTime() throws Exception {
+            // 準備：出荷済みの出荷と、10 分進めた時計
+            var shipment = shipped();
+            var processedAt = NOW.plus(Duration.ofMinutes(10));
+            clock.setInstant(processedAt);
+
+            // 操作：8 分前（出荷の 2 分後）に起きた配達中の通知を送る
+            send(signed(body("YAMATO", shipment.trackingNumber(), "配達中", NOW.plus(Duration.ofMinutes(2))))).andExpect(status().isOk());
+
+            // 確認：処理した時刻が入る
+            assertThat(lastNotifiedAtOf(shipment)).contains(processedAt);
         }
     }
 
@@ -405,6 +562,52 @@ class CarrierWebhookTest {
             // 操作と確認：正しい鍵で署名して送ると 400
             send(signed(body)).andExpect(status().isBadRequest());
         }
+
+        @ParameterizedTest(name = "「{0}」を欠く")
+        @ValueSource(strings = {"carrier", "trackingNumber", "status", "occurredAt"})
+        @DisplayName("BR-22 署名が合っても、項目を 1 つ欠いた通知は 400 で、配送状態を変えない")
+        void rejectsBodyMissingOneField(String missing) throws Exception {
+            // 準備：出荷済みの出荷と、その送り状番号で、欠く項目以外の 3 つを持つ本文
+            var shipment = shipped();
+            var body = bodyMissing(shipment, missing);
+
+            // 操作と確認：正しい鍵で署名して送ると 400
+            send(signed(body)).andExpect(status().isBadRequest());
+
+            // 確認：出荷済みのまま
+            assertThat(statusOf(shipment)).isEqualTo(DeliveryStatus.SHIPPED);
+        }
+
+        @Test
+        @DisplayName("BR-22 項目を全て持つ通知は、同じ組み立てで受け付ける（欠いた通知の 400 の対照）")
+        void acceptsBodyWithAllFields() throws Exception {
+            // 準備：出荷済みの出荷と、項目を全て持つ本文
+            var shipment = shipped();
+            var body = bodyMissing(shipment, null);
+
+            // 操作と確認：正しい鍵で署名して送ると 200
+            send(signed(body)).andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("BR-22 署名が合っても、本文が null の通知は 400")
+        void rejectsNullBody() throws Exception {
+            // 操作と確認：JSON の null を、正しい鍵で署名して送ると 400
+            send(signed("null")).andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @DisplayName("BR-22 署名が合っても、本文がない通知は 400 で、配送状態を変えない")
+        void rejectsEmptyBody() throws Exception {
+            // 準備：出荷済みの出荷
+            var shipment = shipped();
+
+            // 操作と確認：空の本文を、正しい鍵で署名して送ると 400
+            send(signed("")).andExpect(status().isBadRequest());
+
+            // 確認：出荷済みのまま
+            assertThat(statusOf(shipment)).isEqualTo(DeliveryStatus.SHIPPED);
+        }
     }
 
     // ============================== 確認の補助 ==============================
@@ -446,7 +649,7 @@ class CarrierWebhookTest {
      * @param orderId        注文 ID
      * @param trackingNumber 送り状番号
      */
-    private record Created(UUID orderId, String trackingNumber) {
+    private record Created(OrderId orderId, String trackingNumber) {
     }
 
     /**
@@ -457,9 +660,19 @@ class CarrierWebhookTest {
      * @return 作った出荷
      */
     private Created shipped() {
-        var orderId = UUID.randomUUID();
+        return shippedAt(NOW);
+    }
+
+    /**
+     * 出荷日時を指定して、ヤマト運輸の出荷を作る。
+     *
+     * @param shippedAt 出荷日時
+     * @return 作った出荷
+     */
+    private Created shippedAt(Instant shippedAt) {
+        var orderId = new OrderId(UUID.randomUUID());
         var trackingNumber = ShippingTestData.trackingNumber();
-        shippingApi.create(orderId, ShipmentSummary.Carrier.YAMATO, trackingNumber, NOW);
+        shipments.create(orderId, ShipmentSummary.Carrier.YAMATO, trackingNumber, shippedAt);
         return new Created(orderId, trackingNumber);
     }
 
@@ -484,8 +697,40 @@ class CarrierWebhookTest {
      * @return 本文の JSON
      */
     private static String body(String carrier, String trackingNumber, String statusName) {
-        return "{\"carrier\":\"%s\",\"trackingNumber\":\"%s\",\"status\":\"%s\",\"occurredAt\":\"2026-10-15T01:30:00Z\"}"
-                .formatted(carrier, trackingNumber, statusName);
+        return body(carrier, trackingNumber, statusName, NOW.plus(Duration.ofMinutes(3)));
+    }
+
+    /**
+     * 発生日時を指定して、通知の本文を作る。
+     *
+     * @param carrier        配送業者
+     * @param trackingNumber 送り状番号
+     * @param statusName     物流サービスの状態の名前
+     * @param occurredAt     発生日時
+     * @return 本文の JSON
+     */
+    private static String body(String carrier, String trackingNumber, String statusName, Instant occurredAt) {
+        return "{\"carrier\":\"%s\",\"trackingNumber\":\"%s\",\"status\":\"%s\",\"occurredAt\":\"%s\"}"
+                .formatted(carrier, trackingNumber, statusName, occurredAt);
+    }
+
+    /**
+     * 項目を 1 つ欠いた通知の本文を作る。
+     *
+     * @param shipment 出荷
+     * @param missing  欠く項目の名前。null なら全ての項目を持つ
+     * @return 本文の JSON
+     */
+    private static String bodyMissing(Created shipment, String missing) {
+        var fields = new LinkedHashMap<String, String>();
+        fields.put("carrier", "YAMATO");
+        fields.put("trackingNumber", shipment.trackingNumber());
+        fields.put("status", "配達中");
+        fields.put("occurredAt", NOW.plus(Duration.ofMinutes(3)).toString());
+        fields.remove(missing);
+        return fields.entrySet().stream()
+                .map(field -> "\"%s\":\"%s\"".formatted(field.getKey(), field.getValue()))
+                .collect(Collectors.joining(",", "{", "}"));
     }
 
     /**

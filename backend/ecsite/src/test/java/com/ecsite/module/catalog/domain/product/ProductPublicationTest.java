@@ -1,9 +1,13 @@
 package com.ecsite.module.catalog.domain.product;
 
+import com.ecsite.common.model.id.ProductId;
+import com.ecsite.common.model.id.TaxCategoryId;
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.catalog.domain.ProductErrorCode;
 import com.ecsite.module.catalog.domain.product.vo.PriceExclTax;
 import com.ecsite.module.catalog.domain.product.vo.ProductCode;
 import com.ecsite.module.catalog.domain.product.vo.PublicationPeriod;
+import com.ecsite.module.catalog.domain.product.vo.PublicationStatus;
 import com.ecsite.module.catalog.domain.product.vo.VariantCode;
 import com.ecsite.module.catalog.event.ProductDeleted;
 import com.ecsite.module.catalog.event.ProductDiscontinued;
@@ -58,7 +62,7 @@ class ProductPublicationTest {
      *
      * <p>税モジュールの ID なので、存在しなくてよい。
      */
-    private static final UUID TAX_CATEGORY_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final TaxCategoryId TAX_CATEGORY_ID = new TaxCategoryId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
 
     /**
      * 商品の生成
@@ -147,6 +151,22 @@ class ProductPublicationTest {
         }
 
         @Test
+        @DisplayName("AC-31 公開を拒否された商品は、商品・バリアント・状態・バージョンが変わらず、イベントも登録されない")
+        void changesNothingWhenPublishRejected() {
+            // 準備：バリアントのない商品（公開は拒否される）と、拒否される前の状態の写し
+            var product = productWithoutVariant();
+            var before = product.toSnapshot();
+
+            // 操作と確認（前提）：公開が拒否される
+            assertBusinessError(() -> product.publish(NOW), ProductErrorCode.PRODUCT_HAS_NO_VARIANTS);
+
+            // 確認：商品・バリアント・状態・バージョンが拒否の前と同じで、イベントがない
+            assertThat(product.toSnapshot()).usingRecursiveComparison().isEqualTo(before);
+            assertThat(product.toSnapshot().version()).isEqualTo(before.version());
+            assertThat(product.pullEvents()).isEmpty();
+        }
+
+        @Test
         @DisplayName("公開中の商品を公開しても、初回表示日時は変わらない")
         void keepsFirstShownAtWhenAlreadyPublished() {
             // 準備：公開中の商品
@@ -173,6 +193,43 @@ class ProductPublicationTest {
 
             // 確認：イベントがない
             assertThat(product.pullEvents()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("非公開の商品を公開にすると、変わったので true を返す")
+        void returnsTrueWhenChanged() {
+            // 準備：バリアントを持つ非公開の商品
+            var product = productWithVariant();
+
+            // 操作：公開する
+            var result = product.publish(NOW);
+
+            // 確認：変わった
+            assertThat(result).isTrue();
+        }
+
+        @Test
+        @DisplayName("公開中の商品を公開にしても、変わらないので false を返す")
+        void returnsFalseWhenAlreadyPublished() {
+            // 準備：公開中の商品
+            var product = publishedProduct();
+
+            // 操作：翌日にもう一度公開する
+            var result = product.publish(NOW.plus(ONE_DAY));
+
+            // 確認：変わらない
+            assertThat(result).isFalse();
+        }
+
+        @Test
+        @DisplayName("バリアントのない販売終了の商品を公開にすると、PRODUCT_HAS_NO_VARIANTS でなく PRODUCT_DISCONTINUED で拒否される")
+        void rejectsPublishingDiscontinuedWithoutVariants() {
+            // 準備：バリアントのない、販売終了の商品
+            var product = productWithoutVariant();
+            product.discontinue(NOW);
+
+            // 操作と確認：業務のエラー PRODUCT_DISCONTINUED で拒否される
+            assertBusinessError(() -> product.publish(NOW), ProductErrorCode.PRODUCT_DISCONTINUED);
         }
     }
 
@@ -230,6 +287,32 @@ class ProductPublicationTest {
 
             // 確認：イベントがない
             assertThat(product.pullEvents()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("公開中の商品を非公開にすると、変わったので true を返す")
+        void returnsTrueWhenChanged() {
+            // 準備：公開中の商品
+            var product = publishedProduct();
+
+            // 操作：翌日に非公開にする
+            var result = product.unpublish(NOW.plus(ONE_DAY));
+
+            // 確認：変わった
+            assertThat(result).isTrue();
+        }
+
+        @Test
+        @DisplayName("非公開の商品を非公開にしても、変わらないので false を返す")
+        void returnsFalseWhenAlreadyUnpublished() {
+            // 準備：非公開の商品
+            var product = productWithVariant();
+
+            // 操作：非公開にする
+            var result = product.unpublish(NOW);
+
+            // 確認：変わらない
+            assertThat(result).isFalse();
         }
     }
 
@@ -324,6 +407,46 @@ class ProductPublicationTest {
 
             // 確認：イベントがない
             assertThat(product.pullEvents()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("公開中の商品を販売終了にすると、変わったので true を返す")
+        void returnsTrueWhenPublishedChanged() {
+            // 準備：公開中の商品
+            var product = publishedProduct();
+
+            // 操作：販売終了にする
+            var result = product.discontinue(NOW);
+
+            // 確認：変わった
+            assertThat(result).isTrue();
+        }
+
+        @Test
+        @DisplayName("非公開の商品を販売終了にすると、変わったので true を返す")
+        void returnsTrueWhenUnpublishedChanged() {
+            // 準備：非公開の商品
+            var product = productWithVariant();
+
+            // 操作：販売終了にする
+            var result = product.discontinue(NOW);
+
+            // 確認：変わった
+            assertThat(result).isTrue();
+        }
+
+        @Test
+        @DisplayName("販売終了の商品を販売終了にしても、変わらないので false を返す")
+        void returnsFalseWhenAlreadyDiscontinued() {
+            // 準備：販売終了の商品
+            var product = productWithVariant();
+            product.discontinue(NOW);
+
+            // 操作：もう一度販売終了にする
+            var result = product.discontinue(NOW);
+
+            // 確認：変わらない
+            assertThat(result).isFalse();
         }
     }
 
@@ -704,6 +827,22 @@ class ProductPublicationTest {
         }
 
         @Test
+        @DisplayName("AC-33 削除を拒否された商品は、商品・バリアント・状態・バージョンが変わらず、イベントも登録されない")
+        void changesNothingWhenDeleteRejected() {
+            // 準備：今日公開して表示された商品（削除は拒否される）と、拒否される前の状態の写し
+            var product = publishedProduct();
+            var before = product.toSnapshot();
+
+            // 操作と確認（前提）：削除が拒否される
+            assertBusinessError(() -> product.delete(NOW), ProductErrorCode.PRODUCT_ALREADY_SHOWN);
+
+            // 確認：商品・バリアント・状態・バージョンが拒否の前と同じで、イベントがない
+            assertThat(product.toSnapshot()).usingRecursiveComparison().isEqualTo(before);
+            assertThat(product.toSnapshot().version()).isEqualTo(before.version());
+            assertThat(product.pullEvents()).isEmpty();
+        }
+
+        @Test
         @DisplayName("AC-33 初回表示日時が未来（表示予定）の商品は削除できる")
         void deletesScheduledProduct() {
             // 準備：公開開始日時が明日で、今日公開した商品
@@ -735,7 +874,7 @@ class ProductPublicationTest {
      * @return 非公開の商品
      */
     private Product productWithoutVariant() {
-        return factory.create(ProductCode.of("ABC-001"), "T シャツ", "", TAX_CATEGORY_ID, PriceExclTax.of(1000),
+        return factory.create(new ProductId(UUID.randomUUID()), ProductCode.of("ABC-001"), "T シャツ", "", TAX_CATEGORY_ID, PriceExclTax.of(1000),
                 Set.of(), List.of());
     }
 
@@ -748,7 +887,7 @@ class ProductPublicationTest {
      */
     private Product productWithVariant() {
         var product = productWithoutVariant();
-        product.addVariant(VariantCode.of("ABC-001"), List.of(), NOW);
+        product.addVariant(new VariantId(UUID.randomUUID()), VariantCode.of("ABC-001"), List.of(), NOW);
         product.pullEvents();
         return product;
     }

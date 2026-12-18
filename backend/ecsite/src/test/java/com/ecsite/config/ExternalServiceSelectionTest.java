@@ -1,9 +1,12 @@
 package com.ecsite.config;
 
+import com.ecsite.common.id.IdGenerator;
 import com.ecsite.common.message.MessageResolver;
 import com.ecsite.module.payment.application.port.PaymentGateway;
 import com.ecsite.module.payment.application.port.PaymentNotificationReceiver;
 import com.ecsite.module.payment.infrastructure.mock.MockPaymentGateway;
+import com.ecsite.module.payment.infrastructure.mock.MockPaymentProperties;
+import com.ecsite.module.payment.infrastructure.stripe.StripeProperties;
 import com.ecsite.module.shipping.application.port.CarrierTracking;
 import com.ecsite.module.shipping.application.port.ShipmentRepository;
 import com.ecsite.module.shipping.infrastructure.carrier.CarrierSignature;
@@ -14,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.validation.autoconfigure.ValidationAutoConfiguration;
@@ -23,6 +27,7 @@ import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -71,9 +76,11 @@ class ExternalServiceSelectionTest {
      */
     private final ApplicationContextRunner base = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(ValidationAutoConfiguration.class))
-            .withPropertyValues("ecsite.payment.mock.base-url=http://localhost:8080")
+            .withPropertyValues("ecsite.payment.mock.base-url=http://localhost:8080",
+                    "ecsite.payment.return-url=http://store.example/orders/{orderId}?payment=returned")
             .withBean(PaymentNotificationReceiver.class, () -> mock(PaymentNotificationReceiver.class))
             .withBean(Clock.class, Clock::systemUTC)
+            .withBean(IdGenerator.class, () -> UUID::randomUUID)
             .withBean(CarrierSignature.class, () -> new CarrierSignature("test-carrier-webhook-secret"))
             .withBean(JsonMapper.class, JsonMapper::new)
             .withBean(RestClient.Builder.class, RestClient::builder)
@@ -99,6 +106,8 @@ class ExternalServiceSelectionTest {
             runner.withPropertyValues(PAYMENT_MOCK, SHIPPING_MOCK).run(context -> {
                 assertThat(context).hasNotFailed();
                 assertThat(context.getBean(PaymentGateway.class)).isInstanceOf(MockPaymentGateway.class);
+                assertThat(context).hasSingleBean(MockPaymentProperties.class);
+                assertThat(context).doesNotHaveBean(StripeProperties.class);
             });
         }
 
@@ -109,6 +118,8 @@ class ExternalServiceSelectionTest {
             runner.withPropertyValues(SHIPPING_MOCK).withPropertyValues(STRIPE_KEYS).run(context -> {
                 assertThat(context).hasNotFailed();
                 assertThat(context.getBean(PaymentGateway.class)).isNotInstanceOf(MockPaymentGateway.class);
+                assertThat(context).hasSingleBean(StripeProperties.class);
+                assertThat(context).doesNotHaveBean(MockPaymentProperties.class);
             });
         }
 
@@ -264,6 +275,10 @@ class ExternalServiceSelectionTest {
             "com.ecsite.module.payment.infrastructure.mock",
             "com.ecsite.module.payment.infrastructure.stripe",
             "com.ecsite.module.shipping.infrastructure.mock"})
+    @ConfigurationPropertiesScan({
+            "com.ecsite.module.payment.infrastructure.mock",
+            "com.ecsite.module.payment.infrastructure.stripe",
+            "com.ecsite.module.payment.application"})
     @Import(UnconnectedCarrierTracking.class)
     static class ExternalServices {
     }

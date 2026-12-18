@@ -1,15 +1,18 @@
 package com.ecsite.module.shipping.domain;
 
+import com.ecsite.common.model.id.OrderId;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NonNull;
 import lombok.experimental.Accessors;
+import org.jmolecules.ddd.annotation.AggregateRoot;
+import org.jmolecules.ddd.annotation.Identity;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * 出荷
@@ -18,20 +21,24 @@ import java.util.UUID;
  */
 @Getter
 @Accessors(fluent = true)
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
+@AggregateRoot
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class Shipment {
 
     /**
      * 出荷 ID
      */
+    @Identity
+    @EqualsAndHashCode.Include
     @NonNull
-    private final UUID id;
+    private final ShipmentId id;
 
     /**
      * 注文 ID（注文 1 つにつき出荷は 1 つ）
      */
     @NonNull
-    private final UUID orderId;
+    private final OrderId orderId;
 
     /**
      * 配送業者
@@ -78,7 +85,7 @@ public class Shipment {
      * @param shippedAt      出荷日時
      * @return 出荷
      */
-    public static Shipment create(UUID id, UUID orderId, Carrier carrier, TrackingNumber trackingNumber, Instant shippedAt) {
+    public static Shipment create(ShipmentId id, OrderId orderId, Carrier carrier, TrackingNumber trackingNumber, Instant shippedAt) {
         return new Shipment(id, orderId, carrier, trackingNumber, DeliveryStatus.SHIPPED, shippedAt, null);
     }
 
@@ -94,7 +101,7 @@ public class Shipment {
      * @param lastNotifiedAt 最後に通知を反映した日時。なければ null
      * @return 出荷
      */
-    public static Shipment restore(UUID id, UUID orderId, Carrier carrier, TrackingNumber trackingNumber,
+    public static Shipment restore(ShipmentId id, OrderId orderId, Carrier carrier, TrackingNumber trackingNumber,
                                    DeliveryStatus status, Instant shippedAt, @Nullable Instant lastNotifiedAt) {
         return new Shipment(id, orderId, carrier, trackingNumber, status, shippedAt, lastNotifiedAt);
     }
@@ -111,14 +118,16 @@ public class Shipment {
     /**
      * 通知の配送状態へ進める。
      *
-     * <p>今より高い順位でなければ、何もしない。
+     * <p>通知の発生日時が出荷日時より前なら、この出荷の荷物で起きた変化ではないので、何もしない。
+     * 今より高い順位でなければ、何もしない。
      *
      * @param next       通知の配送状態
-     * @param notifiedAt 通知を反映する日時
+     * @param occurredAt 通知の発生日時（出荷日時と同じ日時は反映する）
+     * @param notifiedAt 通知を反映する日時（処理の時刻）
      * @return 進めたら true。進めなければ false
      */
-    public boolean advanceTo(@NonNull DeliveryStatus next, @NonNull Instant notifiedAt) {
-        if (!status.canAdvanceTo(next)) {
+    public boolean advanceTo(DeliveryStatus next, Instant occurredAt, Instant notifiedAt) {
+        if (occurredAt.isBefore(shippedAt) || !status.canAdvanceTo(next)) {
             return false;
         }
         this.status = next;

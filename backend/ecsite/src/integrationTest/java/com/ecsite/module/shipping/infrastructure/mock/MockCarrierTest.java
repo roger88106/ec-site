@@ -1,10 +1,14 @@
 package com.ecsite.module.shipping.infrastructure.mock;
 
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.module.shipping.api.ShippingApi;
 import com.ecsite.module.shipping.api.model.ShipmentSummary;
 import com.ecsite.module.shipping.domain.Carrier;
+import com.ecsite.module.shipping.support.ShipmentTestData;
+import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.data.ShippingTestData;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -13,6 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
 
 import java.net.http.HttpClient;
@@ -57,8 +62,22 @@ class MockCarrierTest {
     @Autowired
     ShippingApi shippingApi;
 
+    /**
+     * 出荷の作成を、呼んだ側のトランザクションに加えるためのテンプレート
+     */
+    @Autowired
+    TransactionTemplate transactionTemplate;
+
+    /**
+     * 出荷を作る補助
+     */
+    private ShipmentTestData shipments;
+
     @Autowired
     MockCarrier mockCarrier;
+
+    @Autowired
+    MutableClock clock;
 
     /**
      * 移動（リダイレクト）を追わない HTTP の呼び出し
@@ -67,6 +86,17 @@ class MockCarrierTest {
             .requestFactory(new JdkClientHttpRequestFactory(
                     HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build()))
             .build();
+
+    /**
+     * 時計を出荷日時にする。
+     *
+     * <p>mock が送る通知は、発生日時が時計の時刻になる。出荷日時より前にならないよう、時計を出荷日時に合わせる。
+     */
+    @BeforeEach
+    void setUp() {
+        shipments = new ShipmentTestData(shippingApi, transactionTemplate);
+        clock.setInstant(SHIPPED_AT);
+    }
 
     // ============================== テスト ==============================
 
@@ -314,7 +344,7 @@ class MockCarrierTest {
      * @param orderId        注文 ID
      * @param trackingNumber 送り状番号
      */
-    private record Created(UUID orderId, String trackingNumber) {
+    private record Created(OrderId orderId, String trackingNumber) {
     }
 
     /**
@@ -335,9 +365,9 @@ class MockCarrierTest {
      * @return 作った出荷
      */
     private Created shipped(ShipmentSummary.Carrier carrier) {
-        var orderId = UUID.randomUUID();
+        var orderId = new OrderId(UUID.randomUUID());
         var trackingNumber = ShippingTestData.trackingNumber();
-        shippingApi.create(orderId, carrier, trackingNumber, SHIPPED_AT);
+        shipments.create(orderId, carrier, trackingNumber, SHIPPED_AT);
         return new Created(orderId, trackingNumber);
     }
 

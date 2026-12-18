@@ -1,11 +1,11 @@
 package com.ecsite.module.payment.application.port;
 
 import com.ecsite.common.error.exception.SystemException;
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.payment.application.model.Authorization;
+import com.ecsite.module.payment.domain.payment.PaymentId;
 import com.ecsite.module.payment.domain.payment.PaymentPage;
-
-import java.util.UUID;
 
 /**
  * 決済サービスの port
@@ -70,6 +70,19 @@ public interface PaymentGateway {
     CaptureResult capture(CaptureRequest request);
 
     /**
+     * 与信の売上確定の状態を取得する。
+     *
+     * <p>決済サービスの状態を読むだけで、売上を確定しない（読む操作は何度呼んでも状態を変えない）。
+     * 売上確定の結果が分からない支払を、決済サービスの状態と照合するために使う。
+     *
+     * @param authorizationRef 与信の参照
+     * @return 売上確定の状態
+     * @throws SystemException 決済サービスに接続できない（{@code PAYMENT_GATEWAY_UNAVAILABLE}）
+     * @throws SystemException 与信を取った後には現れない状態など、売上確定の状態として扱えない状態（予期しないエラー）
+     */
+    CaptureState fetchCaptureState(String authorizationRef);
+
+    /**
      * 確定した売上を返金する。
      *
      * <p>同じ注文で重ねて呼ばれても、決済サービスで返金は 1 回だけ行うようにする。
@@ -88,27 +101,27 @@ public interface PaymentGateway {
      * @param amount    金額（与信を取る額）
      * @param returnUrl 支払を終える・やめるときに戻る URL
      */
-    record PageRequest(UUID paymentId, UUID orderId, Money amount, String returnUrl) {
+    record PageRequest(PaymentId paymentId, OrderId orderId, Money amount, String returnUrl) {
     }
 
     /**
      * 売上確定のリクエスト
      *
-     * @param orderId          注文 ID（決済サービスでの重複を防ぐ鍵に使う）
+     * @param orderId          注文 ID（ログの照合と、テスト用の決済サービスでの重複の判定に使う）
      * @param authorizationRef 与信の参照
      * @param amount           金額（確定する額）
      */
-    record CaptureRequest(UUID orderId, String authorizationRef, Money amount) {
+    record CaptureRequest(OrderId orderId, String authorizationRef, Money amount) {
     }
 
     /**
      * 返金のリクエスト
      *
-     * @param orderId          注文 ID（決済サービスでの重複を防ぐ鍵に使う）
+     * @param orderId          注文 ID（ログの照合と、テスト用の決済サービスでの重複の判定に使う）
      * @param authorizationRef 与信の参照
-     * @param amount           金額（返金する額）
+     * @param amount           金額（返金する額。売上確定の総額）
      */
-    record RefundRequest(UUID orderId, String authorizationRef, Money amount) {
+    record RefundRequest(OrderId orderId, String authorizationRef, Money amount) {
     }
 
     /**
@@ -132,6 +145,27 @@ public interface PaymentGateway {
          * <p>売上を確定したかは分からない。
          */
         UNREACHABLE,
+    }
+
+    /**
+     * 与信の売上確定の状態
+     */
+    enum CaptureState {
+
+        /**
+         * 売上確定済み
+         */
+        CAPTURED,
+
+        /**
+         * 売上を確定していない（与信のまま）
+         */
+        NOT_CAPTURED,
+
+        /**
+         * 与信が切れた
+         */
+        AUTHORIZATION_EXPIRED,
     }
 
     /**

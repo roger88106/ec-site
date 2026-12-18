@@ -1,5 +1,8 @@
 package com.ecsite.module.order.domain.quote;
 
+import com.ecsite.common.model.id.ProductId;
+import com.ecsite.common.model.id.TaxCategoryId;
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.order.domain.quote.port.TaxDirectory;
 import org.junit.jupiter.api.DisplayName;
@@ -9,8 +12,10 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -48,7 +53,12 @@ class QuoteTest {
     private static final TaxDirectory TAX = new TaxDirectory() {
 
         @Override
-        public Optional<BigDecimal> rateAt(UUID taxCategoryId, Instant instant) {
+        public Optional<BigDecimal> rateAt(TaxCategoryId taxCategoryId, Instant instant) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Map<TaxCategoryId, BigDecimal> ratesAt(Collection<TaxCategoryId> taxCategoryIds, Instant instant) {
             throw new UnsupportedOperationException();
         }
 
@@ -144,6 +154,73 @@ class QuoteTest {
             assertThat(quote.amounts().taxes()).containsExactly(
                     new TaxAmount(STANDARD, Money.of(3970), Money.of(360)),
                     new TaxAmount(REDUCED, Money.of(1332), Money.of(98)));
+        }
+    }
+
+    @Nested
+    @DisplayName("送料の消費税")
+    class ShippingTax {
+
+        @Test
+        @DisplayName("DC-484-1 送料があれば、送料の消費税は、送料だけを課税対象として求めた額")
+        void calculatesFromShippingFeeOnly() {
+            // 操作：シャツ 2 枚とお茶 1 個と、送料 1,000 円（標準税率）の見積もりを作る
+            var quote = shirtsAndTea();
+
+            // 確認：品目を含めず、送料 1,000 円だけの消費税額（1,000 × 10 / 110 の切り捨て）
+            assertThat(quote.shippingTax()).isEqualTo(Money.of(90));
+        }
+
+        @Test
+        @DisplayName("DC-484-1 送料の税率が軽減税率なら、送料の消費税は、その率で求めた額")
+        void calculatesWithReducedRateOfShipping() {
+            // 準備：購入できる品目と、1,000 円の送料（軽減税率）
+            var ok = item(variant(1000, true, false), 1, 10, STANDARD);
+            var reducedShipping = new Shipping(Money.of(1000), REDUCED);
+
+            // 操作：見積もりを作る
+            var quote = Quote.of(List.of(ok), false, reducedShipping, TAX);
+
+            // 確認：送料 1,000 円だけの消費税額（1,000 × 8 / 108 の切り捨て）
+            assertThat(quote.shippingTax()).isEqualTo(Money.of(74));
+        }
+
+        @Test
+        @DisplayName("DC-484-3 設定の送料が 0 なら、購入できる品目があっても、送料の消費税は 0")
+        void zeroWhenShippingFeeIsZero() {
+            // 準備：購入できる品目と、0 円の送料
+            var ok = item(variant(1000, true, false), 1, 10, STANDARD);
+            var free = new Shipping(Money.ZERO, STANDARD);
+
+            // 操作：見積もりを作る
+            var quote = Quote.of(List.of(ok), false, free, TAX);
+
+            // 確認：送料の消費税が 0
+            assertThat(quote.shippingTax()).isEqualTo(Money.ZERO);
+        }
+
+        @Test
+        @DisplayName("BR-8 設定の送料が 0 なら、送料は課税対象に入らず、標準税率の消費税額の行も増えない")
+        void excludesZeroShippingFeeFromTaxables() {
+            // 準備：軽減税率の品目だけと、0 円の送料（標準税率）
+            var tea = item(variant(TEA_PRICE_EXCL_TAX, true, false), 1, 10, REDUCED);
+            var free = new Shipping(Money.ZERO, STANDARD);
+
+            // 操作：見積もりを作る
+            var quote = Quote.of(List.of(tea), false, free, TAX);
+
+            // 確認：課税対象は軽減税率のお茶だけで、標準税率の行がない
+            assertThat(quote.amounts().taxes()).containsExactly(new TaxAmount(REDUCED, Money.of(1332), Money.of(98)));
+        }
+
+        @Test
+        @DisplayName("DC-484-3 購入できる品目がなく送料をかけないなら、送料の消費税は 0")
+        void zeroWithoutPurchasableItems() {
+            // 操作：在庫切れの品目だけの見積もりを作る
+            var allSoldOut = Quote.of(List.of(item(variant(1000, true, false), 1, 0, STANDARD)), false, SHIPPING, TAX);
+
+            // 確認：送料の消費税が 0
+            assertThat(allSoldOut.shippingTax()).isEqualTo(Money.ZERO);
         }
     }
 
@@ -388,8 +465,8 @@ class QuoteTest {
      * @return バリアント
      */
     private static VariantInfo variant(long priceExclTax, boolean visible, boolean salesSuspended) {
-        return new VariantInfo(UUID.randomUUID(), UUID.randomUUID(), "P-1", "P-1-1", "商品", List.of(),
-                Money.of(priceExclTax), UUID.randomUUID(), null, visible, salesSuspended);
+        return new VariantInfo(new VariantId(UUID.randomUUID()), new ProductId(UUID.randomUUID()), "P-1", "P-1-1", "商品", List.of(),
+                Money.of(priceExclTax), new TaxCategoryId(UUID.randomUUID()), null, visible, salesSuspended);
     }
 
     /**

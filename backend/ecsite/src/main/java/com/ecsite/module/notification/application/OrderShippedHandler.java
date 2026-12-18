@@ -1,8 +1,8 @@
 package com.ecsite.module.notification.application;
 
+import com.ecsite.common.event.ExternalServiceListener;
 import com.ecsite.module.order.event.OrderShipped;
 import lombok.RequiredArgsConstructor;
-import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 /**
@@ -15,17 +15,17 @@ class OrderShippedHandler {
     /**
      * 出荷通知メールのサービス
      */
-    private final ShipmentMailService shipmentMailService;
+    private final ShipmentMailCommandService shipmentMailCommandService;
 
     /**
      * 注文の出荷：出荷通知メールを送る。
      *
-     * <p>注文のコミットの後に、新しいトランザクションで受ける。送信に失敗したら、イベントは未完了のまま残る。
+     * <p>注文のコミットの後に、新しいトランザクションで受ける。送信に失敗したときと、注文が見つからないときは、イベントは未完了のまま残る。
      *
      * @param event 注文の出荷
      */
-    @ApplicationModuleListener
+    @ExternalServiceListener
     void on(OrderShipped event) {
-        shipmentMailService.send(event);
+        shipmentMailCommandService.send(event);
     }
 }

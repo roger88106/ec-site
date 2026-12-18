@@ -1,6 +1,7 @@
 package com.ecsite.module.order.infrastructure.persistence;
 
 import com.ecsite.support.config.IntegrationTest;
+import com.ecsite.support.config.SharedContainers;
 import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -8,9 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.sql.SQLException;
 import java.util.List;
@@ -43,13 +42,7 @@ class ShippingAreaMigrationTest {
      */
     private static final String ORDER_NUMBER = "20261001-000001";
 
-    // ============================== Bean ==============================
-
-    /**
-     * 統合テストの PostgreSQL
-     */
-    @Autowired
-    PostgreSQLContainer postgres;
+    // ============================== テストのデータベース ==============================
 
     /**
      * テストのデータベース
@@ -63,7 +56,7 @@ class ShippingAreaMigrationTest {
 
     @BeforeEach
     void createDatabase() throws SQLException {
-        database = MigrationDatabase.migratedTo(postgres, BEFORE_MIGRATION);
+        database = MigrationDatabase.migratedTo(SharedContainers.POSTGRES, BEFORE_MIGRATION);
         jdbc = database.jdbc();
     }
 

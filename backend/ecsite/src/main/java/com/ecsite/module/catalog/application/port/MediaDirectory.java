@@ -1,13 +1,15 @@
 package com.ecsite.module.catalog.application.port;
 
 import com.ecsite.common.error.exception.BusinessException;
+import com.ecsite.common.model.id.AssetId;
+import com.ecsite.common.model.id.ProductId;
+import com.ecsite.common.model.id.UploadId;
 import com.ecsite.module.catalog.application.model.PreparedImage;
 import com.ecsite.module.catalog.application.model.view.ImageUploadView;
 
 import java.net.URI;
 import java.util.Collection;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * メディアの腐敗防止層の port
@@ -26,12 +28,13 @@ public interface MediaDirectory {
      * @throws BusinessException 形式が対象外（{@code UNSUPPORTED_IMAGE_FORMAT}）
      * @throws BusinessException 大きさが範囲の外（{@code IMAGE_TOO_LARGE}）
      */
-    ImageUploadView requestImageUpload(UUID productId, String contentType, long contentLength);
+    ImageUploadView requestImageUpload(ProductId productId, String contentType, long contentLength);
 
     /**
      * 受け付けた画像を用意する。
      *
      * <p>中身を確認し、変換して配信の置き場所へ置く。アセットは記録しない。
+     * 登録も破棄もしないまま残った画像は、保存期間を過ぎたらメディアが削除する。
      *
      * @param productId 商品 ID
      * @param uploadId  受付 ID
@@ -41,21 +44,24 @@ public interface MediaDirectory {
      * @throws BusinessException 中身が対象の画像でない（{@code INVALID_IMAGE_FILE}）
      * @throws BusinessException 変換できない（{@code IMAGE_CONVERSION_FAILED}）
      */
-    PreparedImage prepareImage(UUID productId, UUID uploadId);
+    PreparedImage prepareImage(ProductId productId, UploadId uploadId);
 
     /**
      * 用意した画像をアセットとして記録する。
      *
-     * <p>呼んだ側のトランザクションに加わる。
+     * <p>同じ受付 ID の用意は同じアセットを返すので、同じ画像の登録を繰り返してもよい。
+     * 呼んだ側のトランザクションに加わる。用意から時間がたち、メディアが削除した後の画像は登録できず、例外になる
+     * （呼んだ側の保存も取り消される）。
      *
      * @param prepared 用意した画像
      */
     void registerImage(PreparedImage prepared);
 
     /**
-     * 用意した画像の配信のファイルを消す。
+     * 用意した画像を破棄する。
      *
-     * <p>消すのに失敗しても例外を投げない。
+     * <p>登録済みなら、何も削除しない。仮のアセットを削除できたときだけ、配信のファイルを削除する。
+     * 失敗しても例外を投げない（残ったファイルは、保存期間を過ぎたらメディアが削除する）。
      *
      * @param prepared 用意した画像
      */
@@ -68,7 +74,7 @@ public interface MediaDirectory {
      *
      * @param assetIds アセット ID
      */
-    void release(Collection<UUID> assetIds);
+    void release(Collection<AssetId> assetIds);
 
     /**
      * アセットの配信の URL をまとめて返す。
@@ -76,5 +82,5 @@ public interface MediaDirectory {
      * @param assetIds アセット ID
      * @return アセット ID → 配信の URL
      */
-    Map<UUID, URI> urls(Collection<UUID> assetIds);
+    Map<AssetId, URI> urls(Collection<AssetId> assetIds);
 }

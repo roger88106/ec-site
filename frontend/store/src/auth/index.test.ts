@@ -7,10 +7,12 @@ import { logout } from '@/actions/auth'
 import { GET as login } from '@/app/login/route'
 import { currentMember, getAccessToken, redirectToLogin } from '@/auth'
 import { readServerConfig } from '@/auth/config'
+import { cookieName } from '@/auth/cookieNames'
 import { ACCESS_TOKEN, authState, nowSeconds, signInAs } from '@/test/auth'
 import { COOKIE_CART_ID, cart, MEMBER_CART_ID } from '@/test/fixtures'
 import { cookieValue, redirectedTo, resetRequest } from '@/test/next'
 import { http, IDP, networkError, server, TOKEN_ENDPOINT } from '@/test/server'
+import { recordStderr } from '@/test/stderr'
 
 /** auth.ts が Auth.js に渡したコールバック */
 function callbacks() {
@@ -139,6 +141,15 @@ describe('ログイン', () => {
     expect(cookieValue('cart_id')).toBeUndefined()
   })
 
+  test('AC-430-1 ログインできたら、再試行のフラグの Cookie を削除する', async () => {
+    const retryCookie = cookieName(readServerConfig().cookiePrefix, 'login-retry')
+    resetRequest({ cookies: { [retryCookie]: '1' } })
+
+    await authState.config?.events?.signIn?.(signInEvent('login-access'))
+
+    expect(cookieValue(retryCookie)).toBeUndefined()
+  })
+
   test('ログインしている会員を、セッションから読む', async () => {
     expect(await currentMember()).toBeNull()
 
@@ -218,6 +229,7 @@ describe('token の取り直し', () => {
   })
 
   test('IdP に届かなければ、ログインの状態を残す', async () => {
+    recordStderr()
     server.use(networkError('post', TOKEN_ENDPOINT))
     const token = { accessToken: 'old', refreshToken: 'old-refresh', expiresAt: nowSeconds() - 10 }
 
@@ -231,6 +243,7 @@ describe('token の取り直し', () => {
     ['client の認証の失敗（401）', () => HttpResponse.json({ error: 'invalid_client' }, { status: 401 })],
     ['前段のプロキシーが返す HTML の 400', () => HttpResponse.html('<html>Bad Request</html>', { status: 400 })],
   ])('IdP が refresh token を拒否したのでなければ（%s）、ログインの状態を残す', async (_, response) => {
+    recordStderr()
     server.use(mswHttp.post(TOKEN_ENDPOINT, response))
     const token = { accessToken: 'old', refreshToken: 'old-refresh', expiresAt: nowSeconds() - 10 }
 
@@ -247,6 +260,7 @@ describe('token の取り直し', () => {
   })
 
   test('API を呼ぶときに IdP の障害で取り直せなければ、セッションの access token を使う', async () => {
+    recordStderr()
     signInAs({ expiresAt: nowSeconds() - 10 })
     server.use(mswHttp.post(TOKEN_ENDPOINT, () => new HttpResponse(null, { status: 503 })))
 
@@ -258,5 +272,29 @@ describe('token の取り直し', () => {
     signInAs()
 
     expect(await getAccessToken()).toBe(ACCESS_TOKEN)
+  })
+
+  test('同じリクエストの中で、proxy・auth()・API を呼ぶときの取り直しが重なっても、IdP を 1 回だけ呼ぶ', async () => {
+    let calls = 0
+    server.use(
+      mswHttp.post(TOKEN_ENDPOINT, () => {
+        calls += 1
+        return HttpResponse.json({ access_token: 'fresh', expires_in: 300 })
+      }),
+    )
+    signInAs({ expiresAt: nowSeconds() - 10 })
+    // proxy と、サーバーコンポーネントの auth() は、どちらも jwt コールバックを、セッションの Cookie の古い token で呼ぶ
+    const token = { accessToken: ACCESS_TOKEN, refreshToken: 'member-refresh-token', expiresAt: nowSeconds() - 10 }
+
+    const [fromProxy, fromAuth, accessToken] = await Promise.all([
+      callbacks().jwt(jwtParams({ token })),
+      callbacks().jwt(jwtParams({ token })),
+      getAccessToken(),
+    ])
+
+    expect(calls).toBe(1)
+    expect(fromProxy).toMatchObject({ accessToken: 'fresh' })
+    expect(fromAuth).toMatchObject({ accessToken: 'fresh' })
+    expect(accessToken).toBe('fresh')
   })
 })

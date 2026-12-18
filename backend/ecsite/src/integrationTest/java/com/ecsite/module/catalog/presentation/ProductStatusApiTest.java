@@ -1,5 +1,6 @@
 package com.ecsite.module.catalog.presentation;
 
+import com.ecsite.module.catalog.event.ProductDeleted;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.data.CatalogTestData;
@@ -8,12 +9,17 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.PayloadApplicationEvent;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -27,6 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <p>準備のデータと確認の期待値は、同じ定数から作る（準備した物から期待値を取り出さない）。
  */
 @IntegrationTest
+@RecordApplicationEvents
 @Transactional
 class ProductStatusApiTest {
 
@@ -77,6 +84,18 @@ class ProductStatusApiTest {
      */
     private static final String PUBLISH_END_UTC = "2026-10-19T15:00:00Z";
 
+    /**
+     * マイクロ秒ちょうどの公開開始日時（送る形）
+     */
+    private static final String SUB_MICRO_START = "2099-01-01T00:00:00.000001Z";
+
+    /**
+     * {@link #SUB_MICRO_START} の 400 ナノ秒後の公開終了日時（送る形）
+     *
+     * <p>DB の精度（マイクロ秒）では開始と同じになる。
+     */
+    private static final String SUB_MICRO_END = "2099-01-01T00:00:00.000001400Z";
+
     // ============================== Bean ==============================
 
     @Autowired
@@ -84,6 +103,9 @@ class ProductStatusApiTest {
 
     @Autowired
     MutableClock clock;
+
+    @Autowired
+    ApplicationEvents events;
 
     /**
      * 商品 API を呼ぶ補助
@@ -166,6 +188,24 @@ class ProductStatusApiTest {
             products.publish(id)
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("PRODUCT_HAS_NO_VARIANTS"));
+        }
+
+        @Test
+        @DisplayName("公開が拒否された後、商品・バリアント・状態・バージョンが変わらず、イベントも発行されない")
+        void keepsEverythingAfterRejectedPublish() throws Exception {
+            // 準備：販売終了の商品（バージョン 3）と、その時点の詳細・発行済みの商品カタログのイベント
+            var id = discontinuedProduct();
+            var detailBefore = detailOf(id);
+            var catalogEventsBefore = catalogEvents();
+
+            // 操作：公開が拒否される
+            products.publish(id)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("PRODUCT_DISCONTINUED"));
+
+            // 確認：詳細（商品・バリアント・状態・バージョン）が同じで、商品カタログのイベントが増えていない
+            assertThat(detailOf(id)).isEqualTo(detailBefore);
+            assertThat(catalogEvents()).isEqualTo(catalogEventsBefore);
         }
 
         @Test
@@ -286,6 +326,24 @@ class ProductStatusApiTest {
             products.deleteProduct(id, 3)
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("PRODUCT_ALREADY_SHOWN"));
+        }
+
+        @Test
+        @DisplayName("表示されたことのある商品の削除が拒否された後、商品・バリアント・状態・バージョンが変わらず、イベントも発行されない")
+        void keepsEverythingAfterRejectedDelete() throws Exception {
+            // 準備：販売終了の商品（バージョン 3）と、その時点の詳細・発行済みの商品カタログのイベント
+            var id = discontinuedProduct();
+            var detailBefore = detailOf(id);
+            var catalogEventsBefore = catalogEvents();
+
+            // 操作：削除が拒否される
+            products.deleteProduct(id, 3)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("PRODUCT_ALREADY_SHOWN"));
+
+            // 確認：詳細（商品・バリアント・状態・バージョン）が同じで、商品カタログのイベントが増えていない
+            assertThat(detailOf(id)).isEqualTo(detailBefore);
+            assertThat(catalogEvents()).isEqualTo(catalogEventsBefore);
         }
 
         @Test
@@ -428,6 +486,24 @@ class ProductStatusApiTest {
         }
 
         @Test
+        @DisplayName("開始と終了の差が 1 マイクロ秒未満なら 400 で、公開期間は変わらない")
+        void rejectsPeriodShorterThanMicrosecond() throws Exception {
+            // 準備：商品
+            var id = products.productWithVariant(PRODUCT_CODE);
+
+            // 操作と確認：終了が開始の 400 ナノ秒後なら、公開期間の誤りで拒否される
+            products.setPeriod(id, quoted(SUB_MICRO_START), quoted(SUB_MICRO_END), 1)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_PUBLICATION_PERIOD"));
+
+            // 確認：公開期間とバージョンが変わらない
+            products.getProduct(id)
+                    .andExpect(jsonPath("$.publishStart").doesNotExist())
+                    .andExpect(jsonPath("$.publishEnd").doesNotExist())
+                    .andExpect(jsonPath("$.version").value(1));
+        }
+
+        @Test
         @DisplayName("取得時のバージョンと一致しなければ 409")
         void rejectsVersionMismatch() throws Exception {
             // 準備：バージョンが 1 の商品
@@ -469,6 +545,31 @@ class ProductStatusApiTest {
         var id = publishedProduct();
         products.discontinue(id).andExpect(status().isNoContent());
         return id;
+    }
+
+    /**
+     * ここまでに発行された、商品カタログのイベントを返す。
+     *
+     * <p>Spring Security の認証イベントなど、他のイベントは含めない。
+     *
+     * @return 商品カタログのイベント（発行順）
+     */
+    private List<Object> catalogEvents() {
+        return events.stream()
+                .filter(PayloadApplicationEvent.class::isInstance)
+                .<Object>map(event -> ((PayloadApplicationEvent<?>) event).getPayload())
+                .filter(payload -> payload.getClass().getPackageName().equals(ProductDeleted.class.getPackageName()))
+                .toList();
+    }
+
+    /**
+     * 商品詳細の応答本文を取得する。
+     *
+     * @param id 商品 ID
+     * @return 応答の本文
+     */
+    private String detailOf(UUID id) throws Exception {
+        return products.getProduct(id).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     }
 
     /**

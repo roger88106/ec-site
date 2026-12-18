@@ -20,7 +20,7 @@
 | カバレッジ | | テストで実行されたコードの割合（行・分岐）。基準を下回ると CI が失敗する（[テストの実行方法](../06-手順書/running-tests.md)の「カバレッジと mutation score の基準の検査」） |
 | mutation score | `mutationThreshold` | PIT で測る、検出できた変異の割合。バックエンドの domain が対象（[テストの実行方法](../06-手順書/running-tests.md)の「カバレッジと mutation score の基準の検査」） |
 | カバレッジの基準 | `coverageVerification`、`thresholds` | 対象ごとの合計の下限。下回るとテストや検証の task が失敗する（[テストの実行方法](../06-手順書/running-tests.md)の「カバレッジと mutation score の基準の検査」） |
-| mock フラグ | `ecsite.<モジュール>.mock.enabled` | 外部サービスの代わりに、内部の mock を使う設定。立てたときだけ mock を使う。ローカルと E2E の設定だけで立てる |
+| mock フラグ | `ecsite.<モジュール>.mock.enabled` | 外部サービスの代わりに、内部の mock を使う設定。立てたときだけ mock を使う。ローカル・E2E・統合テストの設定で立てる |
 | 本番の実装 | | 外部サービスの port の、本物のサービスにつなぐ実装（決済の Stripe）。mock と同じ port を実装する |
 | テスト用の決済サービス | `TestPaymentGateway` | テストで、決済の mock をラップし、失敗させる操作と、呼ばれた操作を記録する機能を加えた実装 |
 | テスト用の物流サービス | `TestCarrierTracking` | テストで、物流の mock をラップし、追跡を始めた送り状番号を記録する実装 |
@@ -35,13 +35,16 @@
 | 非同期の処理の待ち | `AsyncEvents` | 統合テストで、コミットの後に動くイベントのリスナーが終わる（または失敗する）のを、イベントの発行の記録で待つ補助（[テストの書き方](test-writing.md)の「待ち方」） |
 | 標準の構成 | | どのモジュールも従う、層とパッケージの名前と置き場所（[バックエンドのアーキテクチャ](../02-設計/backend-architecture.md)の「層とパッケージ」。層の中の役割は[バックエンドの書き方](backend-coding.md)の「標準の構成」） |
 | 腐敗防止層 | `XxxDirectory` | 他のモジュールの API を呼び、その情報を自分のモジュールの型に変換するクラス。インターフェースは使う層の `port/`、実装は `infrastructure/directory/` |
-| 参照の service | `XxxQueryService` | データを更新しない application の service。読み取り専用のトランザクションで、view（または外部へのリクエストの型）を返し、集約を返さない（[バックエンドの書き方](backend-coding.md)の「標準の構成」） |
-| 更新の service | `XxxCommandService` など | データを更新する application の service。参照だけのメソッドを持たない |
+| 参照の service | `XxxQueryService` | データを更新しない application の service。view（または外部へのリクエストの型）を返し、集約を返さない（[バックエンドの書き方](backend-coding.md)の「標準の構成」「トランザクションは application」） |
+| 更新の service | `XxxCommandService` | データを更新する application の service。参照だけのメソッドを持たない |
+| 外部の呼び出しの service | `XxxGatewayService` | トランザクションの外で外部のサービスを呼び、読み取りと結果の反映を参照・更新の service に委ねる application の service |
 | view | `application/model/` | 参照の service が返す、SQL の View のような読み取り用の投影の型（画面の型ではない）。操作の可否は、view を作る所で入れる |
 | 作成の応答 | `CreatedResponses` | 作成の API の応答（201、作成したものの Location、作成した ID）。共通の補助で作る |
 | jest-dom | `@testing-library/jest-dom` | DOM の要素の状態を確認する照合の関数（`toBeDisabled`、`toHaveAttribute`、`toHaveAccessibleName` など）を Vitest に加えるライブラリ |
 | テストの差分の検査 | `scripts/ci/review/test-diff.mjs` | 整理の spec で、既存のテストに加えた変更が、本番のクラスの移動と改名に伴うものだけであることを確認する script |
 | 共通の値の型 | `common/model/value/` | 2 つ以上のモジュールで使い、規則（範囲、丸め、比べ方）を持つ値の型（金額、文字の長さの上限など） |
+| 識別子の型 | `EntityId`、`common/model/id/` | 集約と entity の識別子を種類ごとに表す、UUID を 1 つ持つ型（[バックエンドの書き方](backend-coding.md)の「識別子の型」） |
+| 識別子の生成 | `IdGenerator` | 識別子の値（UUID）を作る、注入して使う interface |
 | メッセージのキー | `ecsite.<モジュール>.<名前>` | エラーの文を `messages.properties` から取得するためのキー。エラーの定義（enum の定数）の名前から決まる |
 | 共有パッケージ | `frontend/shared`（`@ec-site/shared`） | 店舗画面と管理画面の両方で使う、UI のコンポーネント・関数・文言を置くパッケージ（[フロントの書き方](frontend-coding.md)の「入れるもの・入れないもの」） |
 | 共有の文言 | `common.*` | 共有パッケージの文言。2 つの画面で同じ役割の文を置き、各画面の文言と、最上位のキーの単位で合わせて使う（[フロントの書き方](frontend-coding.md)の「表示の文言は文言ファイルに置く」） |

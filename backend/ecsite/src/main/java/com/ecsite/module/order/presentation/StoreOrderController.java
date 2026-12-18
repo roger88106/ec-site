@@ -6,12 +6,12 @@ import com.ecsite.api.store.model.OrderSummaryPage;
 import com.ecsite.api.store.model.PaymentPage;
 import com.ecsite.api.store.model.PendingOrderList;
 import com.ecsite.api.store.model.RequestOrderCancellationRequest;
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.paging.PageRequest;
 import com.ecsite.module.member.api.CurrentMemberIds;
-import com.ecsite.module.order.application.OrderCancellationService;
+import com.ecsite.module.order.application.OrderCancellationCommandService;
 import com.ecsite.module.order.application.OrderPaymentGatewayService;
 import com.ecsite.module.order.application.OrderQueryService;
-import com.ecsite.module.order.application.model.view.OrderSummaryView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
@@ -36,7 +36,7 @@ class StoreOrderController implements OrderApi {
     /**
      * キャンセルのサービス
      */
-    private final OrderCancellationService orderCancellationService;
+    private final OrderCancellationCommandService orderCancellationCommandService;
 
     /**
      * 注文の決済ゲートウェイサービス
@@ -61,7 +61,7 @@ class StoreOrderController implements OrderApi {
      */
     @Override
     public ResponseEntity<Order> getOrder(UUID orderId) {
-        return ResponseEntity.ok(mapper.toOrder(orderQueryService.getForMember(orderId, currentMemberIds.require())));
+        return ResponseEntity.ok(mapper.toOrder(orderQueryService.getForMember(new OrderId(orderId), currentMemberIds.require())));
     }
 
     /**
@@ -87,7 +87,7 @@ class StoreOrderController implements OrderApi {
      */
     @Override
     public ResponseEntity<Void> requestOrderCancellation(UUID orderId, RequestOrderCancellationRequest request) {
-        orderCancellationService.request(orderId, currentMemberIds.require(), request.getReason().orElse(null));
+        orderCancellationCommandService.request(new OrderId(orderId), currentMemberIds.require(), request.getReason().orElse(null));
         return ResponseEntity.noContent().build();
     }
 
@@ -101,7 +101,7 @@ class StoreOrderController implements OrderApi {
      */
     @Override
     public ResponseEntity<PaymentPage> openOrderPaymentPage(UUID orderId) {
-        var url = paymentGatewayService.pageUrl(orderId, currentMemberIds.require());
+        var url = paymentGatewayService.pageUrl(new OrderId(orderId), currentMemberIds.require());
         return ResponseEntity.ok(new PaymentPage().url(URI.create(url)));
     }
 
@@ -117,8 +117,6 @@ class StoreOrderController implements OrderApi {
     @Override
     public ResponseEntity<OrderSummaryPage> listMemberOrders(Integer page, Integer size) {
         var result = orderQueryService.listForMember(currentMemberIds.require(), PageRequest.of(page, size));
-        var orderIds = result.items().stream().map(OrderSummaryView::id).toList();
-        return ResponseEntity.ok(mapper.toOrderSummaryPage(result, orderQueryService.findPayments(orderIds),
-                orderQueryService.findShipments(orderIds)));
+        return ResponseEntity.ok(mapper.toOrderSummaryPage(result));
     }
 }

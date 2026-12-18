@@ -1,6 +1,8 @@
 package com.ecsite.module.order.presentation;
 
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.module.inventory.domain.stock.port.StockItemRepository;
+import com.ecsite.module.order.domain.order.port.OrderRepository;
 import com.ecsite.module.payment.infrastructure.mock.TestPaymentGateway;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
@@ -89,6 +91,9 @@ class CancellationApiTest {
 
     @Autowired
     StockItemRepository stockItemRepository;
+
+    @Autowired
+    OrderRepository orderRepository;
 
     /**
      * 在庫を作る補助
@@ -185,6 +190,20 @@ class CancellationApiTest {
 
             // 確認：理由は最初の申請のまま
             store().andExpect(jsonPath("$.cancellationRequest.reason").value("最初"));
+        }
+
+        @Test
+        @DisplayName("申請中の注文にもう一度申請しても、注文のバージョンは進まない")
+        void keepsVersionOnRepeatedRequest() throws Exception {
+            // 準備：申請して、そのときの注文のバージョンを読む
+            request("最初").andExpect(status().isNoContent());
+            var versionAfterFirst = orderRepository.findById(new OrderId(orderId)).orElseThrow().version();
+
+            // 操作：もう一度申請する
+            request("次").andExpect(status().isNoContent());
+
+            // 確認：リポジトリから再取得した注文のバージョンが同じ
+            assertThat(orderRepository.findById(new OrderId(orderId)).orElseThrow().version()).isEqualTo(versionAfterFirst);
         }
 
         @Test
@@ -334,6 +353,21 @@ class CancellationApiTest {
             cancel("もう一度").andExpect(status().isNoContent());
 
             // 確認：在庫は 1 回分だけ戻る
+            expectQuantity(STOCKED);
+        }
+
+        @Test
+        @DisplayName("AC-103 キャンセル済みの注文に、空白だけの理由で運営者のキャンセルを送ると、理由の確認が先で 400")
+        void checksReasonBeforeStatusWhenCancelled() throws Exception {
+            // 準備：キャンセルする
+            cancel("在庫の不備").andExpect(status().isNoContent());
+
+            // 操作と確認：空白だけの理由は、キャンセル済みでも 204 でなく 400
+            cancel("   ")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("CANCELLATION_REASON_REQUIRED"));
+
+            // 確認：在庫は 1 回分だけ戻ったまま
             expectQuantity(STOCKED);
         }
 
@@ -502,6 +536,40 @@ class CancellationApiTest {
 
             // 確認：注文に、それぞれの運営者の ID が残る
             assertOperatorIds(JUDGE, CANCELLER);
+        }
+
+        @Test
+        @DisplayName("姓と名をつなぐと 255 文字を超える運営者が承認しても、成功し、判断した運営者とキャンセルした運営者の氏名を 255 文字に切り詰める")
+        void truncatesLongOperatorName() throws Exception {
+            // 準備：申請する
+            request(null).andExpect(status().isNoContent());
+
+            // 操作：つなぐと 301 文字になる姓と名の運営者が承認する
+            asOperator(put("/api/admin/orders/" + orderId + "/cancellation-request/approve"), JUDGE,
+                    "姓".repeat(200), "名".repeat(100))
+                    .andExpect(status().isNoContent());
+
+            // 確認：詳細の氏名は、どちらも先頭の 255 文字
+            var truncated = "姓".repeat(200) + " " + "名".repeat(54);
+            mockMvc.perform(get("/api/admin/orders/" + orderId))
+                    .andExpect(jsonPath("$.cancellationRequest.decidedBy").value(truncated))
+                    .andExpect(jsonPath("$.cancellation.cancelledBy").value(truncated));
+        }
+
+        @Test
+        @DisplayName("姓と名をつなぐと 255 文字を超える運営者がキャンセルしても、成功し、サロゲートペアの文字の途中で切らずに 255 code point に切り詰める")
+        void truncatesOperatorNameByCodePointWhenCancelling() throws Exception {
+            // 操作：1 文字が UTF-16 で 2 つ分の文字からなり、つなぐと 301 code point になる姓と名の運営者がキャンセルする
+            asOperator(put("/api/admin/orders/" + orderId + "/cancel")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"reason": "在庫の不備"}"""), CANCELLER, "𠮷".repeat(200), "𠮷".repeat(100))
+                    .andExpect(status().isNoContent());
+
+            // 確認：詳細のキャンセルした運営者の氏名は、先頭の 255 code point
+            mockMvc.perform(get("/api/admin/orders/" + orderId))
+                    .andExpect(jsonPath("$.cancellation.cancelledBy")
+                            .value("𠮷".repeat(200) + " " + "𠮷".repeat(54)));
         }
 
         @Test

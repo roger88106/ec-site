@@ -68,7 +68,7 @@ public record OrderNumber(String value) {
      * @param random    乱数
      * @return 注文番号
      */
-    public static OrderNumber generate(@NonNull Instant orderedAt, @NonNull RandomGenerator random) {
+    public static OrderNumber generate(Instant orderedAt, RandomGenerator random) {
         return new OrderNumber("%s-%06d".formatted(DATE.format(orderedAt), random.nextInt(RANDOM_BOUND)));
     }
 }

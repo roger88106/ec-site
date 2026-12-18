@@ -1,5 +1,8 @@
 package com.ecsite.module.catalog.infrastructure.persistence;
 
+import com.ecsite.common.model.id.ProductId;
+import com.ecsite.common.model.id.TaxCategoryId;
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.common.paging.PageRequest;
 import com.ecsite.common.paging.PageResult;
@@ -12,6 +15,7 @@ import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.OrderField;
+import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
@@ -42,9 +46,9 @@ class JooqStoreProductQueryRepository implements StoreProductQueryRepository {
     private final StoreImageUrls storeImageUrls;
 
     /**
-     * C 側の一覧の 1 ページ分の商品の組み立て
+     * C 側で商品を 1 ページずつ取得する共通の処理
      */
-    private final StoreProductSummaries storeProductSummaries;
+    private final StoreProductPages storeProductPages;
 
     /**
      * C 側の商品一覧を取得する。
@@ -57,25 +61,10 @@ class JooqStoreProductQueryRepository implements StoreProductQueryRepository {
      */
     @Override
     public PageResult<StoreProductSummaryView> findVisible(StoreProductListQuery query, PageRequest request, Instant now,
-                                                       Map<UUID, BigDecimal> rates) {
-        // 有効な税率がひとつもなければ、どの商品も税込価格を出せない（表示できない）
-        if (rates.isEmpty()) {
-            return PageResult.of(List.of(), request, 0);
-        }
-        var priceInclTax = PriceInclTaxField.of(rates);
-        var condition = condition(query, now, priceInclTax);
-
-        var rows = dsl.select(PRODUCT.ID, PRODUCT.NAME, priceInclTax, PRODUCT.PRICE_EXCL_TAX)
-                .from(PRODUCT)
-                .where(condition)
-                .orderBy(orderBy(query.sort(), priceInclTax))
-                .limit(request.size())
-                .offset(request.offset())
-                .fetch();
-
-        var items = storeProductSummaries.of(rows, priceInclTax);
-
-        return PageResult.of(items, request, dsl.fetchCount(PRODUCT, condition));
+                                                       Map<TaxCategoryId, BigDecimal> rates) {
+        return storeProductPages.find(request, now, rates,
+                priceInclTax -> condition(query, priceInclTax),
+                priceInclTax -> orderBy(query.sort(), priceInclTax));
     }
 
     /**
@@ -87,7 +76,7 @@ class JooqStoreProductQueryRepository implements StoreProductQueryRepository {
      * @return 商品の詳細
      */
     @Override
-    public Optional<StoreProductDetailView> findVisibleDetail(UUID id, Instant now, Map<UUID, BigDecimal> rates) {
+    public Optional<StoreProductDetailView> findVisibleDetail(ProductId id, Instant now, Map<TaxCategoryId, BigDecimal> rates) {
         if (rates.isEmpty()) {
             return Optional.empty();
         }
@@ -95,27 +84,26 @@ class JooqStoreProductQueryRepository implements StoreProductQueryRepository {
         var axes = ProductParts.axes(PRODUCT.ID);
         var found = dsl.select(PRODUCT.ID, PRODUCT.NAME, PRODUCT.DESCRIPTION, priceInclTax, PRODUCT.PRICE_EXCL_TAX, axes)
                 .from(PRODUCT)
-                .where(PRODUCT.ID.eq(id))
-                .and(ProductVisibility.visibleAt(now))
-                .and(priceInclTax.isNotNull())
+                .where(PRODUCT.ID.eq(id.value()))
+                .and(StoreProductPages.visible(now, priceInclTax))
                 .fetchOptional();
         return found.map(row -> {
-            var images = storeImageUrls.ofProduct(id);
-            return new StoreProductDetailView(row.get(PRODUCT.ID), row.get(PRODUCT.NAME), row.get(PRODUCT.DESCRIPTION),
+            var images = storeImageUrls.ofProduct(id.value());
+            return new StoreProductDetailView(id, row.get(PRODUCT.NAME), row.get(PRODUCT.DESCRIPTION),
                     Money.of(row.get(priceInclTax)), Money.of(row.get(PRODUCT.PRICE_EXCL_TAX)),
-                    List.of(row.get(axes)), variants(id, images), List.copyOf(images.values()));
+                    List.of(row.get(axes)), variants(id.value(), images), List.copyOf(images.values()));
         });
     }
 
 // ============================== プライベートメソッド ==============================
 
     /**
-     * 一覧の条件：表示される商品で、税込価格を出せること。
+     * 一覧の絞り込みの条件。
      *
      * <p>カテゴリ・価格の範囲で絞り込む。
      */
-    private static Condition condition(StoreProductListQuery query, Instant now, Field<Long> priceInclTax) {
-        var condition = ProductVisibility.visibleAt(now).and(priceInclTax.isNotNull());
+    private static Condition condition(StoreProductListQuery query, Field<Long> priceInclTax) {
+        var condition = DSL.noCondition();
         if (query.categoryId() != null) {
             condition = condition.and(CategoryConditions.productInCategory(query.categoryId()));
         }
@@ -156,7 +144,7 @@ class JooqStoreProductQueryRepository implements StoreProductQueryRepository {
                 .fetch(row -> {
                     var imageId = row.get(VARIANT.IMAGE_ID);
                     return new StoreProductDetailView.Variant(
-                            row.get(VARIANT.ID),
+                            new VariantId(row.get(VARIANT.ID)),
                             List.of(row.get(axisValues)),
                             row.get(VARIANT.SALES_SUSPENDED),
                             imageId == null ? null : imageUrls.get(imageId));

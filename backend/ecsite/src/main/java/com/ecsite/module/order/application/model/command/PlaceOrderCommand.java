@@ -1,10 +1,9 @@
 package com.ecsite.module.order.application.model.command;
 
+import com.ecsite.common.model.id.MemberId;
 import com.ecsite.common.model.value.Money;
-import lombok.NonNull;
+import com.ecsite.module.order.domain.checkout.CheckoutId;
 import org.jspecify.annotations.Nullable;
-
-import java.util.UUID;
 
 /**
  * 注文のコマンド
@@ -23,9 +22,9 @@ import java.util.UUID;
  * @param birthdate        生年月日（会員の token のもの。なければ null）
  * @param gender           性別（会員の token のもの。なければ null）
  */
-public record PlaceOrderCommand(@NonNull UUID checkoutId, @NonNull UUID memberId, @Nullable String email, boolean emailVerified,
-                                @NonNull String name, @NonNull String postalCode, @NonNull String prefectureCode,
-                                @NonNull String municipalityCode, @NonNull String address, @NonNull String phone,
-                                @NonNull Money expectedTotal,
+public record PlaceOrderCommand(CheckoutId checkoutId, MemberId memberId, @Nullable String email, boolean emailVerified,
+                                String name, String postalCode, String prefectureCode,
+                                String municipalityCode, String address, String phone,
+                                Money expectedTotal,
                                 @Nullable String birthdate, @Nullable String gender) {
 }

@@ -1,16 +1,20 @@
 package com.ecsite.module.tax.infrastructure.persistence;
 
+import com.ecsite.common.model.base.RestoreGuard;
+import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.jooq.tax.tables.records.TaxCategoryRecord;
 import com.ecsite.jooq.tax.tables.records.TaxRateRecord;
-import com.ecsite.module.tax.application.model.view.TaxCategoryView;
+import com.ecsite.module.tax.application.model.StoredTaxCategory;
 import com.ecsite.module.tax.application.model.view.TaxCategoryView.TaxRateView;
 import com.ecsite.module.tax.application.port.TaxCategoryQueryRepository;
 import com.ecsite.module.tax.domain.taxcategory.vo.RatePercent;
+import com.ecsite.module.tax.domain.taxcategory.vo.TaxRateId;
 import lombok.RequiredArgsConstructor;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,7 +43,7 @@ class JooqTaxCategoryQueryRepository implements TaxCategoryQueryRepository {
      * @return 税区分の一覧（登録の古い順）
      */
     @Override
-    public List<TaxCategoryView> findAll() {
+    public List<StoredTaxCategory> findAll() {
         return find(noCondition());
     }
 
@@ -50,8 +54,22 @@ class JooqTaxCategoryQueryRepository implements TaxCategoryQueryRepository {
      * @return 税区分
      */
     @Override
-    public Optional<TaxCategoryView> findById(UUID id) {
-        return find(TAX_CATEGORY.ID.eq(id)).stream().findFirst();
+    public Optional<StoredTaxCategory> findById(TaxCategoryId id) {
+        return find(TAX_CATEGORY.ID.eq(id.value())).stream().findFirst();
+    }
+
+    /**
+     * 複数の税区分を、数によらず決まった回数の問い合わせで取得する。
+     *
+     * @param ids 税区分 ID
+     * @return 税区分の一覧（登録の古い順）。存在しない ID の税区分は含まない
+     */
+    @Override
+    public List<StoredTaxCategory> findAllByIds(Collection<TaxCategoryId> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return find(TAX_CATEGORY.ID.in(ids.stream().map(TaxCategoryId::value).toList()));
     }
 
 // ============================== プライベートメソッド ==============================
@@ -62,7 +80,7 @@ class JooqTaxCategoryQueryRepository implements TaxCategoryQueryRepository {
      * @param condition 税区分の条件
      * @return 税区分の一覧（登録の古い順。同じなら ID 順）
      */
-    private List<TaxCategoryView> find(Condition condition) {
+    private List<StoredTaxCategory> find(Condition condition) {
         var categories = dsl.selectFrom(TAX_CATEGORY)
                 .where(condition)
                 .orderBy(TAX_CATEGORY.CREATED_AT, TAX_CATEGORY.ID)
@@ -80,10 +98,9 @@ class JooqTaxCategoryQueryRepository implements TaxCategoryQueryRepository {
                 .collect(Collectors.groupingBy(TaxRateRecord::getTaxCategoryId,
                         Collectors.mapping(JooqTaxCategoryQueryRepository::toView, Collectors.toList())));
 
-        return categories.map(category -> new TaxCategoryView(
-                category.getId(),
+        return categories.map(category -> new StoredTaxCategory(
+                new TaxCategoryId(category.getId()),
                 category.getName(),
-                null,
                 ratesByCategory.getOrDefault(category.getId(), List.of()),
                 category.getVersion()));
     }
@@ -96,9 +113,9 @@ class JooqTaxCategoryQueryRepository implements TaxCategoryQueryRepository {
      */
     private static TaxRateView toView(TaxRateRecord record) {
         return new TaxRateView(
-                record.getId(),
-                // numeric(4,2) の末尾の 0 を除いた形にそろえる（10.00 → 10）
-                RatePercent.of(record.getRatePercent()).value(),
+                new TaxRateId(record.getId()),
+                // numeric(4,2) の末尾の 0 を除いた形にそろえる（10.00 → 10）。DB の値から作るので、失敗の扱いの中で行う
+                RestoreGuard.restore("tax rate", () -> RatePercent.of(record.getRatePercent())).value(),
                 record.getEffectiveFrom(),
                 record.getEffectiveTo());
     }

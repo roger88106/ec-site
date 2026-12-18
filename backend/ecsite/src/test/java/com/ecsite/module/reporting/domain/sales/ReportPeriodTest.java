@@ -46,14 +46,14 @@ class ReportPeriodTest {
         @DisplayName("BR-24 始まりが終わりより後なら、期間の誤り")
         void rejectsReversed() {
             // 操作と確認：業務のエラー INVALID_PERIOD で拒否される
-            assertBusinessError(() -> ReportPeriod.of(date("2026-10-02"), date("2026-10-01")), ReportingErrorCode.INVALID_PERIOD);
+            assertBusinessError(() -> new ReportPeriod(date("2026-10-02"), date("2026-10-01")), ReportingErrorCode.INVALID_PERIOD);
         }
 
         @Test
         @DisplayName("BR-24 期間は 5 年ちょうどまで作れる")
         void allowsFiveYears() {
             // 操作：始まりから 5 年後の前日までの期間を作る
-            var period = ReportPeriod.of(date("2021-01-01"), date("2025-12-31"));
+            var period = new ReportPeriod(date("2021-01-01"), date("2025-12-31"));
 
             // 確認：終わりの日がそのまま
             assertThat(period.to()).isEqualTo(date("2025-12-31"));
@@ -63,14 +63,14 @@ class ReportPeriodTest {
         @DisplayName("BR-24 期間が 5 年を超えると、期間の誤り")
         void rejectsLongerThanFiveYears() {
             // 操作と確認：5 年と 1 日の期間は、業務のエラー INVALID_PERIOD で拒否される
-            assertBusinessError(() -> ReportPeriod.of(date("2021-01-01"), date("2026-01-01")), ReportingErrorCode.INVALID_PERIOD);
+            assertBusinessError(() -> new ReportPeriod(date("2021-01-01"), date("2026-01-01")), ReportingErrorCode.INVALID_PERIOD);
         }
 
         @Test
         @DisplayName("BR-24 始まりと終わりが同じ日でよい")
         void allowsSingleDay() {
-            // 操作：1 日だけの期間を月で区切る
-            var buckets = period("2026-10-01", "2026-10-01").split(Granularity.MONTH, APRIL);
+            // 操作：コンストラクターで 1 日だけの期間を作り、月で区切る
+            var buckets = new ReportPeriod(date("2026-10-01"), date("2026-10-01")).split(Granularity.MONTH, APRIL);
 
             // 確認：その 1 日だけの区切りが 1 つ
             assertThat(buckets)
@@ -114,6 +114,61 @@ class ReportPeriodTest {
                             tuple(date("2026-01-15"), date("2026-01-31")),
                             tuple(date("2026-02-01"), date("2026-02-28")),
                             tuple(date("2026-03-01"), date("2026-03-10")));
+        }
+
+        @Test
+        @DisplayName("BR-24 月は、うるう年の 2 月を 29 日まで")
+        void monthsInLeapYear() {
+            // 操作：2028 年（うるう年）の 1 月半ばから 3 月 10 日までを月で区切る
+            var buckets = period("2028-01-15", "2028-03-10").split(Granularity.MONTH, APRIL);
+
+            // 確認：2 月の区切りが 2 月 29 日まで
+            assertThat(buckets)
+                    .extracting(TrendBucket::start, TrendBucket::end)
+                    .containsExactly(
+                            tuple(date("2028-01-15"), date("2028-01-31")),
+                            tuple(date("2028-02-01"), date("2028-02-29")),
+                            tuple(date("2028-03-01"), date("2028-03-10")));
+        }
+
+        @Test
+        @DisplayName("BR-24 週は、年をまたいでも月曜から日曜")
+        void weeksAcrossYearEnd() {
+            // 準備：水曜（2025-12-31）から日曜（2026-01-11）までの期間。2025-12-29（月）の週が年をまたぐ
+            var period = period("2025-12-31", "2026-01-11");
+
+            // 操作：週で区切る
+            var buckets = period.split(Granularity.WEEK, APRIL);
+
+            // 確認：年をまたぐ週は 1 つの区切りで、次の週は 2026-01-05 の月曜から
+            assertThat(buckets)
+                    .extracting(TrendBucket::start, TrendBucket::end)
+                    .containsExactly(
+                            tuple(date("2025-12-31"), date("2026-01-04")),
+                            tuple(date("2026-01-05"), date("2026-01-11")));
+        }
+
+        @Test
+        @DisplayName("BR-24 四半期と年は、会計年度が 10 月始まりでもその月で区切る")
+        void fiscalFromOctober() {
+            // 操作：9 月から翌年 1 月までを 10 月始まりの四半期で、9 月から翌々年 10 月までを 10 月始まりの年で区切る
+            var quarters = period("2026-09-01", "2027-01-31").split(Granularity.QUARTER, 10);
+            var years = period("2026-09-01", "2027-10-31").split(Granularity.YEAR, 10);
+
+            // 確認：四半期は 10 月・1 月で区切り、9 月は前の年度の第 4 四半期
+            assertThat(quarters)
+                    .extracting(TrendBucket::start, TrendBucket::end, TrendBucket::fiscalYear, TrendBucket::quarter)
+                    .containsExactly(
+                            tuple(date("2026-09-01"), date("2026-09-30"), 2025, 4),
+                            tuple(date("2026-10-01"), date("2026-12-31"), 2026, 1),
+                            tuple(date("2027-01-01"), date("2027-01-31"), 2026, 2));
+            // 確認：年は 10 月で区切り、年度は始まりの月の年
+            assertThat(years)
+                    .extracting(TrendBucket::start, TrendBucket::end, TrendBucket::fiscalYear)
+                    .containsExactly(
+                            tuple(date("2026-09-01"), date("2026-09-30"), 2025),
+                            tuple(date("2026-10-01"), date("2027-09-30"), 2026),
+                            tuple(date("2027-10-01"), date("2027-10-31"), 2027));
         }
 
         @Test
@@ -246,7 +301,7 @@ class ReportPeriodTest {
      * @return 期間
      */
     private static ReportPeriod period(String from, String to) {
-        return ReportPeriod.of(date(from), date(to));
+        return new ReportPeriod(date(from), date(to));
     }
 
     /**

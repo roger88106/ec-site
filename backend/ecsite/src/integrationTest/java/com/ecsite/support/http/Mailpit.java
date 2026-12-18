@@ -1,11 +1,8 @@
 package com.ecsite.support.http;
 
-import com.ecsite.support.config.ComposeImages;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.utility.DockerImageName;
 
 import java.util.List;
 import java.util.Map;
@@ -13,20 +10,21 @@ import java.util.Map;
 /**
  * 統合テストのメールの受け手
  *
- * <p>Mailpit のコンテナ。docker/compose.yaml と同じイメージを使う。
- * SMTP で受けたメールを、Mailpit の API で読む。テストは宛先を毎回変えて、他のテストのメールと混ぜない。
+ * <p>起動済みの Mailpit コンテナが SMTP で受けたメールを、Mailpit の API で読む。コンテナの起動と停止はしない。
+ *
+ * <p>受けたメールは全てのテストで共有する。テストは宛先を毎回変えて、他のテストのメールと混ぜない。
  */
-public class Mailpit implements AutoCloseable {
+public class Mailpit {
 
     /**
      * SMTP のポート
      */
-    private static final int SMTP_PORT = 1025;
+    public static final int SMTP_PORT = 1025;
 
     /**
      * API と画面のポート
      */
-    private static final int HTTP_PORT = 8025;
+    public static final int HTTP_PORT = 8025;
 
     /**
      * コンテナ
@@ -39,13 +37,12 @@ public class Mailpit implements AutoCloseable {
     private final RestClient api;
 
     /**
-     * コンテナを起動する。
+     * 起動済みのコンテナを受け取り、API の接続先をそのコンテナに向ける。
+     *
+     * @param container 起動済みの Mailpit コンテナ（{@link #SMTP_PORT} と {@link #HTTP_PORT} を公開したもの）
      */
-    public Mailpit() {
-        container = new GenericContainer<>(DockerImageName.parse(ComposeImages.of("axllent/mailpit")))
-                .withExposedPorts(SMTP_PORT, HTTP_PORT)
-                .waitingFor(Wait.forHttp("/livez").forPort(HTTP_PORT));
-        container.start();
+    public Mailpit(GenericContainer<?> container) {
+        this.container = container;
         api = RestClient.builder()
                 .requestFactory(new JdkClientHttpRequestFactory())
                 .baseUrl("http://" + container.getHost() + ":" + container.getMappedPort(HTTP_PORT) + "/api/v1")
@@ -91,11 +88,6 @@ public class Mailpit implements AutoCloseable {
                     return new Message((String) from.get("Address"), (String) message.get("Subject"), (String) message.get("Text"));
                 })
                 .toList();
-    }
-
-    @Override
-    public void close() {
-        container.stop();
     }
 
     /**

@@ -2,6 +2,8 @@ package com.ecsite.module.catalog.application.category;
 
 import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.error.exception.BusinessException;
+import com.ecsite.common.id.IdGenerator;
+import com.ecsite.common.model.id.CategoryId;
 import com.ecsite.module.catalog.application.model.command.CreateCategoryCommand;
 import com.ecsite.module.catalog.application.model.command.RenameCategoryCommand;
 import com.ecsite.module.catalog.application.model.command.ReorderCategoriesCommand;
@@ -9,12 +11,9 @@ import com.ecsite.module.catalog.domain.CategoryErrorCode;
 import com.ecsite.module.catalog.domain.category.Category;
 import com.ecsite.module.catalog.domain.category.CategoryFactory;
 import com.ecsite.module.catalog.domain.category.port.CategoryRepository;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.UUID;
 
 /**
  * カテゴリのコマンドサービス
@@ -35,6 +34,11 @@ public class CategoryCommandService {
     private final CategoryFactory categoryFactory;
 
     /**
+     * 識別子の生成
+     */
+    private final IdGenerator idGenerator;
+
+    /**
      * カテゴリを登録する。
      *
      * <p>兄弟の最後に並べる。
@@ -46,13 +50,13 @@ public class CategoryCommandService {
      * @throws BusinessException 名称が範囲の外（{@code INVALID_CATEGORY_NAME}）
      * @throws BusinessException 同じ親の下で名称が重複している（{@code CATEGORY_NAME_ALREADY_EXISTS}）
      */
-    public UUID createCategory(@NonNull CreateCategoryCommand command) {
+    public CategoryId createCategory(CreateCategoryCommand command) {
         // 親カテゴリ取得 ※深さは親の深さで決まる
         var parent = command.parentId() == null ? null : getCategory(command.parentId());
 
         // カテゴリ作成
         int displayOrder = categoryRepository.nextDisplayOrder(command.parentId());
-        var category = categoryFactory.create(parent, command.name(), displayOrder);
+        var category = categoryFactory.create(new CategoryId(idGenerator.generate()), parent, command.name(), displayOrder);
 
         // カテゴリ登録 ※名称の重複は DB の一意制約で検出する
         categoryRepository.add(category);
@@ -69,7 +73,7 @@ public class CategoryCommandService {
      * @throws BusinessException 名称が範囲の外（{@code INVALID_CATEGORY_NAME}）
      * @throws BusinessException 同じ親の下で名称が重複している（{@code CATEGORY_NAME_ALREADY_EXISTS}）
      */
-    public void renameCategory(@NonNull RenameCategoryCommand command) {
+    public void renameCategory(RenameCategoryCommand command) {
         // カテゴリ取得
         var category = getCategory(command.categoryId());
 
@@ -90,13 +94,15 @@ public class CategoryCommandService {
      * @throws BusinessException 親カテゴリがない（{@code NOT_FOUND}）
      * @throws BusinessException 兄弟と過不足なく一致しない（{@code INVALID_CATEGORY_ORDER}）
      */
-    public void reorderCategories(@NonNull ReorderCategoriesCommand command) {
+    public void reorderCategories(ReorderCategoriesCommand command) {
         // 親カテゴリの存在確認
         if (command.parentId() != null) {
             getCategory(command.parentId());
         }
 
         // 兄弟をロックして取得 ※同時の並び順の変更を直列にする
+        // 確認の後に親が削除されたときは、兄弟は空になる（削除できるのは子のない親だけのため）。
+        // 送る ID はリクエストの検証で 1 つ以上なので、空の兄弟と一致せず、何も変えない。
         var siblings = categoryRepository.lockChildren(command.parentId());
 
         // 並び順変更 ※表示順が変わったカテゴリだけ保存する
@@ -111,7 +117,7 @@ public class CategoryCommandService {
      * @throws BusinessException 子カテゴリを持つ（{@code CATEGORY_HAS_CHILDREN}）
      * @throws BusinessException 商品が所属している（{@code CATEGORY_HAS_PRODUCTS}）
      */
-    public void deleteCategory(@NonNull UUID categoryId) {
+    public void deleteCategory(CategoryId categoryId) {
         // カテゴリ取得
         var category = getCategory(categoryId);
 
@@ -138,7 +144,7 @@ public class CategoryCommandService {
      * @return カテゴリ
      * @throws BusinessException カテゴリがない（{@code NOT_FOUND}）
      */
-    private Category getCategory(UUID id) {
+    private Category getCategory(CategoryId id) {
         return categoryRepository.findById(id).orElseThrow(() -> BusinessException.of(CommonErrorCode.NOT_FOUND));
     }
 }

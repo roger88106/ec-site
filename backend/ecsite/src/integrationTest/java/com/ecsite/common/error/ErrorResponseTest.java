@@ -246,6 +246,17 @@ class ErrorResponseTest {
         }
 
         @Test
+        @DisplayName("対応しない Content-Type のリクエストは 415 と INVALID_REQUEST")
+        void unsupportedMediaType() throws Exception {
+            // 操作と確認：JSON だけを受けるパスに text/plain を送ると INVALID_REQUEST の 415
+            mockMvc.perform(post(BASE + "/validation")
+                            .contentType(MediaType.TEXT_PLAIN)
+                            .content("name"))
+                    .andExpect(status().isUnsupportedMediaType())
+                    .andExpectAll(problem("INVALID_REQUEST", INVALID_REQUEST));
+        }
+
+        @Test
         @DisplayName("存在しないパスは 404")
         void unknownPath() throws Exception {
             // 操作と確認：NOT_FOUND の 404

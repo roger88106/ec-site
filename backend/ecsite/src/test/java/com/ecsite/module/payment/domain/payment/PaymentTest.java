@@ -1,5 +1,6 @@
 package com.ecsite.module.payment.domain.payment;
 
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.payment.event.PaymentAuthorized;
 import com.ecsite.module.payment.event.PaymentExpired;
@@ -7,11 +8,16 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -19,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * 支払の単体テスト
  *
- * <p>支払の状態の遷移と、遷移で登録するイベント、与信期限の計算を確認する。
+ * <p>支払の状態の遷移と、遷移で登録するイベント、与信期限の計算、復元のときの状態と項目の整合と、遷移のメソッドで作った支払がそのまま復元できることを確認する。
  *
  * <p>準備のデータと確認の期待値は、同じ定数から作る（準備した物から期待値を取り出さない）。<br />
  * ただし、注文 ID と支払 ID は準備で毎回作るので、準備した支払から取り出して比べる。
@@ -55,6 +61,11 @@ class PaymentTest {
      */
     private static final String OTHER_AUTHORIZATION_REF = "pi_test_other";
 
+    /**
+     * 支払画面
+     */
+    private static final PaymentPage PAGE = new PaymentPage("cs_test_1", "https://pay.example/cs_test_1");
+
     // ============================== テスト ==============================
 
     @Nested
@@ -65,13 +76,393 @@ class PaymentTest {
         @DisplayName("BR-15 支払は「未払い」で作られ、支払画面はまだない")
         void createsUnpaid() {
             // 準備：注文 ID
-            var orderId = UUID.randomUUID();
+            var orderId = new OrderId(UUID.randomUUID());
 
             // 操作：支払を作る
-            var payment = Payment.create(UUID.randomUUID(), orderId, AMOUNT, DEADLINE);
+            var payment = Payment.create(new PaymentId(UUID.randomUUID()), orderId, AMOUNT, DEADLINE);
 
             // 確認：未払いで、渡した値を持ち、画面もイベントもない
             assertCreatedUnpaid(payment, orderId);
+        }
+    }
+
+    @Nested
+    @DisplayName("状態と項目の整合（復元）")
+    class Consistency {
+
+        /**
+         * 整合する、状態・与信の参照・与信の時刻の組に、支払画面と待ち始めた時刻の有無の全ての組を掛ける。
+         *
+         * <p>支払画面と待ち始めた時刻は未払いのときに付き、遷移で消えないので、どの状態でもあってもなくてもよい。
+         *
+         * @return 状態、与信の参照・与信の時刻・支払画面・待ち始めた時刻があるか
+         */
+        static Stream<Arguments> consistentItems() {
+            var rows = Stream.of(
+                    Arguments.of(PaymentStatus.UNPAID, false, false),
+                    Arguments.of(PaymentStatus.NOT_PAID, false, false),
+                    Arguments.of(PaymentStatus.AUTHORIZED, true, true),
+                    Arguments.of(PaymentStatus.CAPTURED, true, true),
+                    Arguments.of(PaymentStatus.AUTHORIZATION_EXPIRED, true, true),
+                    // 支払なしの後に届いた与信から進んだ支払は、与信の時刻を持たない
+                    Arguments.of(PaymentStatus.VOID_PENDING, true, true),
+                    Arguments.of(PaymentStatus.VOID_PENDING, true, false),
+                    Arguments.of(PaymentStatus.VOIDED, true, true),
+                    Arguments.of(PaymentStatus.VOIDED, true, false),
+                    Arguments.of(PaymentStatus.REFUND_PENDING, true, true),
+                    Arguments.of(PaymentStatus.REFUND_PENDING, true, false),
+                    Arguments.of(PaymentStatus.REFUNDED, true, true),
+                    Arguments.of(PaymentStatus.REFUNDED, true, false));
+            return rows.flatMap(row -> Stream.of(true, false).flatMap(hasPage -> Stream.of(true, false)
+                    .map(isAwaiting -> Arguments.of(row.get()[0], row.get()[1], row.get()[2], hasPage, isAwaiting))));
+        }
+
+        @ParameterizedTest(name = "「{0}」与信の参照 {1}、与信の時刻 {2}、支払画面 {3}、待ち始めた時刻 {4}")
+        @MethodSource("consistentItems")
+        @DisplayName("状態と項目が整合すれば、復元でき、同じ値を持つ")
+        void restoresConsistentItems(PaymentStatus status, boolean hasRef, boolean hasAuthorizedAt, boolean hasPage,
+                                     boolean isAwaiting) {
+            // 準備：整合する支払のスナップショット
+            var snapshot = snapshotOf(status, hasRef, hasAuthorizedAt, hasPage, isAwaiting);
+
+            // 操作：復元する
+            var payment = Payment.restore(snapshot);
+
+            // 確認：全ての項目が同じ
+            assertThat(payment.toSnapshot()).usingRecursiveComparison().isEqualTo(snapshot);
+        }
+
+        @ParameterizedTest(name = "「{0}」与信の参照 {1}、与信の時刻 {2}")
+        @CsvSource({
+                // 与信がない状態は、与信の参照も与信の時刻も持たない
+                "UNPAID, true, false", "UNPAID, false, true", "UNPAID, true, true",
+                "NOT_PAID, true, false", "NOT_PAID, false, true", "NOT_PAID, true, true",
+                // 未払いから与信済みにした支払と、そこから進んだ支払は、両方を持つ
+                "AUTHORIZED, false, false", "AUTHORIZED, true, false", "AUTHORIZED, false, true",
+                "CAPTURED, false, false", "CAPTURED, true, false", "CAPTURED, false, true",
+                "AUTHORIZATION_EXPIRED, false, false", "AUTHORIZATION_EXPIRED, true, false", "AUTHORIZATION_EXPIRED, false, true",
+                // 与信を取り消す・返金する状態は、与信の参照を持つ
+                "VOID_PENDING, false, false", "VOID_PENDING, false, true",
+                "VOIDED, false, false", "VOIDED, false, true",
+                "REFUND_PENDING, false, false", "REFUND_PENDING, false, true",
+                "REFUNDED, false, false", "REFUNDED, false, true"})
+        @DisplayName("状態と与信の参照・与信の時刻が整合しなければ、復元できず、メッセージに値が出ない")
+        void rejectsInconsistentItems(PaymentStatus status, boolean hasRef, boolean hasAuthorizedAt) {
+            // 準備：整合しない支払のスナップショット（支払画面と待ち始めた時刻は持たせる）
+            var snapshot = snapshotOf(status, hasRef, hasAuthorizedAt, true, true);
+
+            // 操作と確認：例外になり、与信の参照と時刻がない
+            assertThatThrownBy(() -> Payment.restore(snapshot))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageNotContaining(AUTHORIZATION_REF)
+                    .hasMessageNotContaining(ORDERED_AT.toString());
+        }
+
+        /**
+         * 遷移のメソッドをたどって、状態と項目の整合の表の各行に至る支払を作る経路
+         *
+         * <p>支払なしの後に届いた与信は、与信の時刻を持たずに与信の取消待ちに進む。
+         *
+         * @return 経路の名前、至る状態、支払を作る処理
+         */
+        static Stream<Arguments> transitionPaths() {
+            return Stream.of(
+                    Arguments.of("作成", PaymentStatus.UNPAID, (Supplier<Payment>) PaymentTest::unpaid),
+                    Arguments.of("支払画面を開き、与信の反映を待つ", PaymentStatus.UNPAID, (Supplier<Payment>) () -> {
+                        var payment = unpaid();
+                        payment.openPage(PAGE);
+                        payment.awaitAuthorization(DEADLINE);
+                        return payment;
+                    }),
+                    Arguments.of("支払の期限切れ", PaymentStatus.NOT_PAID, (Supplier<Payment>) PaymentTest::expired),
+                    Arguments.of("支払画面を開いた後の注文のキャンセル", PaymentStatus.NOT_PAID, (Supplier<Payment>) () -> {
+                        var payment = unpaid();
+                        payment.openPage(PAGE);
+                        payment.cancel(ORDERED_AT);
+                        return payment;
+                    }),
+                    Arguments.of("与信", PaymentStatus.AUTHORIZED, (Supplier<Payment>) PaymentTest::authorized),
+                    Arguments.of("売上確定", PaymentStatus.CAPTURED, (Supplier<Payment>) PaymentTest::captured),
+                    Arguments.of("与信の期限切れ", PaymentStatus.AUTHORIZATION_EXPIRED,
+                            (Supplier<Payment>) PaymentTest::authorizationExpired),
+                    Arguments.of("与信済みの取消", PaymentStatus.VOID_PENDING, (Supplier<Payment>) PaymentTest::voidPending),
+                    Arguments.of("支払なしの後に届いた与信", PaymentStatus.VOID_PENDING, (Supplier<Payment>) Consistency::lateAuthorized),
+                    Arguments.of("与信済みの取消の完了", PaymentStatus.VOIDED, (Supplier<Payment>) PaymentTest::voided),
+                    Arguments.of("支払なしの後に届いた与信の取消の完了", PaymentStatus.VOIDED, (Supplier<Payment>) () -> {
+                        var payment = lateAuthorized();
+                        payment.markVoided();
+                        return payment;
+                    }),
+                    Arguments.of("売上確定済みの取消", PaymentStatus.REFUND_PENDING, (Supplier<Payment>) PaymentTest::refundPending),
+                    Arguments.of("支払なしの後に届いた与信の売上確定", PaymentStatus.REFUND_PENDING, (Supplier<Payment>) () -> {
+                        var payment = lateAuthorized();
+                        payment.capture(DEADLINE);
+                        return payment;
+                    }),
+                    Arguments.of("返金", PaymentStatus.REFUNDED, (Supplier<Payment>) PaymentTest::refunded),
+                    Arguments.of("支払なしの後に届いた与信の返金", PaymentStatus.REFUNDED, (Supplier<Payment>) () -> {
+                        var payment = lateAuthorized();
+                        payment.capture(DEADLINE);
+                        payment.markRefunded();
+                        return payment;
+                    }));
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @MethodSource("transitionPaths")
+        @DisplayName("遷移のメソッドで作った支払のスナップショットは、そのまま復元でき、同じ値を持つ")
+        void restoresAfterTransitions(String path, PaymentStatus expected, Supplier<Payment> transition) {
+            // 準備：遷移のメソッドをたどった支払のスナップショット
+            var snapshot = transition.get().toSnapshot();
+
+            // 確認（前提）：経路が狙った状態に至っている
+            assertThat(snapshot.status()).isEqualTo(expected);
+
+            // 操作：復元する
+            var restored = Payment.restore(snapshot);
+
+            // 確認：全ての項目が同じ
+            assertThat(restored.toSnapshot()).usingRecursiveComparison().isEqualTo(snapshot);
+        }
+
+        /**
+         * 期限切れで支払なしにした後に与信が届いた、与信の取消待ちの支払を作る。
+         *
+         * @return 支払
+         */
+        private static Payment lateAuthorized() {
+            var payment = expired();
+            payment.authorize(AUTHORIZATION_REF, DEADLINE);
+            return payment;
+        }
+
+        /**
+         * 支払のスナップショットを作る。
+         *
+         * <p>持たせる項目は、与信の参照が {@link #AUTHORIZATION_REF}、与信の時刻が注文日時、支払画面が {@link #PAGE}、
+         * 待ち始めた時刻が支払の期限。
+         *
+         * @param status          状態
+         * @param hasRef          与信の参照を持たせるか
+         * @param hasAuthorizedAt 与信の時刻を持たせるか
+         * @param hasPage         支払画面を持たせるか
+         * @param isAwaiting      待ち始めた時刻を持たせるか
+         * @return スナップショット
+         */
+        private static Payment.Snapshot snapshotOf(PaymentStatus status, boolean hasRef, boolean hasAuthorizedAt,
+                                                   boolean hasPage, boolean isAwaiting) {
+            return new Payment.Snapshot(new PaymentId(UUID.randomUUID()), new OrderId(UUID.randomUUID()), AMOUNT, DEADLINE, status,
+                    hasPage ? PAGE : null, hasRef ? AUTHORIZATION_REF : null, hasAuthorizedAt ? ORDERED_AT : null,
+                    isAwaiting ? DEADLINE : null, null, 0);
+        }
+    }
+
+    @Nested
+    @DisplayName("売上確定を求めた時刻")
+    class CaptureRequest {
+
+        /**
+         * 売上確定を求めた時刻
+         */
+        private static final Instant REQUESTED_AT = Instant.parse("2026-10-20T01:00:00Z");
+
+        /**
+         * 運営者が再実行した時刻
+         */
+        private static final Instant RETRIED_AT = REQUESTED_AT.plus(Duration.ofHours(1));
+
+        @Test
+        @DisplayName("与信済みの支払に売上確定を求めると、その時刻を持ち、状態は与信済みのまま")
+        void requestsAuthorized() {
+            // 準備：与信済みの支払
+            var payment = authorized();
+
+            // 操作：売上確定を求める
+            var changed = payment.requestCapture(REQUESTED_AT);
+
+            // 確認：時刻を持ち、状態は変わらず、イベントもない
+            assertThat(changed).isTrue();
+            assertThat(payment.captureRequestedAt()).contains(REQUESTED_AT);
+            assertThat(payment.status()).isEqualTo(PaymentStatus.AUTHORIZED);
+            assertThat(payment.pullEvents()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("すでに時刻があれば、新しい時刻に上書きする（運営者の再実行）")
+        void overwritesRequestedAt() {
+            // 準備：売上確定を求めた支払
+            var payment = authorized();
+            payment.requestCapture(REQUESTED_AT);
+
+            // 操作：再実行で、もう一度求める
+            var changed = payment.requestCapture(RETRIED_AT);
+
+            // 確認：新しい時刻になる
+            assertThat(changed).isTrue();
+            assertThat(payment.captureRequestedAt()).contains(RETRIED_AT);
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @EnumSource(value = PaymentStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "AUTHORIZED")
+        @DisplayName("与信済み以外は、売上確定を求めても何も変わらない")
+        void requestChangesNothing(PaymentStatus status) {
+            // 準備：その状態の支払
+            var payment = inState(status);
+            var before = payment.toSnapshot();
+
+            // 操作：売上確定を求める
+            var changed = payment.requestCapture(REQUESTED_AT);
+
+            // 確認：false で、変わらない
+            assertThat(changed).isFalse();
+            assertUnchanged(payment, before);
+        }
+
+        @Test
+        @DisplayName("読んだ時刻と同じなら、売上確定を求めた時刻を削除する")
+        void clearsWhenSame() {
+            // 準備：売上確定を求めた支払
+            var payment = authorized();
+            payment.requestCapture(REQUESTED_AT);
+
+            // 操作：読んだ時刻と同じ時刻で削除する
+            var cleared = payment.clearCaptureRequest(REQUESTED_AT);
+
+            // 確認：削除されて、状態は与信済みのまま
+            assertThat(cleared).isTrue();
+            assertThat(payment.captureRequestedAt()).isEmpty();
+            assertThat(payment.status()).isEqualTo(PaymentStatus.AUTHORIZED);
+        }
+
+        @Test
+        @DisplayName("読んだ時刻と違えば（読んだ後に再実行された）、削除しない")
+        void keepsWhenDifferent() {
+            // 準備：読んだ後に再実行で時刻が変わった支払
+            var payment = authorized();
+            payment.requestCapture(REQUESTED_AT);
+            payment.requestCapture(RETRIED_AT);
+            var before = payment.toSnapshot();
+
+            // 操作：最初に読んだ時刻で削除する
+            var cleared = payment.clearCaptureRequest(REQUESTED_AT);
+
+            // 確認：false で、新しい時刻のまま
+            assertThat(cleared).isFalse();
+            assertUnchanged(payment, before);
+        }
+
+        @Test
+        @DisplayName("時刻がなければ、削除できない")
+        void clearsNothingWithoutRequest() {
+            // 準備：売上確定を求めていない与信済みの支払
+            var payment = authorized();
+            var before = payment.toSnapshot();
+
+            // 操作：削除する
+            var cleared = payment.clearCaptureRequest(REQUESTED_AT);
+
+            // 確認：false で、変わらない
+            assertThat(cleared).isFalse();
+            assertUnchanged(payment, before);
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @EnumSource(value = PaymentStatus.class, mode = EnumSource.Mode.EXCLUDE,
+                names = {"UNPAID", "NOT_PAID", "AUTHORIZED"})
+        @DisplayName("与信済み以外は、時刻が同じでも削除しない")
+        void clearChangesNothing(PaymentStatus status) {
+            // 準備：売上確定を求めた後に進んだ状態の支払（未払い・支払なしは時刻を持てないので除く）
+            var snapshot = withCaptureRequestedAt(inState(status).toSnapshot(), REQUESTED_AT);
+            var payment = Payment.restore(snapshot);
+            var before = payment.toSnapshot();
+
+            // 操作：同じ時刻で削除する
+            var cleared = payment.clearCaptureRequest(REQUESTED_AT);
+
+            // 確認：false で、変わらない
+            assertThat(cleared).isFalse();
+            assertUnchanged(payment, before);
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @EnumSource(value = PaymentStatus.class, mode = EnumSource.Mode.EXCLUDE, names = {"UNPAID", "NOT_PAID"})
+        @DisplayName("未払い・支払なし以外は、売上確定を求めた時刻があってもなくても復元でき、同じ値を持つ")
+        void restoresWithOrWithoutRequest(PaymentStatus status) {
+            // 準備：時刻のあるスナップショットと、ないスナップショット
+            var base = inState(status).toSnapshot();
+            var with = withCaptureRequestedAt(base, REQUESTED_AT);
+
+            // 操作と確認：どちらも復元でき、全ての項目が同じ
+            assertThat(Payment.restore(with).toSnapshot()).usingRecursiveComparison().isEqualTo(with);
+            assertThat(Payment.restore(base).toSnapshot()).usingRecursiveComparison().isEqualTo(base);
+            assertThat(Payment.restore(with).captureRequestedAt()).contains(REQUESTED_AT);
+            assertThat(Payment.restore(base).captureRequestedAt()).isEmpty();
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @EnumSource(value = PaymentStatus.class, names = {"UNPAID", "NOT_PAID"})
+        @DisplayName("未払い・支払なしが売上確定を求めた時刻を持つと、復元できず、メッセージに値が出ない")
+        void rejectsRequestWithoutAuthorization(PaymentStatus status) {
+            // 準備：時刻を持つ、未払い・支払なしのスナップショット
+            var base = inState(status).toSnapshot();
+            var snapshot = withCaptureRequestedAt(base, REQUESTED_AT);
+
+            // 操作と確認：例外になり、メッセージに時刻がない
+            assertThatThrownBy(() -> Payment.restore(snapshot))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageNotContaining(REQUESTED_AT.toString());
+        }
+
+        @Test
+        @DisplayName("売上確定を求めた時刻は、売上確定済みに進んでも削除されない")
+        void keepsRequestAfterCapture() {
+            // 準備：売上確定を求めた支払
+            var payment = authorized();
+            payment.requestCapture(REQUESTED_AT);
+
+            // 操作：売上確定を反映する
+            payment.capture(RETRIED_AT);
+
+            // 確認：売上確定済みで、時刻は残り、そのまま復元できる
+            assertThat(payment.status()).isEqualTo(PaymentStatus.CAPTURED);
+            assertThat(payment.captureRequestedAt()).contains(REQUESTED_AT);
+            assertThat(Payment.restore(payment.toSnapshot()).captureRequestedAt()).contains(REQUESTED_AT);
+        }
+
+        @Test
+        @DisplayName("売上確定を求めた時刻は、与信期限切れに進んでも削除されない")
+        void keepsRequestAfterExpireAuthorization() {
+            // 準備：売上確定を求めた支払
+            var payment = authorized();
+            payment.requestCapture(REQUESTED_AT);
+
+            // 操作：与信期限切れにする
+            payment.expireAuthorization();
+
+            // 確認：与信期限切れで、時刻は残り、そのまま復元できる
+            assertThat(payment.status()).isEqualTo(PaymentStatus.AUTHORIZATION_EXPIRED);
+            assertThat(payment.captureRequestedAt()).contains(REQUESTED_AT);
+            assertThat(Payment.restore(payment.toSnapshot()).captureRequestedAt()).contains(REQUESTED_AT);
+        }
+
+        @Test
+        @DisplayName("作ったばかりの支払は、売上確定を求めていない")
+        void notRequestedWhenCreated() {
+            // 操作と確認：時刻がない
+            assertThat(unpaid().captureRequestedAt()).isEmpty();
+        }
+
+        /**
+         * スナップショットに、売上確定を求めた時刻を付ける。
+         *
+         * @param base        元のスナップショット
+         * @param requestedAt 売上確定を求めた時刻
+         * @return 時刻を付けたスナップショット
+         */
+        private static Payment.Snapshot withCaptureRequestedAt(Payment.Snapshot base, Instant requestedAt) {
+            return new Payment.Snapshot(base.id(), base.orderId(), base.amount(), base.deadline(), base.status(),
+                    base.page(), base.authorizationRef(), base.authorizedAt(), base.awaitingAuthorizationSince(),
+                    requestedAt, base.version());
         }
     }
 
@@ -157,10 +548,10 @@ class PaymentTest {
             var payment = expired();
 
             // 操作：与信の成功を反映する
-            var authorized = payment.authorize(AUTHORIZATION_REF, ORDERED_AT);
+            var changed = payment.authorize(AUTHORIZATION_REF, ORDERED_AT);
 
-            // 確認：与信済みにせず、届いた与信の取消を依頼する
-            assertThat(authorized).isFalse();
+            // 確認：状態を変えたので true。与信済みにせず、届いた与信の取消を依頼する
+            assertThat(changed).isTrue();
             assertThat(payment.status()).isEqualTo(PaymentStatus.VOID_PENDING);
             assertThat(payment.authorizationRef()).isEqualTo(AUTHORIZATION_REF);
             assertThat(payment.pullEvents()).singleElement().isInstanceOf(VoidRequested.class);
@@ -173,9 +564,10 @@ class PaymentTest {
             var payment = expired();
 
             // 操作：与信の時刻を付けて反映する
-            payment.authorize(AUTHORIZATION_REF, ORDERED_AT.plusSeconds(10), ORDERED_AT.plusSeconds(20));
+            var changed = payment.authorize(AUTHORIZATION_REF, ORDERED_AT.plusSeconds(10), ORDERED_AT.plusSeconds(20));
 
-            // 確認：取消待ちで、与信の時刻はなく、取消の依頼だけ
+            // 確認：状態を変えたので true。取消待ちで、与信の時刻はなく、取消の依頼だけ
+            assertThat(changed).isTrue();
             assertThat(payment.status()).isEqualTo(PaymentStatus.VOID_PENDING);
             assertThat(payment.authorizedAt()).isEmpty();
             assertThat(payment.pullEvents()).singleElement().isInstanceOf(VoidRequested.class);
@@ -190,9 +582,10 @@ class PaymentTest {
             var now = ORDERED_AT.plus(Duration.ofHours(1));
 
             // 操作：与信の時刻を付けて反映する
-            payment.authorize(AUTHORIZATION_REF, authorizedAt, now);
+            var changed = payment.authorize(AUTHORIZATION_REF, authorizedAt, now);
 
-            // 確認：与信済みで、与信の時刻は渡した時刻、イベントは現在時刻
+            // 確認：状態を変えたので true。与信済みで、与信の時刻は渡した時刻、イベントは現在時刻
+            assertThat(changed).isTrue();
             assertAuthorized(payment);
             assertThat(payment.authorizedAt()).contains(authorizedAt);
             assertThat(payment.pullEvents()).singleElement().isInstanceOfSatisfying(PaymentAuthorized.class,
@@ -209,9 +602,10 @@ class PaymentTest {
             payment.pullEvents();
 
             // 操作：別の与信を、別の時刻で反映する
-            payment.authorize(OTHER_AUTHORIZATION_REF, ORDERED_AT.plusSeconds(30), ORDERED_AT.plusSeconds(40));
+            var changed = payment.authorize(OTHER_AUTHORIZATION_REF, ORDERED_AT.plusSeconds(30), ORDERED_AT.plusSeconds(40));
 
-            // 確認：最初の与信のまま、イベントもない
+            // 確認：状態を変えなかったので false。最初の与信のまま、イベントもない
+            assertThat(changed).isFalse();
             assertAuthorized(payment);
             assertThat(payment.authorizedAt()).contains(authorizedAt);
             assertThat(payment.pullEvents()).isEmpty();
@@ -220,7 +614,7 @@ class PaymentTest {
         @Test
         @DisplayName("BR-17 与信の取消済みに届いても（順序の入れ替わり）、何も変わらない")
         void ignoresAfterVoided() {
-            // 準備：与信の取消済みの支払
+            // 準備：与信が取消済みの支払
             var payment = voided();
 
             // 操作：与信の成功を反映する
@@ -384,26 +778,48 @@ class PaymentTest {
             var payment = authorized();
 
             // 操作：取り消す
-            payment.cancel(ORDERED_AT);
+            var changed = payment.cancel(ORDERED_AT);
 
-            // 確認：取消待ちで、この支払の取消の依頼が 1 件
+            // 確認：状態を変えたので true。取消待ちで、この支払の取消の依頼が 1 件
+            assertThat(changed).isTrue();
             assertThat(payment.status()).isEqualTo(PaymentStatus.VOID_PENDING);
             assertThat(payment.pullEvents()).singleElement().isInstanceOfSatisfying(VoidRequested.class,
                     event -> assertThat(event.paymentId()).isEqualTo(payment.id()));
         }
 
         @Test
-        @DisplayName("未払い → 支払なし。取り消す与信はないので、取消の依頼は出ない")
+        @DisplayName("DC-604-2 支払画面のない未払い → 支払なし。取り消す与信も閉じる画面もないので、イベントは出ない")
         void cancelsUnpaid() {
-            // 準備：未払いの支払
+            // 準備：支払画面のない未払いの支払
             var payment = unpaid();
 
             // 操作：取り消す
-            payment.cancel(ORDERED_AT);
+            var changed = payment.cancel(ORDERED_AT);
 
-            // 確認：支払なしで、イベントはない
+            // 確認：状態を変えたので true。支払なしで、イベントはない
+            assertThat(changed).isTrue();
             assertThat(payment.status()).isEqualTo(PaymentStatus.NOT_PAID);
             assertThat(payment.pullEvents()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("DC-604-1 支払画面のある未払い → 支払なし。支払画面を閉じる依頼が登録される")
+        void requestsPageCloseOfUnpaidWithPage() {
+            // 準備：支払画面を記録した未払いの支払
+            var payment = unpaid();
+            payment.openPage(PAGE);
+
+            // 操作：取り消す
+            var changed = payment.cancel(ORDERED_AT);
+
+            // 確認：状態を変えたので true。支払なしで、この支払の支払画面を閉じる依頼が、取消の時刻で 1 件
+            assertThat(changed).isTrue();
+            assertThat(payment.status()).isEqualTo(PaymentStatus.NOT_PAID);
+            assertThat(payment.pullEvents()).singleElement().isInstanceOfSatisfying(PageCloseRequested.class,
+                    event -> {
+                        assertThat(event.paymentId()).isEqualTo(payment.id());
+                        assertThat(event.occurredAt()).isEqualTo(ORDERED_AT);
+                    });
         }
 
         @Test
@@ -415,9 +831,10 @@ class PaymentTest {
             payment.pullEvents();
 
             // 操作：重ねて取り消す
-            payment.cancel(ORDERED_AT);
+            var changed = payment.cancel(ORDERED_AT);
 
-            // 確認：取消待ちのまま、取消の依頼も出ない
+            // 確認：状態を変えなかったので false。取消待ちのまま、取消の依頼も出ない
+            assertThat(changed).isFalse();
             assertThat(payment.status()).isEqualTo(PaymentStatus.VOID_PENDING);
             assertThat(payment.pullEvents()).isEmpty();
         }
@@ -425,7 +842,7 @@ class PaymentTest {
         @Test
         @DisplayName("AC-166 与信の取消済みに重ねて取り消しても、何も変わらない")
         void ignoresRepeatedCancelWhenVoided() {
-            // 準備：与信の取消済みの支払
+            // 準備：与信が取消済みの支払
             var payment = voided();
 
             // 操作：重ねて取り消す
@@ -449,9 +866,10 @@ class PaymentTest {
             payment.cancel(ORDERED_AT);
 
             // 操作：取消済みにする
-            payment.markVoided();
+            var changed = payment.markVoided();
 
-            // 確認：取消済み
+            // 確認：状態を変えたので true。取消済み
+            assertThat(changed).isTrue();
             assertThat(payment.status()).isEqualTo(PaymentStatus.VOIDED);
         }
 
@@ -462,9 +880,10 @@ class PaymentTest {
             var payment = authorized();
 
             // 操作：取消済みにする
-            payment.markVoided();
+            var changed = payment.markVoided();
 
-            // 確認：与信済みのまま
+            // 確認：状態を変えなかったので false。与信済みのまま
+            assertThat(changed).isFalse();
             assertThat(payment.status()).isEqualTo(PaymentStatus.AUTHORIZED);
         }
     }
@@ -480,9 +899,10 @@ class PaymentTest {
             var payment = authorized();
 
             // 操作：売上を確定する
-            payment.capture(ORDERED_AT);
+            var changed = payment.capture(ORDERED_AT);
 
-            // 確認：売上確定済みで、イベントはない
+            // 確認：状態を変えたので true。売上確定済みで、イベントはない
+            assertThat(changed).isTrue();
             assertThat(payment.status()).isEqualTo(PaymentStatus.CAPTURED);
             assertThat(payment.pullEvents()).isEmpty();
         }
@@ -494,9 +914,10 @@ class PaymentTest {
             var payment = captured();
 
             // 操作：重ねて確定する
-            payment.capture(ORDERED_AT);
+            var changed = payment.capture(ORDERED_AT);
 
-            // 確認：売上確定済みのまま、イベントもない
+            // 確認：状態を変えなかったので false。売上確定済みのまま、イベントもない
+            assertThat(changed).isFalse();
             assertThat(payment.status()).isEqualTo(PaymentStatus.CAPTURED);
             assertThat(payment.pullEvents()).isEmpty();
         }
@@ -510,9 +931,10 @@ class PaymentTest {
             payment.pullEvents();
 
             // 操作：売上確定を反映する
-            payment.capture(ORDERED_AT);
+            var changed = payment.capture(ORDERED_AT);
 
-            // 確認：返金待ちで、この支払の返金の依頼が 1 件
+            // 確認：状態を変えたので true。返金待ちで、この支払の返金の依頼が 1 件
+            assertThat(changed).isTrue();
             assertThat(payment.status()).isEqualTo(PaymentStatus.REFUND_PENDING);
             assertThat(payment.pullEvents()).singleElement().isInstanceOfSatisfying(RefundRequested.class,
                     event -> assertThat(event.paymentId()).isEqualTo(payment.id()));
@@ -571,9 +993,10 @@ class PaymentTest {
             var payment = authorized();
 
             // 操作：与信期限切れにする
-            payment.expireAuthorization();
+            var changed = payment.expireAuthorization();
 
-            // 確認：与信期限切れで、イベントはない
+            // 確認：状態を変えたので true。与信期限切れで、イベントはない
+            assertThat(changed).isTrue();
             assertThat(payment.status()).isEqualTo(PaymentStatus.AUTHORIZATION_EXPIRED);
             assertThat(payment.pullEvents()).isEmpty();
         }
@@ -585,9 +1008,10 @@ class PaymentTest {
             var payment = authorizationExpired();
 
             // 操作：重ねて与信期限切れにする
-            payment.expireAuthorization();
+            var changed = payment.expireAuthorization();
 
-            // 確認：与信期限切れのまま
+            // 確認：状態を変えなかったので false。与信期限切れのまま
+            assertThat(changed).isFalse();
             assertThat(payment.status()).isEqualTo(PaymentStatus.AUTHORIZATION_EXPIRED);
         }
 
@@ -616,9 +1040,10 @@ class PaymentTest {
             var payment = captured();
 
             // 操作：取り消す
-            payment.cancel(ORDERED_AT);
+            var changed = payment.cancel(ORDERED_AT);
 
-            // 確認：返金待ちで、この支払の返金の依頼が 1 件
+            // 確認：状態を変えたので true。返金待ちで、この支払の返金の依頼が 1 件
+            assertThat(changed).isTrue();
             assertThat(payment.status()).isEqualTo(PaymentStatus.REFUND_PENDING);
             assertThat(payment.pullEvents()).singleElement().isInstanceOfSatisfying(RefundRequested.class,
                     event -> assertThat(event.paymentId()).isEqualTo(payment.id()));
@@ -631,9 +1056,10 @@ class PaymentTest {
             var payment = refundPending();
 
             // 操作：返金済みにする
-            payment.markRefunded();
+            var changed = payment.markRefunded();
 
-            // 確認：返金済み
+            // 確認：状態を変えたので true。返金済み
+            assertThat(changed).isTrue();
             assertThat(payment.status()).isEqualTo(PaymentStatus.REFUNDED);
         }
 
@@ -644,9 +1070,10 @@ class PaymentTest {
             var payment = captured();
 
             // 操作：返金済みにする
-            payment.markRefunded();
+            var changed = payment.markRefunded();
 
-            // 確認：売上確定済みのまま
+            // 確認：状態を変えなかったので false。売上確定済みのまま
+            assertThat(changed).isFalse();
             assertThat(payment.status()).isEqualTo(PaymentStatus.CAPTURED);
         }
 
@@ -888,9 +1315,10 @@ class PaymentTest {
             var before = payment.toSnapshot();
 
             // 操作：売上確定を反映する
-            payment.capture(DEADLINE);
+            var changed = payment.capture(DEADLINE);
 
-            // 確認：変わらず、返金の依頼も出ない
+            // 確認：状態を変えなかったので false。変わらず、返金の依頼も出ない
+            assertThat(changed).isFalse();
             assertUnchanged(payment, before);
         }
 
@@ -903,9 +1331,10 @@ class PaymentTest {
             var before = payment.toSnapshot();
 
             // 操作：与信期限切れにする
-            payment.expireAuthorization();
+            var changed = payment.expireAuthorization();
 
-            // 確認：変わらない
+            // 確認：状態を変えなかったので false。変わらない
+            assertThat(changed).isFalse();
             assertUnchanged(payment, before);
         }
 
@@ -918,9 +1347,10 @@ class PaymentTest {
             var before = payment.toSnapshot();
 
             // 操作：取り消す
-            payment.cancel(DEADLINE);
+            var changed = payment.cancel(DEADLINE);
 
-            // 確認：変わらず、依頼も出ない
+            // 確認：状態を変えなかったので false。変わらず、依頼も出ない
+            assertThat(changed).isFalse();
             assertUnchanged(payment, before);
         }
 
@@ -933,9 +1363,10 @@ class PaymentTest {
             var before = payment.toSnapshot();
 
             // 操作：取消済みにする
-            payment.markVoided();
+            var changed = payment.markVoided();
 
-            // 確認：変わらない
+            // 確認：状態を変えなかったので false。変わらない
+            assertThat(changed).isFalse();
             assertUnchanged(payment, before);
         }
 
@@ -948,9 +1379,10 @@ class PaymentTest {
             var before = payment.toSnapshot();
 
             // 操作：返金済みにする
-            payment.markRefunded();
+            var changed = payment.markRefunded();
 
-            // 確認：変わらない
+            // 確認：状態を変えなかったので false。変わらない
+            assertThat(changed).isFalse();
             assertUnchanged(payment, before);
         }
 
@@ -1007,7 +1439,7 @@ class PaymentTest {
      * @param payment 確認する支払
      * @param orderId 渡した注文 ID（実行ごとに作るので、定数にできない）
      */
-    private static void assertCreatedUnpaid(Payment payment, UUID orderId) {
+    private static void assertCreatedUnpaid(Payment payment, OrderId orderId) {
         assertThat(payment.status()).isEqualTo(PaymentStatus.UNPAID);
         assertThat(payment.orderId()).isEqualTo(orderId);
         assertThat(payment.amount()).isEqualTo(AMOUNT);
@@ -1040,7 +1472,7 @@ class PaymentTest {
      * @return 支払
      */
     private static Payment unpaid() {
-        return Payment.create(UUID.randomUUID(), UUID.randomUUID(), AMOUNT, DEADLINE);
+        return Payment.create(new PaymentId(UUID.randomUUID()), new OrderId(UUID.randomUUID()), AMOUNT, DEADLINE);
     }
 
     /**
@@ -1114,7 +1546,7 @@ class PaymentTest {
     }
 
     /**
-     * 与信の取消済みの支払を作る（イベントは取り出し済み）。
+     * 与信が取消済みの支払を作る（イベントは取り出し済み）。
      *
      * @return 支払
      */

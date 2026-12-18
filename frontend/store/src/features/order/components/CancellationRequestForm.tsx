@@ -2,11 +2,9 @@
 
 import { Button } from '@ec-site/shared/ui/button'
 import { Label } from '@ec-site/shared/ui/label'
+import { Textarea } from '@ec-site/shared/ui/textarea'
 import { useTranslations } from 'next-intl'
-import { useActionState } from 'react'
-import { requestCancellation } from '@/actions/order'
 import { schemas } from '@/api/generated/constraints'
-import { ActionError } from '@/components/ActionError'
 import { useKeepInputsSubmit } from '@/lib/useKeepInputsSubmit'
 
 /** 理由の長さの上限 */
@@ -17,27 +15,30 @@ const REASON_MAX_LENGTH = schemas.RequestOrderCancellationRequest.reason.maxLeng
  *
  * 理由は任意。申請は 1 つの注文に 1 回だけなので、送る前に確認する。
  */
-export function CancellationRequestForm({ orderId }: { orderId: string }) {
+export function CancellationRequestForm({
+  orderId,
+  action,
+  pending,
+}: {
+  orderId: string
+  /** 申請する操作（`useActionState` が返すもの。結果は呼ぶ側が持つ） */
+  action: (formData: FormData) => void
+  /** 申請する操作の送信中か */
+  pending: boolean
+}) {
   const t = useTranslations('order.requestForm')
-  const [result, formAction, pending] = useActionState(requestCancellation, null)
-  const submit = useKeepInputsSubmit(formAction, () => window.confirm(t('confirm') /* 申請の確認 */))
+  const submit = useKeepInputsSubmit(action, () => window.confirm(t('confirm') /* 申請の確認 */))
   return (
     <form {...submit} className="flex flex-col items-start gap-3">
       <input name="orderId" type="hidden" value={orderId} />
       <div className="w-full space-y-1.5">
         <Label htmlFor="cancellation-reason">{t('reason') /* 理由 */}</Label>
-        <textarea
-          className="border-input focus-visible:border-ring focus-visible:ring-ring/50 min-h-20 w-full rounded-lg border bg-transparent px-2.5 py-2 text-sm outline-none focus-visible:ring-3"
-          id="cancellation-reason"
-          maxLength={REASON_MAX_LENGTH}
-          name="reason"
-        />
+        <Textarea id="cancellation-reason" maxLength={REASON_MAX_LENGTH} name="reason" />
         <p className="text-muted-foreground text-xs">{t('maxLength', { max: REASON_MAX_LENGTH }) /* 長さの上限 */}</p>
       </div>
       <Button disabled={pending} type="submit" variant="outline">
         {pending ? t('requesting') /* 申請中 */ : t('submit') /* 申請する */}
       </Button>
-      <ActionError result={result} />
     </form>
   )
 }

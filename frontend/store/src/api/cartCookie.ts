@@ -69,7 +69,7 @@ export async function writeCartMergeNotice(notice: CartMergeNotice): Promise<voi
 }
 
 /**
- * カートを移した結果の知らせを消す（表示した後）。
+ * カートを移した結果の知らせを消す（表示した後・ログアウト）。
  *
  * サーバーアクションからだけ呼べる。
  */

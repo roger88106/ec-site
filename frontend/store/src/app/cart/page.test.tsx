@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import CartPage from '@/app/cart/page'
 import { signInAs } from '@/test/auth'
-import { COOKIE_CART_ID, cart, MEMBER_CART_ID } from '@/test/fixtures'
+import { COOKIE_CART_ID, cart, MEMBER_CART_ID, quoteItem } from '@/test/fixtures'
 import { resetRequest } from '@/test/next'
 import { renderStatic } from '@/test/render'
 import { http, STORE_API, server, statusError } from '@/test/server'
@@ -62,5 +62,21 @@ describe('カートの画面の表示', () => {
     const view = renderStatic(await CartPage())
 
     expect(view.getByText('カートに商品がありません。')).toBeInTheDocument()
+  })
+
+  test('品目のあるカートは、品目の名前、数量、合計を示す', async () => {
+    resetRequest({ cookies: { cart_id: COOKIE_CART_ID } })
+    server.use(
+      http.get('/carts/{cartId}', ({ response }) =>
+        response(200).json(cart([quoteItem({ productName: 'マグカップ', quantity: 2, subtotal: 2200 })])),
+      ),
+    )
+
+    const view = renderStatic(await CartPage())
+
+    expect(view.getByRole('link', { name: 'マグカップ' })).toBeInTheDocument()
+    expect(view.getByRole('combobox', { name: '数量' })).toHaveValue('2')
+    // 商品の合計 2,200 円と送料 1,000 円の総額
+    expect(view.getByText('3,200 円')).toBeInTheDocument()
   })
 })

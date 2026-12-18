@@ -10,16 +10,10 @@ import { getApi, getMemberApi } from '@/api/client'
 import { unwrap, unwrapMember } from '@/api/result'
 import { requireMember } from '@/auth'
 import { OrderLineList } from '@/components/OrderLineList'
-import { CancellationSection } from '@/features/order/components/CancellationSection'
+import { CancellationPanel } from '@/features/order/components/CancellationPanel'
 import { OrderStatusBadge } from '@/features/order/components/OrderStatusBadge'
-import { PaymentSection } from '@/features/order/components/PaymentSection'
+import { PaymentPanel } from '@/features/order/components/PaymentPanel'
 import { ShippingAddressDetails } from '@/features/order/components/ShippingAddressDetails'
-import {
-  cancellationState,
-  paymentState,
-  showsCancellationSection,
-  showsPaymentSection,
-} from '@/features/order/orderState'
 
 /** ブラウザーのタブの題名 */
 export async function generateMetadata(): Promise<Metadata> {
@@ -87,12 +81,16 @@ export default async function OrderPage({ params, searchParams }: PageProps<'/or
         )}
       </dl>
 
-      {showsPaymentSection(paymentState(order, returned)) && (
-        <section className="space-y-3">
-          <h2 className="font-semibold">{t('payment') /* お支払い */}</h2>
-          <PaymentSection order={order} returned={returned} />
-        </section>
-      )}
+      {/* クライアントに渡す注文の値は、使う項目だけにする。見出しも、操作に失敗したときの文を残すために、パネルが持つ */}
+      <PaymentPanel
+        order={{
+          id: order.id,
+          status: order.status,
+          paymentDeadline: order.paymentDeadline,
+          actions: order.actions,
+        }}
+        returned={returned}
+      />
 
       <section className="space-y-3">
         <h2 className="font-semibold">{t('lines') /* 明細 */}</h2>
@@ -112,12 +110,17 @@ export default async function OrderPage({ params, searchParams }: PageProps<'/or
         <ShippingAddressDetails address={order.shippingAddress} email={order.email} />
       </section>
 
-      {showsCancellationSection(cancellationState(order)) && (
-        <section className="space-y-3">
-          <h2 className="font-semibold">{t('cancellation') /* キャンセル */}</h2>
-          <CancellationSection contactEmail={shop.contactEmail} order={order} />
-        </section>
-      )}
+      <CancellationPanel
+        contactEmail={shop.contactEmail}
+        order={{
+          id: order.id,
+          orderNumber: order.orderNumber,
+          status: order.status,
+          actions: order.actions,
+          cancellation: order.cancellation,
+          cancellationRequest: order.cancellationRequest,
+        }}
+      />
     </div>
   )
 }

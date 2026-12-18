@@ -195,6 +195,68 @@ describe('数量の変更と削除', () => {
   })
 })
 
+describe('数量の変更と削除の拒否', () => {
+  /** 数量の変更と削除。API の状態ごとの扱いは同じ */
+  const operations = [
+    ['数量の変更', () => changeCartItemQuantity(null, form({ variantId: VARIANT_ID, quantity: '3' }))],
+    ['削除', () => removeCartItem(null, form({ variantId: VARIANT_ID }))],
+  ] as const
+
+  /** 数量の変更と削除の API を、同じ応答にする */
+  const rejectWith = (status: number, errorCode: Parameters<typeof problem>[1], message: string) => {
+    // 共通の規約で返しうる 409 は、操作ごとの API の定義にないので、型のない応答にする
+    const rejection = () => Response.json(problem(status, errorCode, message), { status })
+    return [
+      http.put('/carts/{cartId}/items/{variantId}', rejection),
+      http.delete('/carts/{cartId}/items/{variantId}', rejection),
+    ]
+  }
+
+  describe.each(operations)('%s', (_name, operate) => {
+    test.each([
+      [409, 'CONCURRENT_MODIFICATION', '他の操作と重なりました。もう一度お試しください。'],
+      [404, 'NOT_FOUND', '品目が見つかりません。'],
+      [401, 'UNAUTHENTICATED', 'ログインしてください。'],
+    ] as const)(
+      'ゲストのカートで %i なら、API のメッセージを返し、カートを表示し直し、Cookie の有効期限は延ばさない',
+      async (status, errorCode, message) => {
+        resetRequest({ cookies: { cart_id: COOKIE_CART_ID } })
+        server.use(...rejectWith(status, errorCode, message))
+
+        expect(await operate()).toEqual({ ok: false, message, errorCode })
+
+        expect(revalidatedPaths).toEqual(['/cart'])
+        expect(cookieOptions('cart_id')).toBeUndefined()
+      },
+    )
+
+    test.each([
+      [409, 'CONCURRENT_MODIFICATION', '他の操作と重なりました。もう一度お試しください。'],
+      [404, 'NOT_FOUND', '品目が見つかりません。'],
+    ] as const)(
+      '会員のカートで %i なら、API のメッセージを返し、カートを表示し直す',
+      async (status, errorCode, message) => {
+        signInAs()
+        server.use(memberCart(), ...rejectWith(status, errorCode, message))
+
+        expect(await operate()).toEqual({ ok: false, message, errorCode })
+
+        expect(revalidatedPaths).toEqual(['/cart'])
+      },
+    )
+
+    test('会員のカートで 401 なら、いまの画面に戻るようにログインの画面へ移し、カートは表示し直さない', async () => {
+      signInAs()
+      resetRequest({ headers: { 'x-pathname': '/cart' } })
+      server.use(memberCart(), ...rejectWith(401, 'UNAUTHENTICATED', 'ログインしてください。'))
+
+      expect(await redirectedTo(operate)).toBe('/login?returnTo=%2Fcart')
+
+      expect(revalidatedPaths).toEqual([])
+    })
+  })
+})
+
 describe('注文手続きに進む', () => {
   test('AC-125 ログインしていなければ、ログインの後にカートへ戻るようにログインの画面へ移す', async () => {
     resetRequest({ cookies: { cart_id: COOKIE_CART_ID } })

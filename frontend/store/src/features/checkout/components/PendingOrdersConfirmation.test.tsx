@@ -9,10 +9,7 @@ import { renderInBrowser } from '@/test/render'
 
 // 支払う操作と開始の操作はサーバーアクションを通るので、送る内容だけを、差し替えた関数で確認する。動作はサーバーアクションのテストと E2E で確認する（テストの書き方の「テストの種類と基準」）
 vi.mock('@/actions/cart', () => ({ startCheckout: vi.fn(async () => ({ ok: true })) }))
-vi.mock('@/actions/order', () => ({
-  payOrder: vi.fn(async () => ({ ok: true })),
-  payPendingOrder: vi.fn(async () => ({ ok: true })),
-}))
+vi.mock('@/actions/order', () => ({ payPendingOrder: vi.fn(async () => ({ ok: true })) }))
 
 /** 支払待ちの注文（支払える） */
 const PAYABLE = order({
@@ -115,6 +112,33 @@ describe('支払に失敗したとき', () => {
     expect(await within(secondOrder as HTMLElement).findByText(FAILURE)).toBeInTheDocument()
     expect(within(firstOrder as HTMLElement).queryByText(FAILURE)).toBeNull()
     expect(screen.getAllByText(FAILURE)).toHaveLength(1)
+  })
+
+  test('AC-193-1 支払の失敗の文は、送る前からある状態の知らせ（status）の領域に入る', async () => {
+    vi.mocked(payPendingOrder).mockResolvedValueOnce({
+      ok: false,
+      message: FAILURE,
+      errorCode: 'ORDER_NOT_PAYABLE',
+    })
+    const { user } = renderInBrowser(<PendingOrdersConfirmation orders={[PAYABLE, OTHER_PAYABLE]} />)
+    const firstOrder = within(screen.getByText('20261010-482915').closest('li') as HTMLElement)
+    const secondOrder = within(screen.getByText('20261010-222222').closest('li') as HTMLElement)
+
+    // 送る前も、支払える注文ごとに領域は 1 つあり、文はない
+    expect(firstOrder.getAllByRole('status')).toHaveLength(1)
+    expect(secondOrder.getAllByRole('status')).toHaveLength(1)
+    const statusRegion = secondOrder.getByRole('status')
+    expect(statusRegion).toBeEmptyDOMElement()
+    expect(firstOrder.getByRole('status')).toBeEmptyDOMElement()
+
+    await user.click(secondOrder.getByRole('button', { name: '支払へ進む' }))
+
+    // 失敗の後は、選んだ注文の同じ領域に文が入る
+    expect(await secondOrder.findByText(FAILURE)).toBeInTheDocument()
+    expect(secondOrder.getAllByRole('status')).toHaveLength(1)
+    expect(secondOrder.getByRole('status')).toBe(statusRegion)
+    expect(statusRegion).toHaveTextContent(FAILURE)
+    expect(firstOrder.getByRole('status')).toBeEmptyDOMElement()
   })
 
   test('AC-681-4 支払待ちの注文が 1 件でも、失敗の文を示し、画面に残る', async () => {

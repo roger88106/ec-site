@@ -7,7 +7,7 @@ import GlobalError from '@/app/global-error'
 // 書体は next/font の plugin が作るので、Vitest では空の値に置き換える
 vi.mock('@/lib/font', () => ({ geist: { variable: 'font-geist-test' } }))
 
-/** html と body を描画するので、入れ物は文書そのものにする（div に描画すると警告が出る） */
+/** html と body を描画するので、描画先（container）を document にする（div に描画すると警告が出る） */
 function renderGlobalError(retry: () => void, reset: () => void) {
   render(<GlobalError error={new Error('失敗')} reset={reset} retry={retry} />, {
     container: document,

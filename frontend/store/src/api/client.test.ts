@@ -24,7 +24,7 @@ describe('店舗 API の口', () => {
     expect(received).toBe(TRACEPARENT)
   })
 
-  test('公開の口のリクエストにも、いまのリクエストの traceparent を付ける（キャッシュする GET も同じ）', async () => {
+  test('公開の情報を取るクライアントのリクエストにも、いまのリクエストの traceparent を付ける（キャッシュする GET も同じ）', async () => {
     resetRequest({ headers: { [TRACEPARENT_HEADER]: TRACEPARENT } })
     let received: string | null = null
     server.use(
@@ -64,7 +64,7 @@ describe('店舗 API の口', () => {
     fetchSpy.mockRestore()
   })
 
-  test('NFR-681-1 公開の口の GET には、キャッシュの秒数（next.revalidate）の指定を付ける', async () => {
+  test('NFR-681-1 公開の情報を取るクライアントの GET には、キャッシュの秒数（next.revalidate）の指定を付ける', async () => {
     server.use(http.get('/categories', ({ response }) => response(200).json({ items: [] })))
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
 
@@ -76,7 +76,7 @@ describe('店舗 API の口', () => {
     fetchSpy.mockRestore()
   })
 
-  test('NFR-681-1 公開の口の更新の操作（POST）には、キャッシュの指定を付けない', async () => {
+  test('NFR-681-1 公開の情報を取るクライアントの更新の操作（POST）には、キャッシュの指定を付けない', async () => {
     server.use(http.post('/carts', ({ response }) => response(201).json({ id: NEW_CART_ID })))
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
 
@@ -129,7 +129,7 @@ describe('店舗 API の 5xx のログ', () => {
     ])
   })
 
-  test('AC-308 公開の口が 5xx を受けたときも、warn のログに出す', async () => {
+  test('AC-308 公開の情報を取るクライアントが 5xx を受けたときも、warn のログに出す', async () => {
     const stderr = recordStderr()
     // 本文が JSON でない 503 は、store.yaml にない応答なので、型のない msw のハンドラーで作る
     server.use(mswHttp.get(`${STORE_API}/categories`, () => new HttpResponse('Service Unavailable', { status: 503 })))

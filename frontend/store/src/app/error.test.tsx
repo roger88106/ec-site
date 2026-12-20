@@ -5,7 +5,7 @@ import ErrorPage from '@/app/error'
 import { renderInBrowser } from '@/test/render'
 
 describe('予期しないエラーの画面', () => {
-  test('見出しと案内の文と、読み込み直すボタンを示す', () => {
+  test('見出しと案内の文と、「もう一度読み込む」のボタンを示す', () => {
     renderInBrowser(<ErrorPage error={new Error('失敗')} reset={vi.fn()} retry={vi.fn()} />)
 
     expect(screen.getByRole('heading', { name: '表示できませんでした' })).toBeInTheDocument()

@@ -192,7 +192,7 @@
   - 依存：T683-01-07
   - 範囲：`frontend/admin/src/features/product/pages/ProductCreatePage.tsx`、`frontend/admin/src/features/product/components/AddVariantForm.tsx`
   - 確認方法：T683-01-07 のテストが通る
-- [ ] **T683-01-09** [テスト] 数量の区切りのテストを書く（AC-683-7、AC-683-8）。CSV のテストは初めから通る。
+- [x] **T683-01-09** [テスト] 数量の区切りのテストを書く（AC-683-7、AC-683-8）。CSV のテストは初めから通る。
   - 依存：T683-01-08
   - 範囲：`frontend/admin/src/features/order/pages/OrderDetailPage.test.tsx`、`frontend/admin/src/features/inventory/pages/StockPage.test.tsx`、`frontend/admin/src/features/product/pages/ProductEditPage.variants.test.tsx`、`frontend/admin/src/features/product/pages/ProductListPage.test.tsx`、`frontend/admin/src/features/report/pages/SalesTrendPage.test.tsx`、`frontend/admin/src/features/report/pages/VariantSalesPage.test.tsx`、`frontend/admin/src/features/report/pages/CustomerBreakdownPage.test.tsx`
   - 確認方法：AC-683-7 のテストが失敗する。グラフの縦軸は、テストの環境で描画されなければテストを書かず、T683-01-12 のスクリーンショットで確認する

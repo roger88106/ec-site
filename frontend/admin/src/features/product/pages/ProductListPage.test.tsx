@@ -75,6 +75,14 @@ describe('商品の一覧', () => {
     expect(state.summaryQueries).toEqual([`${SHIRT.id},${CAP.id}`])
   })
 
+  test('AC-683-7 在庫数の合計が 1,000 以上のとき、3 桁ごとに区切って表示する', async () => {
+    serveList([SHIRT], (_, response) => response(200).json({ items: [{ productId: SHIRT.id, totalQuantity: 12345 }] }))
+    renderApp('/products')
+
+    expect(await screen.findByRole('cell', { name: 'T シャツ' })).toBeInTheDocument()
+    expect(await within(totalOf('ABC-001')).findByText('12,345')).toBeInTheDocument()
+  })
+
   test('AC-49 在庫の集計の取得に失敗しても、一覧は出し、在庫数の合計は取得できないと出す', async () => {
     // 4xx にする。5xx は取得を繰り返すので、失敗を表示するまでに時間がかかる
     serveList([SHIRT], (_, response) => response(400).json(problem(400, 'INVALID_REQUEST', '入力に誤りがあります。')))

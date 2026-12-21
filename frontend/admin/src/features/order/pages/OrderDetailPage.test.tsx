@@ -98,6 +98,14 @@ describe('注文の詳細', () => {
     expect(screen.getByText('申請中')).toBeInTheDocument()
   })
 
+  test('AC-683-7 明細の数量が 1,000 以上のとき、3 桁ごとに区切って表示する', async () => {
+    const [line] = orderDetail().lines
+    serveOrder(orderDetail({ lines: [{ ...line, quantity: 12345 }] }))
+    renderApp(PAGE_PATH)
+
+    expect(await screen.findByRole('cell', { name: '12,345' })).toBeInTheDocument()
+  })
+
   test('AC-101、142 申請を承認すると、確認の後で送り、キャンセルになった注文と、判断した運営者・キャンセルした運営者の氏名を出す', async () => {
     serveOrder(
       REQUESTED,

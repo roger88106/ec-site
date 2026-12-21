@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, test } from 'vitest'
 import type { components } from '@/api/generated/admin'
 import { PRODUCT_ID, productDetail, variant } from '@/test/fixtures'
-import { getCell } from '@/test/queries'
+import { findRow, getCell } from '@/test/queries'
 import { renderApp } from '@/test/renderApp'
 import { getServerError, http, problem, SERVER_ERROR_MESSAGE, server, stockHandler } from '@/test/server'
 
@@ -139,6 +139,45 @@ describe('在庫の調整', () => {
     expect(await screen.findByRole('option', { name: '入荷' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: '注文' })).not.toBeInTheDocument()
     expect(screen.queryByRole('option', { name: '注文のキャンセル' })).not.toBeInTheDocument()
+  })
+})
+
+describe('数の区切り', () => {
+  test('AC-683-7 在庫数が 1,000 以上のとき、3 桁ごとに区切って表示する', async () => {
+    serveStock(12345)
+    renderApp(PAGE_PATH)
+
+    expect(await screen.findByRole('status', { name: '在庫数' })).toHaveTextContent(/^12,345$/)
+  })
+
+  test('AC-683-7 調整の履歴の調整後の在庫数が 1,000 以上のとき、3 桁ごとに区切って表示する', async () => {
+    serveStock(5, [
+      {
+        id: '00000000-0000-0000-0000-000000000304',
+        delta: 2,
+        reason: 'ARRIVAL',
+        memo: null,
+        quantityAfter: 12345,
+        adjustedAt: '2026-10-10T11:00:00+09:00',
+      },
+    ])
+    renderApp(PAGE_PATH)
+
+    await findRow('2026/10/10 11:00')
+    expect(getCell('2026/10/10 11:00', '調整後の在庫数')).toHaveTextContent(/^12,345$/)
+  })
+
+  test('AC-683-7 調整の完了の知らせの調整後の在庫数が 1,000 以上のとき、3 桁ごとに区切って表示する', async () => {
+    serveStock(5)
+    const { user } = renderApp(PAGE_PATH)
+    await shownQuantity(5)
+
+    await user.type(screen.getByLabelText('増減量'), '12340')
+    await user.click(screen.getByRole('combobox', { name: '理由' }))
+    await user.click(await screen.findByRole('option', { name: '入荷' }))
+    await user.click(screen.getByRole('button', { name: '調整する' }))
+
+    expect(await screen.findByText(/在庫数は 12,345 になりました/)).toBeInTheDocument()
   })
 })
 

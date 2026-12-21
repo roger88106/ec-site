@@ -220,6 +220,14 @@ describe('商品の編集', () => {
     })
   })
 
+  test('AC-683-7 バリアントの在庫数が 1,000 以上のとき、リンクの名前を 3 桁ごとに区切って表示する', async () => {
+    serveProduct(productDetail({ variants: [variant()] }))
+    server.use(stockHandler(12345))
+    renderApp(PAGE_PATH)
+
+    expect(await screen.findByRole('button', { name: '12,345' })).toBeInTheDocument()
+  })
+
   test('AC-28 バリアントを販売停止にすると「販売停止」と出て、販売を再開できる', async () => {
     const state = serveProduct(productDetail({ variants: [variant()] }))
     const calls: string[] = []

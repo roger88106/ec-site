@@ -18,6 +18,12 @@ const QUARTER_BY_MONTH: SalesTrendReport = {
   shippingExcluded: false,
 }
 
+/** 4 月に 12345 個売れた推移（販売数量が 1,000 以上） */
+const MANY_SOLD: SalesTrendReport = {
+  points: [{ start: '2026-04-01', end: '2026-04-30', amount: 120000, quantity: 12345 }],
+  shippingExcluded: false,
+}
+
 /**
  * 売上の推移の API に応答する。
  *
@@ -49,6 +55,14 @@ describe('売上の推移', () => {
     expect(within(sold).getByRole('cell', { name: '120,000 円' })).toBeInTheDocument()
     expect(within(sold).getByRole('cell', { name: '40' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: '売上額の推移' })).toBeInTheDocument()
+  })
+
+  test('AC-683-7 表の販売数量が 1,000 以上のとき、3 桁ごとに区切って表示する', async () => {
+    serveTrend(MANY_SOLD)
+    renderApp('/reports/sales-trend?from=2026-04-01&to=2026-04-30')
+
+    const row = await findRow('2026 年 4 月')
+    expect(within(row).getByRole('cell', { name: '12,345' })).toBeInTheDocument()
   })
 
   test('AC-197 URL に期間がなければ、今年度を月ごとに出す', async () => {
@@ -128,5 +142,18 @@ describe('売上の推移', () => {
     expect(download.text).toBe(
       '\uFEFF区切り,売上額,販売数量\r\n2026 年 4 月,120000,40\r\n2026 年 5 月,0,0\r\n2026 年 6 月,98000,31\r\n',
     )
+  })
+
+  test('AC-683-8 CSV の販売数量が 1,000 以上のとき、区切らない', async () => {
+    serveTrend(MANY_SOLD)
+    const recorder = recordDownloads()
+    const { user } = renderApp('/reports/sales-trend?from=2026-04-01&to=2026-04-30')
+    await screen.findByRole('cell', { name: '2026 年 4 月' })
+
+    await user.click(screen.getByRole('button', { name: 'CSV で取り出す' }))
+
+    const downloads = await recorder.downloads()
+    expect(downloads).toHaveLength(1)
+    expect(downloads[0].text).toBe('\uFEFF区切り,売上額,販売数量\r\n2026 年 4 月,120000,12345\r\n')
   })
 })

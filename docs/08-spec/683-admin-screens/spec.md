@@ -188,7 +188,7 @@
   - 依存：T683-01-06
   - 範囲：`frontend/admin/src/features/product/pages/ProductCreatePage.test.tsx`、`frontend/admin/src/features/product/pages/ProductEditPage.variants.test.tsx`
   - 確認方法：AC-683-9 と AC-683-11 のテストが失敗する
-- [ ] **T683-01-08** 軸のエラーをフォームの状態に設定しないように実装する（AC-683-9〜12）。
+- [x] **T683-01-08** 軸のエラーをフォームの状態に設定しないように実装する（AC-683-9〜12）。
   - 依存：T683-01-07
   - 範囲：`frontend/admin/src/features/product/pages/ProductCreatePage.tsx`、`frontend/admin/src/features/product/components/AddVariantForm.tsx`
   - 確認方法：T683-01-07 のテストが通る

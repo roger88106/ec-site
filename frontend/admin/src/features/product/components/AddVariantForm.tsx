@@ -18,8 +18,13 @@ import { type Refetch, useVersionedForm } from '@/hooks/useVersionedForm'
  */
 type Values = { variantCode: string; axisValues: { value: string }[] }
 
-/** サーバーの入力検証のエラーを、項目の下に出す欄 */
-const FIELD_NAMES = ['variantCode', 'axisValues'] as const
+/**
+ * サーバーの入力検証のエラーを、フォームの状態に設定する項目
+ *
+ * 入力欄として登録していない名前（軸の値の配列の `axisValues`）は含めない。React Hook Form は、登録していない名前のエラーを送信のときに消さず、
+ * 残っている間は送信の処理を呼ばないため。`axisValues` のエラーは、フォームの下の `ErrorMessage` に出る。
+ */
+const FIELD_NAMES = ['variantCode'] as const
 
 /** 空の入力を作る（軸の値の欄は、商品の軸の数だけ作る）。 */
 function emptyValues(product: ProductDetail): Values {
@@ -90,7 +95,7 @@ export function AddVariantForm({ product, refetch }: { product: ProductDetail; r
           {t('add') /* バリアントを追加 */}
         </Button>
       </div>
-      <ErrorMessage error={mutation.error} onReload={() => reloadAfter(mutation)} shownFields={['variantCode']} />
+      <ErrorMessage error={mutation.error} onReload={() => reloadAfter(mutation)} shownFields={FIELD_NAMES} />
     </form>
   )
 }

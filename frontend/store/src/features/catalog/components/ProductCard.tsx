@@ -16,7 +16,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
   return (
     <Link className="group block space-y-2" href={`/products/${product.id}`}>
       <div className="bg-muted relative flex aspect-square items-center justify-center overflow-hidden rounded-lg">
-        <ProductImage alt={tShowcase('image') /* 商品の画像 */} iconSize="md" src={product.imageUrl} />
+        <ProductImage alt={tShowcase('image') /* 商品の画像 */} iconSize="md" lazy src={product.imageUrl} />
         {!product.inStock && (
           <Badge className="absolute top-2 left-2" variant="secondary">
             {t('unavailable') /* 在庫なし */}

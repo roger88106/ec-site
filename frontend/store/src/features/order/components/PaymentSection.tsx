@@ -12,10 +12,16 @@ import { paymentState } from '@/features/order/orderState'
 export function PaymentSection({
   order,
   returned,
+  action,
+  pending,
 }: {
   order: Pick<Order, 'id' | 'status' | 'paymentDeadline' | 'actions'>
   /** 支払画面から戻った直後か */
   returned: boolean
+  /** 支払う操作（`useActionState` が返すもの。結果は呼ぶ側が持つ） */
+  action: (formData: FormData) => void
+  /** 支払う操作の送信中か */
+  pending: boolean
 }) {
   const t = useTranslations('order.payment')
   const state = paymentState(order, returned)
@@ -30,7 +36,13 @@ export function PaymentSection({
       {state === 'CONFIRMING' && <p role="status">{t('confirming') /* 確認中 */}</p>}
       {state === 'CLOSING' && <p>{t('closing') /* まもなくキャンセル */}</p>}
       {order.actions.pay && (
-        <PayForm label={t('pay') /* 支払う */} orderId={order.id} pendingLabel={t('paying') /* 移っています */} />
+        <PayForm
+          action={action}
+          label={t('pay') /* 支払う */}
+          orderId={order.id}
+          pending={pending}
+          pendingLabel={t('paying') /* 移っています */}
+        />
       )}
     </div>
   )

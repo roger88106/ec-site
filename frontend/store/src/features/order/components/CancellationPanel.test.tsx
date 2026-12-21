@@ -2,17 +2,21 @@
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, test, vi } from 'vitest'
 import { requestCancellation } from '@/actions/order'
-import { CancellationRequestForm } from '@/features/order/components/CancellationRequestForm'
+import { CancellationPanel } from '@/features/order/components/CancellationPanel'
 import type { ActionResult } from '@/lib/actionResult'
+import { order } from '@/test/fixtures'
 import { renderInBrowser } from '@/test/render'
 
 // 申請はサーバーアクションを通るので、送る前の確認（ブラウザーの中だけで終わる操作）と、結果の表示の遷移を、差し替えた結果で確認する。動作はサーバーアクションのテストと E2E で確認する（テストの書き方の「テストの種類と基準」）
 vi.mock('@/actions/order', () => ({ requestCancellation: vi.fn(async () => ({ ok: true })) }))
 
+/** 申請できる注文。申請の結果は、欄を囲むパネルが持つので、パネルを通して確認する */
+const REQUESTABLE = order()
+
 describe('キャンセルの申請', () => {
   test('理由の欄と上限を出し、送る前に確認して、やめると申請しない', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    const { user } = renderInBrowser(<CancellationRequestForm orderId="order-1" />)
+    const { user } = renderInBrowser(<CancellationPanel contactEmail="contact@shop.example" order={REQUESTABLE} />)
 
     const reason = screen.getByLabelText('理由（任意）')
     expect(reason).toHaveAttribute('maxlength', '500')
@@ -30,7 +34,7 @@ describe('キャンセルの申請', () => {
       message: 'この注文はキャンセルを申請できません。',
       errorCode: 'CANCELLATION_NOT_REQUESTABLE',
     })
-    const { user } = renderInBrowser(<CancellationRequestForm orderId="order-1" />)
+    const { user } = renderInBrowser(<CancellationPanel contactEmail="contact@shop.example" order={REQUESTABLE} />)
 
     // 送る前も、領域は 1 つあり、文はない
     expect(screen.getAllByRole('status')).toHaveLength(1)
@@ -53,7 +57,7 @@ describe('キャンセルの申請', () => {
       message: 'この注文はキャンセルを申請できません。',
       errorCode: 'CANCELLATION_NOT_REQUESTABLE',
     })
-    const { user } = renderInBrowser(<CancellationRequestForm orderId="order-1" />)
+    const { user } = renderInBrowser(<CancellationPanel contactEmail="contact@shop.example" order={REQUESTABLE} />)
     const statusRegion = screen.getByRole('status')
 
     await user.click(screen.getByRole('button', { name: 'キャンセルを申請する' }))
@@ -76,7 +80,7 @@ describe('キャンセルの申請', () => {
       message: '入力内容に誤りがあります。',
       errorCode: 'INVALID_REQUEST',
     })
-    const { user } = renderInBrowser(<CancellationRequestForm orderId="order-1" />)
+    const { user } = renderInBrowser(<CancellationPanel contactEmail="contact@shop.example" order={REQUESTABLE} />)
 
     await user.type(screen.getByLabelText('理由（任意）'), '誤って注文したため')
     await user.click(screen.getByRole('button', { name: 'キャンセルを申請する' }))
@@ -92,7 +96,7 @@ describe('キャンセルの申請', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false)
     // 前のテストの呼び出しを数えない
     vi.mocked(requestCancellation).mockClear()
-    const { user } = renderInBrowser(<CancellationRequestForm orderId="order-1" />)
+    const { user } = renderInBrowser(<CancellationPanel contactEmail="contact@shop.example" order={REQUESTABLE} />)
 
     await user.type(screen.getByLabelText('理由（任意）'), '誤って注文したため')
     await user.click(screen.getByRole('button', { name: 'キャンセルを申請する' }))
@@ -105,7 +109,7 @@ describe('キャンセルの申請', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true)
     let finish: (result: ActionResult) => void = () => {}
     vi.mocked(requestCancellation).mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
-    const { user } = renderInBrowser(<CancellationRequestForm orderId="order-1" />)
+    const { user } = renderInBrowser(<CancellationPanel contactEmail="contact@shop.example" order={REQUESTABLE} />)
 
     await user.click(screen.getByRole('button', { name: 'キャンセルを申請する' }))
     expect(await screen.findByRole('button', { name: '申請しています…' })).toBeDisabled()

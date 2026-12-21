@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { payOrder, requestCancellation } from '@/actions/order'
+import { payOrder, payPendingOrder, requestCancellation } from '@/actions/order'
 import { PENDING_ORDERS_PATH } from '@/lib/pendingOrders'
 import { ACCESS_TOKEN, signInAs } from '@/test/auth'
 import { form, ORDER_ID, PAYMENT_PAGE_URL } from '@/test/fixtures'
@@ -107,7 +107,7 @@ describe('会員の token が無効になったとき', () => {
   test.each([
     ['キャンセルの申請', requestCancellation],
     ['支払う', payOrder],
-  ])('%s で 401 が返ると、注文の画面に戻るようにログインの画面へ移る', async (_, action) => {
+  ])('%s で 401 が返ると、今の画面に戻るようにログインの画面へ移る', async (_, action) => {
     signInAs()
     resetRequest({ headers: { 'x-pathname': `/orders/${ORDER_ID}` } })
     server.use(
@@ -122,5 +122,53 @@ describe('会員の token が無効になったとき', () => {
     expect(await redirectedTo(() => action(null, form({ orderId: ORDER_ID })))).toBe(
       `/login?returnTo=${encodeURIComponent(`/orders/${ORDER_ID}`)}`,
     )
+  })
+})
+
+describe('支払待ちの注文の確認の画面から支払う', () => {
+  test('401 が返ると、確認の画面に戻るようにログインの画面へ移る', async () => {
+    signInAs()
+    resetRequest({ headers: { 'x-pathname': PENDING_ORDERS_PATH } })
+    server.use(
+      http.post('/orders/{orderId}/payment-page', ({ response }) =>
+        response(401).json(problem(401, 'UNAUTHENTICATED', '認証が必要です。')),
+      ),
+    )
+
+    expect(await redirectedTo(() => payPendingOrder(null, form({ orderId: ORDER_ID })))).toBe(
+      `/login?returnTo=${encodeURIComponent(PENDING_ORDERS_PATH)}`,
+    )
+  })
+
+  test('AC-681-4 支払えない注文は、API のメッセージを返し、画面の再表示を要求しない', async () => {
+    signInAs()
+    server.use(
+      http.post('/orders/{orderId}/payment-page', ({ response }) =>
+        response(409).json(
+          problem(409, 'ORDER_NOT_PAYABLE', 'この注文は支払えません。支払が済んでいるか、支払の期限を過ぎています。'),
+        ),
+      ),
+    )
+
+    expect(await payPendingOrder(null, form({ orderId: ORDER_ID }))).toEqual({
+      ok: false,
+      message: 'この注文は支払えません。支払が済んでいるか、支払の期限を過ぎています。',
+      errorCode: 'ORDER_NOT_PAYABLE',
+    })
+    expect(revalidatedPaths).toEqual([])
+  })
+
+  test('AC-681-4 会員の token を付けて支払画面の URL を求め、その画面へ移る', async () => {
+    signInAs()
+    let authorization: unknown
+    server.use(
+      http.post('/orders/{orderId}/payment-page', ({ request, response }) => {
+        authorization = request.headers.get('Authorization')
+        return response(200).json({ url: PAYMENT_PAGE_URL })
+      }),
+    )
+
+    expect(await redirectedTo(() => payPendingOrder(null, form({ orderId: ORDER_ID })))).toBe(PAYMENT_PAGE_URL)
+    expect(authorization).toBe(`Bearer ${ACCESS_TOKEN}`)
   })
 })

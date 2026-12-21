@@ -200,7 +200,7 @@
   - 依存：T683-01-09
   - 範囲：`frontend/admin/src/features/order/components/OrderLinesCard.tsx`、`frontend/admin/src/features/inventory/components/StockHistory.tsx`、`frontend/admin/src/features/inventory/pages/StockPage.tsx`、`frontend/admin/src/features/inventory/components/AdjustStockForm.tsx`、`frontend/admin/src/features/product/components/StockLink.tsx`、`frontend/admin/src/features/product/pages/ProductListPage.tsx`、`frontend/admin/src/features/report/pages/SalesTrendPage.tsx`、`frontend/admin/src/features/report/pages/VariantSalesPage.tsx`、`frontend/admin/src/features/report/pages/CustomerBreakdownPage.tsx`
   - 確認方法：T683-01-09 のテストが通る
-- [ ] **T683-01-11** 管理画面の構成を更新する。
+- [x] **T683-01-11** 管理画面の構成を更新する。
   - 書く項目：
     - 画面の遅延読み込み（画面を追加する手順を含む）
     - 読み込みの間の表示

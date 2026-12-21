@@ -171,7 +171,7 @@
   - 依存：T683-01-02
   - 範囲：`frontend/admin/src/app/ErrorPage.test.tsx`（新しい）、`frontend/admin/src/app/NotFoundPage.test.tsx`
   - 確認方法：テストが失敗する。失敗の文が、確認したい表示の不足から出ている
-- [ ] **T683-01-04** エラーの画面と h1 を実装する（AC-683-1、AC-683-3〜5、AC-683-13）。
+- [x] **T683-01-04** エラーの画面と h1 を実装する（AC-683-1、AC-683-3〜5、AC-683-13）。
   - 依存：T683-01-03
   - 範囲：`frontend/admin/src/app/ErrorPage.tsx`（新しい）、`frontend/admin/src/app/NotFoundPage.tsx`、`frontend/admin/src/app/router.tsx`、`frontend/admin/messages/ja.json`、`frontend/admin/src/lib/reloadPage.ts`（新しい）
   - 確認方法：T683-01-03 のテストが通る

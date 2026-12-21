@@ -15,7 +15,13 @@
       "customerBreakdown": "地域・年齢層・性別"
     },
     "notFound": {
+      "title": "ページが見つかりません",
       "message": "ページが見つかりません。"
+    },
+    "error": {
+      "title": "表示できませんでした",
+      "message": "時間をおいて、もう一度お試しください。",
+      "reload": "もう一度読み込む"
     },
     "common": {
       "name": "名称",

@@ -1,3 +1,4 @@
+import { formatNumber } from '@ec-site/shared/lib/format'
 import { keepPreviousData } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslations } from 'use-intl'
@@ -49,7 +50,7 @@ export function StockHistory({ variantId }: { variantId: string }) {
                       </TableCell>
                       <TableCell className="text-right tabular-nums">{formatDelta(item.delta)}</TableCell>
                       <TableCell>{stockAdjustmentReasonLabel(item.reason)}</TableCell>
-                      <TableCell className="text-right tabular-nums">{item.quantityAfter}</TableCell>
+                      <TableCell className="text-right tabular-nums">{formatNumber(item.quantityAfter)}</TableCell>
                       {/* 注文に由来する調整は、メモの代わりに注文番号を出す */}
                       <TableCell className="whitespace-pre-wrap">
                         {

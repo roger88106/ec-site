@@ -1,3 +1,4 @@
+import { formatNumber } from '@ec-site/shared/lib/format'
 import { Button } from '@ec-site/shared/ui/button'
 import { Input } from '@ec-site/shared/ui/input'
 import { Textarea } from '@ec-site/shared/ui/textarea'
@@ -39,7 +40,8 @@ export function AdjustStockForm({ variantId }: { variantId: string }) {
   }))
   const form = useForm<Values>({ defaultValues: EMPTY })
   const mutation = useApiMutation('post', '/inventory/variants/{variantId}/adjustments', {
-    success: (adjustment) => t('applied', { delta: formatDelta(adjustment.delta), quantity: adjustment.quantityAfter }), // 反映の知らせ
+    success: (adjustment) =>
+      t('applied', { delta: formatDelta(adjustment.delta), quantity: formatNumber(adjustment.quantityAfter) }), // 反映の知らせ
     invalidate: ['/inventory'],
     onSuccess: () => form.reset(EMPTY),
     onError: (error) => setServerFieldErrors(error, form.setError, FIELD_NAMES),

@@ -196,7 +196,7 @@
   - 依存：T683-01-08
   - 範囲：`frontend/admin/src/features/order/pages/OrderDetailPage.test.tsx`、`frontend/admin/src/features/inventory/pages/StockPage.test.tsx`、`frontend/admin/src/features/product/pages/ProductEditPage.variants.test.tsx`、`frontend/admin/src/features/product/pages/ProductListPage.test.tsx`、`frontend/admin/src/features/report/pages/SalesTrendPage.test.tsx`、`frontend/admin/src/features/report/pages/VariantSalesPage.test.tsx`、`frontend/admin/src/features/report/pages/CustomerBreakdownPage.test.tsx`
   - 確認方法：AC-683-7 のテストが失敗する。グラフの縦軸は、テストの環境で描画されなければテストを書かず、T683-01-12 のスクリーンショットで確認する
-- [ ] **T683-01-10** 数量の区切りを実装する（AC-683-7）。
+- [x] **T683-01-10** 数量の区切りを実装する（AC-683-7）。
   - 依存：T683-01-09
   - 範囲：`frontend/admin/src/features/order/components/OrderLinesCard.tsx`、`frontend/admin/src/features/inventory/components/StockHistory.tsx`、`frontend/admin/src/features/inventory/pages/StockPage.tsx`、`frontend/admin/src/features/inventory/components/AdjustStockForm.tsx`、`frontend/admin/src/features/product/components/StockLink.tsx`、`frontend/admin/src/features/product/pages/ProductListPage.tsx`、`frontend/admin/src/features/report/pages/SalesTrendPage.tsx`、`frontend/admin/src/features/report/pages/VariantSalesPage.tsx`、`frontend/admin/src/features/report/pages/CustomerBreakdownPage.tsx`
   - 確認方法：T683-01-09 のテストが通る

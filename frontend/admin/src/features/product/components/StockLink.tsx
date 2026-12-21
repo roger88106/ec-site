@@ -1,4 +1,5 @@
 import { LinkButton } from '@ec-site/shared/components/LinkButton'
+import { formatNumber } from '@ec-site/shared/lib/format'
 import { Link } from 'react-router'
 import { $api } from '@/api/client'
 import { paths } from '@/app/paths'
@@ -10,7 +11,7 @@ import { paths } from '@/app/paths'
  */
 export function StockLink({ productId, variantId }: { productId: string; variantId: string }) {
   const query = $api.useQuery('get', '/inventory/variants/{variantId}', { params: { path: { variantId } } })
-  const label = query.isSuccess ? String(query.data.quantity) : query.isError ? '—' : '…'
+  const label = query.isSuccess ? formatNumber(query.data.quantity) : query.isError ? '—' : '…'
   return (
     <LinkButton
       className="tabular-nums"

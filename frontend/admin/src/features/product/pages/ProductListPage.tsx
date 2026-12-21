@@ -1,5 +1,6 @@
 import { LinkButton } from '@ec-site/shared/components/LinkButton'
 import { PageHeader } from '@ec-site/shared/components/PageHeader'
+import { formatNumber } from '@ec-site/shared/lib/format'
 import { keepPreviousData } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { useTranslations } from 'use-intl'
@@ -73,22 +74,29 @@ export function ProductListPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {result.items.map((item) => (
-                    <LinkRow key={item.id} to={paths.product(item.id)}>
-                      <TableCell className="font-mono">
-                        <RowLink to={paths.product(item.id)}>{item.productCode}</RowLink>
-                      </TableCell>
-                      <TableCell>{item.name}</TableCell>
-                      <TableCell>
-                        <PublicationStatusBadge status={item.status} />
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{item.variantCount}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {/* 集計の取得に失敗しても、一覧は出す */}
-                        {totals.get(item.id) ?? (stocks.isError ? t('stockUnavailable') /* 取得できない */ : '…')}
-                      </TableCell>
-                    </LinkRow>
-                  ))}
+                  {result.items.map((item) => {
+                    const stockTotal = totals.get(item.id)
+                    return (
+                      <LinkRow key={item.id} to={paths.product(item.id)}>
+                        <TableCell className="font-mono">
+                          <RowLink to={paths.product(item.id)}>{item.productCode}</RowLink>
+                        </TableCell>
+                        <TableCell>{item.name}</TableCell>
+                        <TableCell>
+                          <PublicationStatusBadge status={item.status} />
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">{item.variantCount}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {/* 集計の取得に失敗しても、一覧は出す */}
+                          {stockTotal === undefined
+                            ? stocks.isError
+                              ? t('stockUnavailable') /* 取得できない */
+                              : '…'
+                            : formatNumber(stockTotal)}
+                        </TableCell>
+                      </LinkRow>
+                    )
+                  })}
                   {result.items.length === 0 && <EmptyRow colSpan={5}>{t('empty') /* 該当なし */}</EmptyRow>}
                 </TableBody>
               </Table>

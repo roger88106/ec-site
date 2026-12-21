@@ -175,7 +175,7 @@
   - 依存：T683-01-03
   - 範囲：`frontend/admin/src/app/ErrorPage.tsx`（新しい）、`frontend/admin/src/app/NotFoundPage.tsx`、`frontend/admin/src/app/router.tsx`、`frontend/admin/messages/ja.json`、`frontend/admin/src/lib/reloadPage.ts`（新しい）
   - 確認方法：T683-01-03 のテストが通る
-- [ ] **T683-01-05** [テスト] 画面の JavaScript の読み込みの間と、失敗のテストを書く（AC-683-2、AC-683-6）。
+- [x] **T683-01-05** [テスト] 画面の JavaScript の読み込みの間と、失敗のテストを書く（AC-683-2、AC-683-6）。
   - 依存：T683-01-04
   - 範囲：`frontend/admin/src/app/router.test.tsx`（新しい）
   - 確認方法：テストが失敗する

@@ -167,7 +167,7 @@
   - 依存：T683-01-01
   - 範囲：`frontend/admin/src/app/relogin.test.tsx`（新しい）、`frontend/admin/src/features/order/pages/OrderListPage.test.tsx`、`frontend/admin/src/features/order/pages/OrderDetailPage.test.tsx`、`frontend/admin/src/features/inventory/pages/StockPage.test.tsx`、`frontend/admin/src/features/tax/pages/TaxCategoryListPage.test.tsx`、`frontend/admin/src/features/tax/pages/TaxRatesPage.test.tsx`
   - 確認方法：テストが通る。コードを一時的に壊して、失敗しうることを確認する
-- [ ] **T683-01-03** [テスト] エラーの画面と、「ページがない」の画面の h1 のテストを書く（AC-683-1、AC-683-3〜5、AC-683-13）。
+- [x] **T683-01-03** [テスト] エラーの画面と、「ページがない」の画面の h1 のテストを書く（AC-683-1、AC-683-3〜5、AC-683-13）。
   - 依存：T683-01-02
   - 範囲：`frontend/admin/src/app/ErrorPage.test.tsx`（新しい）、`frontend/admin/src/app/NotFoundPage.test.tsx`
   - 確認方法：テストが失敗する。失敗の文が、確認したい表示の不足から出ている

@@ -179,10 +179,11 @@
   - 依存：T683-01-04
   - 範囲：`frontend/admin/src/app/router.test.tsx`（新しい）
   - 確認方法：テストが失敗する
-- [ ] **T683-01-06** 画面の遅延読み込みを実装する（AC-683-2、AC-683-6、NFR-683-1）。
+- [x] **T683-01-06** 画面の遅延読み込みを実装する（AC-683-2、AC-683-6、NFR-683-1）。
   - 依存：T683-01-05
-  - 範囲：`frontend/admin/src/app/router.tsx`、`frontend/admin/src/app/Layout.tsx`、`frontend/admin/src/test/renderApp.tsx`
+  - 範囲：`frontend/admin/src/app/router.tsx`、`frontend/admin/src/app/Layout.tsx`、`frontend/admin/src/components/LoadingMessage.tsx`（新しい）、`frontend/admin/src/components/QueryState.tsx`、`frontend/admin/messages/ja.json`、`frontend/admin/src/test/renderApp.tsx`
   - 確認方法：T683-01-05 のテストと、今のテストが通る。ビルドで、画面ごとのファイルに分かれ、最初に読むファイルにグラフのライブラリが入っていないことを確認し、大きさを記録する
+  - 結果：最初に読む JavaScript の合計は 714.67 kB（gzip 約 225 kB）になった。グラフのライブラリは、レポートの 3 画面だけが読み込む別のファイルに分かれた。
 - [ ] **T683-01-07** [テスト] 軸のエラーの後に送信できることと、軸のエラーの文の表示の場所のテストを書く（AC-683-9〜12）。表示の場所のテスト（AC-683-10、AC-683-12）は、今の振る舞いを固定するので初めから通る。
   - 依存：T683-01-06
   - 範囲：`frontend/admin/src/features/product/pages/ProductCreatePage.test.tsx`、`frontend/admin/src/features/product/pages/ProductEditPage.variants.test.tsx`

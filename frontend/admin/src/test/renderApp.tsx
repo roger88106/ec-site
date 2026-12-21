@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay } from 'msw'
-import { createMemoryRouter } from 'react-router'
+import { createMemoryRouter, type RouteObject } from 'react-router'
 import { vi } from 'vitest'
 import { App } from '@/app/App'
 import { createQueryClient } from '@/app/queryClient'
@@ -9,6 +9,21 @@ import { routes } from '@/app/router'
 import { type Operator, OperatorProvider } from '@/auth/operator'
 import { I18nProvider } from '@/i18n/I18nProvider'
 import { getNetworkError, getServerError, http, server } from '@/test/server'
+
+/**
+ * 全ての画面のモジュールを先に読み込む。
+ *
+ * 最初の `import()` は時間がかかり、画面の要素を待つテストがタイムアウトで失敗しうるため、ルートの lazy を先に 1 回ずつ実行して待つ。読み込みの失敗は、そのルートを使うテストで確認するので許す。
+ */
+async function preloadRoutes(targets: RouteObject[]): Promise<void> {
+  const loads = targets.flatMap(function collect(route): Promise<unknown>[] {
+    const own = typeof route.lazy === 'function' ? [route.lazy()] : []
+    return [...own, ...(route.children ?? []).flatMap(collect)]
+  })
+  await Promise.allSettled(loads)
+}
+
+await preloadRoutes(routes)
 
 /** 運営者の realm の職務「管理者」と同じ、すべての権限 */
 const ALL_PERMISSIONS = [

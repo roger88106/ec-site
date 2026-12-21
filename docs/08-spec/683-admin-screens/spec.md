@@ -163,7 +163,7 @@
   - 結果：作業ブランチを切ってから、統合先のブランチ（`agent/544-cleanup-before-release`）に新しい commit はなく、spec の前提は今のコードと合う。対象の 9 画面に、在庫の調整の完了の知らせと、メニューから移った直後の画面を加えて、11 枚を保存した。ブラウザーで描画の例外を起こし、React Router の既定の英語のエラーの画面になることも確認した。
   - 注文の明細の数量は上限が 10 なので、画面のデータでは 3 桁区切りの表示を確認できない。テストで確認する。
   - ビルドの大きさ：JavaScript は 1 ファイルで 1,266.52 kB（gzip 382.96 kB）。
-- [ ] **T683-01-02** [テスト] 401 から再ログインまでを、本物の API クライアントで確認するテストを加える。あわせて、最初の取得の失敗のテストも加える。対象は、注文の一覧と詳細、在庫、税率の一覧と編集。
+- [x] **T683-01-02** [テスト] 401 から再ログインまでを、本物の API クライアントで確認するテストを加える。あわせて、最初の取得の失敗のテストも加える。対象は、注文の一覧と詳細、在庫、税率の一覧と編集。
   - 依存：T683-01-01
   - 範囲：`frontend/admin/src/app/relogin.test.tsx`（新しい）、`frontend/admin/src/features/order/pages/OrderListPage.test.tsx`、`frontend/admin/src/features/order/pages/OrderDetailPage.test.tsx`、`frontend/admin/src/features/inventory/pages/StockPage.test.tsx`、`frontend/admin/src/features/tax/pages/TaxCategoryListPage.test.tsx`、`frontend/admin/src/features/tax/pages/TaxRatesPage.test.tsx`
   - 確認方法：テストが通る。コードを一時的に壊して、失敗しうることを確認する

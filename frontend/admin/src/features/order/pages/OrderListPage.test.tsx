@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { orderSummary } from '@/test/fixtures'
 import { findRow, getCell, getRow } from '@/test/queries'
 import { renderApp } from '@/test/renderApp'
-import { http, server } from '@/test/server'
+import { getServerError, http, SERVER_ERROR_MESSAGE, server } from '@/test/server'
 
 /**
  * 注文一覧の API に応答する。
@@ -161,5 +161,15 @@ describe('出荷と与信期限', () => {
     expect(router.state.location.search).toBe('?authorizationExpiring=true&returned=true')
     await waitFor(() => expect(queries.at(-1)?.get('authorizationExpiring')).toBe('true'))
     expect(queries.at(-1)?.get('returned')).toBe('true')
+  })
+})
+
+describe('取得の失敗', () => {
+  test('最初の取得がシステムエラーで失敗すると、全体を取得の失敗の表示にする', async () => {
+    server.use(getServerError('/orders'))
+    renderApp('/orders')
+
+    expect(await screen.findByText(SERVER_ERROR_MESSAGE)).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 })

@@ -4,7 +4,7 @@ import type { components } from '@/api/generated/admin'
 import { PRODUCT_ID, productDetail, variant } from '@/test/fixtures'
 import { getCell } from '@/test/queries'
 import { renderApp } from '@/test/renderApp'
-import { http, problem, server, stockHandler } from '@/test/server'
+import { getServerError, http, problem, SERVER_ERROR_MESSAGE, server, stockHandler } from '@/test/server'
 
 /** 在庫の調整のリクエストの本文（送った内容を確認する） */
 type AdjustStockRequest = components['schemas']['AdjustStockRequest']
@@ -192,5 +192,16 @@ describe('権限のない操作', () => {
 
     expect(await screen.findByText('この操作を行う権限がありません。')).toBeInTheDocument()
     expect(await shownQuantity(5)).toBeInTheDocument()
+  })
+})
+
+describe('取得の失敗', () => {
+  test('在庫数の最初の取得がシステムエラーで失敗すると、在庫数の場所に取得の失敗を表示する', async () => {
+    serveStock(5)
+    server.use(getServerError(`/inventory/variants/${VARIANT.id}`))
+    renderApp(PAGE_PATH)
+
+    expect(await screen.findByText(SERVER_ERROR_MESSAGE)).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: '在庫数' })).not.toBeInTheDocument()
   })
 })

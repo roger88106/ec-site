@@ -5,7 +5,7 @@ import type { TaxCategory } from '@/api/types'
 import { taxCategory } from '@/test/fixtures'
 import { findRow, getRow } from '@/test/queries'
 import { renderApp } from '@/test/renderApp'
-import { http, problem, type Reply, server } from '@/test/server'
+import { getServerError, http, problem, type Reply, SERVER_ERROR_MESSAGE, server } from '@/test/server'
 
 /** 税区分の登録のリクエストの本文（送った内容を確認する） */
 type CreateTaxCategoryRequest = components['schemas']['CreateTaxCategoryRequest']
@@ -110,5 +110,15 @@ describe('税区分の登録', () => {
     await user.type(await screen.findByLabelText('名称'), '   ')
 
     expect(screen.getByRole('button', { name: '登録' })).toBeDisabled()
+  })
+})
+
+describe('取得の失敗', () => {
+  test('最初の取得がシステムエラーで失敗すると、全体を取得の失敗の表示にする', async () => {
+    server.use(getServerError('/tax-categories'))
+    renderApp(PAGE_PATH)
+
+    expect(await screen.findByText(SERVER_ERROR_MESSAGE)).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 })

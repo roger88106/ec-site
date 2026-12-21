@@ -7,7 +7,7 @@ import { CONFLICT_MESSAGE, TAX_CATEGORY_ID, taxCategory } from '@/test/fixtures'
 import { typeDateTime } from '@/test/inputs'
 import { getRow } from '@/test/queries'
 import { renderApp } from '@/test/renderApp'
-import { conflict, http, problem, type Reply, server } from '@/test/server'
+import { conflict, getServerError, http, problem, type Reply, SERVER_ERROR_MESSAGE, server } from '@/test/server'
 
 /** 税率の一覧の置き換えのリクエストの本文（送った内容を確認する） */
 type ReplaceTaxRatesRequest = components['schemas']['ReplaceTaxRatesRequest']
@@ -192,5 +192,15 @@ describe('税率の一覧の編集', () => {
       expect(await screen.findByText('税率を保存しました')).toBeInTheDocument()
       expect(state.requests.map((request) => request.version)).toEqual([0, 1])
     })
+  })
+})
+
+describe('取得の失敗', () => {
+  test('最初の取得がシステムエラーで失敗すると、全体を取得の失敗の表示にする', async () => {
+    server.use(getServerError(`/tax-categories/${TAX_CATEGORY_ID}`))
+    renderApp(PAGE_PATH)
+
+    expect(await screen.findByText(SERVER_ERROR_MESSAGE)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '保存' })).not.toBeInTheDocument()
   })
 })

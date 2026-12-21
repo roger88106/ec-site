@@ -5,7 +5,7 @@ import type { CancellationRequest, OrderDetail, Shipment } from '@/api/types'
 import { cancelledOrder, ORDER_ID, orderActions, orderDetail, payment } from '@/test/fixtures'
 import { findDetailValue, getDetailValue } from '@/test/queries'
 import { renderApp } from '@/test/renderApp'
-import { http, problem, server } from '@/test/server'
+import { getServerError, http, problem, SERVER_ERROR_MESSAGE, server } from '@/test/server'
 
 /** 出荷の登録のリクエストの本文（送った内容を確認する） */
 type ShipOrderRequest = components['schemas']['ShipOrderRequest']
@@ -602,4 +602,14 @@ describe('返送の注文のキャンセル', () => {
       expect(dialog.queryByRole('radio')).not.toBeInTheDocument()
     },
   )
+})
+
+describe('取得の失敗', () => {
+  test('最初の取得がシステムエラーで失敗すると、全体を取得の失敗の表示にする', async () => {
+    server.use(getServerError(`/orders/${ORDER_ID}`))
+    renderApp(PAGE_PATH)
+
+    expect(await screen.findByText(SERVER_ERROR_MESSAGE)).toBeInTheDocument()
+    expect(screen.queryByText('ABC-001-RED')).not.toBeInTheDocument()
+  })
 })

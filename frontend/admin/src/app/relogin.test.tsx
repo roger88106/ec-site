@@ -9,7 +9,10 @@ import { createQueryClient } from '@/app/queryClient'
 import { routes } from '@/app/router'
 import { AuthGate } from '@/auth/AuthGate'
 import { I18nProvider } from '@/i18n/I18nProvider'
+import { preloadRoutes } from '@/test/preloadRoutes'
 import { http, problem, server } from '@/test/server'
+
+await preloadRoutes(routes)
 
 /** 差し替えた useAuth が返す値（テストごとに再作成する） */
 let auth: Partial<AuthContextProps>

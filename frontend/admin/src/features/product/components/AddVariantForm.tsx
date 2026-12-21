@@ -21,8 +21,7 @@ type Values = { variantCode: string; axisValues: { value: string }[] }
 /**
  * サーバーの入力検証のエラーを、フォームの状態に設定する項目
  *
- * 入力欄として登録していない名前（軸の値の配列の `axisValues`）は含めない。React Hook Form は、登録していない名前のエラーを送信のときに消さず、
- * 残っている間は送信の処理を呼ばないため。`axisValues` のエラーは、フォームの下の `ErrorMessage` に出る。
+ * 入力欄として登録していない `axisValues`（軸の値の配列）は含めない。`axisValues` のエラーは、フォームの下の `ErrorMessage` に出る。
  */
 const FIELD_NAMES = ['variantCode'] as const
 

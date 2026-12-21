@@ -42,8 +42,7 @@ type Values = ProductFieldsValues & {
 /**
  * サーバーの入力検証のエラーを、フォームの状態に設定する項目
  *
- * 入力欄として登録していない名前（軸の配列の `axes`）は含めない。React Hook Form は、登録していない名前のエラーを送信のときに消さず、
- * 残っている間は送信の処理を呼ばないため。
+ * 入力欄として登録していない `axes`（軸の配列）は含めない。
  */
 const FIELD_NAMES = [...PRODUCT_FIELD_NAMES, 'productCode'] as const
 

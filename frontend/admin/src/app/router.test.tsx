@@ -20,13 +20,35 @@ function StubCategoryPage() {
 /**
  * 画面とメニューが呼ぶ API に応答する。
  *
- * 遷移元の画面（税区分の一覧）と、カテゴリの画面の API は、どれも空の一覧を返す。
+ * 遷移元の画面（税区分の一覧）は、空の一覧を返す。カテゴリの画面は差し替えるので、その API は呼ばれない。
  */
 function serveApis() {
-  server.use(
-    http.get('/tax-categories', ({ response }) => response(200).json({ items: [] })),
-    http.get('/categories', ({ response }) => response(200).json({ items: [] })),
-  )
+  server.use(http.get('/tax-categories', ({ response }) => response(200).json({ items: [] })))
+}
+
+/**
+ * 「読み込み中…」が画面に現れたかを、描画の途中も含めて記録し始める。
+ *
+ * 画面の変更を 1 つずつ見るので、移った後の画面だけでは見えない、途中で一瞬だけ出た表示も見つける。
+ *
+ * @returns 記録を止めて、現れたかを返す関数
+ */
+function watchLoadingMessage() {
+  let appeared = false
+  const record = (records: MutationRecord[]) => {
+    appeared ||= records.some(
+      (item) =>
+        (item.type === 'characterData' && item.target.textContent?.includes('読み込み中…') === true) ||
+        [...item.addedNodes].some((node) => node.textContent?.includes('読み込み中…') === true),
+    )
+  }
+  const observer = new MutationObserver(record)
+  observer.observe(document.body, { childList: true, characterData: true, subtree: true })
+  return () => {
+    record(observer.takeRecords())
+    observer.disconnect()
+    return appeared
+  }
 }
 
 /**
@@ -71,7 +93,6 @@ describe('画面の読み込み', () => {
 
   afterEach(() => {
     vi.doUnmock(CATEGORY_PAGE_MODULE)
-    vi.restoreAllMocks()
   })
 
   test('AC-683-6 最初に開いた画面を読み込む間は、メニューとログアウトを残し「読み込み中…」を表示し、読み込みが終わると画面を表示する', async () => {
@@ -90,7 +111,7 @@ describe('画面の読み込み', () => {
     expect(screen.queryByText('読み込み中…')).not.toBeInTheDocument()
   })
 
-  test('AC-683-6 メニューから移った画面を読み込む間は、前の画面を消し、メニューを残し「読み込み中…」を表示し、読み込みが終わると画面を表示する', async () => {
+  test('AC-683-6 メニューから移った画面を読み込む間は、前の画面を消し、メニューとログアウトを残し「読み込み中…」を表示し、読み込みが終わると画面を表示する', async () => {
     const finish = delayCategoryPage()
     const { user } = renderApp('/tax-categories')
     expect(await screen.findByRole('heading', { level: 1, name: SOURCE_HEADING })).toBeInTheDocument()
@@ -101,10 +122,27 @@ describe('画面の読み込み', () => {
     expect(screen.queryByRole('heading', { level: 1, name: SOURCE_HEADING })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1, name: CATEGORY_HEADING })).not.toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: '機能のメニュー' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'ログアウト' })).toBeInTheDocument()
 
     finish()
 
     expect(await screen.findByRole('heading', { level: 1, name: CATEGORY_HEADING })).toBeInTheDocument()
+  })
+
+  test('AC-683-6 一度読み込んだ画面へもう一度移ると、「読み込み中…」を表示せずに画面を表示する', async () => {
+    const finish = delayCategoryPage()
+    const { user } = renderApp('/categories')
+    finish()
+    expect(await screen.findByRole('heading', { level: 1, name: CATEGORY_HEADING })).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: '税区分' }))
+    // 税区分の一覧の取得中にも「読み込み中…」が出るので、取得が終わってから記録を始める
+    expect(await screen.findByRole('columnheader', { name: '名称' })).toBeInTheDocument()
+    const stopWatching = watchLoadingMessage()
+
+    await user.click(screen.getByRole('link', { name: 'カテゴリ' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: CATEGORY_HEADING })).toBeInTheDocument()
+    expect(stopWatching()).toBe(false)
   })
 
   describe('読み込みの失敗', () => {
@@ -131,6 +169,17 @@ describe('画面の読み込み', () => {
 
       await expectLoadFailure()
       expect(screen.queryByRole('heading', { level: 1, name: SOURCE_HEADING })).not.toBeInTheDocument()
+    })
+
+    test('AC-683-4 読み込みに失敗した画面から左のメニューで別の画面へ移ると、移った先の画面を表示する', async () => {
+      failCategoryPage()
+      const { user } = renderApp('/categories')
+      await expectLoadFailure()
+
+      await user.click(screen.getByRole('link', { name: '税区分' }))
+
+      expect(await screen.findByRole('heading', { level: 1, name: SOURCE_HEADING })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: '表示できませんでした' })).not.toBeInTheDocument()
     })
   })
 })

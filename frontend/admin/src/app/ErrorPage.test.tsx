@@ -13,7 +13,7 @@ const ERROR_MESSAGE = 'Cannot read properties of undefined'
 
 vi.mock('@/lib/reloadPage', () => ({ reloadPage }))
 
-// 商品の一覧の画面の描画で例外を起こす（画面を遅延読み込みにしても、モジュールの差し替えで同じように起こせる）
+// 商品の一覧の画面の描画で例外を起こす
 vi.mock('@/features/product/pages/ProductListPage', () => ({
   ProductListPage: () => {
     if (failure.page) {
@@ -53,7 +53,6 @@ describe('エラーの画面', () => {
     failure.page = false
     failure.layout = false
     reloadPage.mockReset()
-    vi.restoreAllMocks()
   })
 
   test('AC-683-1 画面の描画で例外が起きると、メニューとヘッダーを残し、見出しと文とボタンを表示し、例外の中身は表示しない', async () => {
@@ -85,7 +84,7 @@ describe('エラーの画面', () => {
     expect(screen.queryByRole('heading', { name: '表示できませんでした' })).not.toBeInTheDocument()
   })
 
-  test('AC-683-5 共通の枠の描画で例外が起きると、同じ見出しと文とボタンを、メニューなしで表示する', async () => {
+  test('AC-683-5 共通の枠の描画で例外が起きると、同じ見出しと文とボタンを、メニューとヘッダーなしで表示する', async () => {
     failure.page = false
     failure.layout = true
 
@@ -95,6 +94,7 @@ describe('エラーの画面', () => {
     expect(screen.getByText('時間をおいて、もう一度お試しください。')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'もう一度読み込む' })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: '機能のメニュー' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'ログアウト' })).not.toBeInTheDocument()
     expect(screen.queryByText(ERROR_MESSAGE, { exact: false })).not.toBeInTheDocument()
   })
 })

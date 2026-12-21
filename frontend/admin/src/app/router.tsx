@@ -59,7 +59,7 @@ export const routes: RouteObject[] = [
     // 枠の描画の例外は、画面の全体にエラーの画面を表示する
     errorElement: <ErrorPage />,
     children: [
-      // 画面の描画の例外は、本文の領域にエラーの画面を表示し、枠（メニューとヘッダー）を残す
+      // 画面の描画の例外と、画面の JavaScript の読み込みの失敗は、本文の領域にエラーの画面を表示し、枠（メニューとヘッダー）を残す
       {
         errorElement: <ErrorPage />,
         // 最初に開いた画面を読み込む間は、枠を残して「読み込み中…」を表示する

@@ -7,7 +7,7 @@
 
 日本向けで通貨は日本円のみの、自社 B2C の EC サイト（多店舗プラットフォームではない）で、個人のポートフォリオとして本番相当のやり方を模擬する。
 
-- コアフローは省略しない：閲覧 → カート → 注文 → 決済 → 出荷 → 配送状況。C 側（消費者）と B 側（運営者）の機能は [システムの全体像](01-概要/system.md)。
+- コアフローは省略しない：閲覧 → カート → 注文 → 決済 → 出荷 → 配送状況。店舗画面（消費者）と管理画面（運営者）の機能は [システムの全体像](01-概要/system.md)。
 - MVP は「コアフロー全体を動かせる最小版」とする。購入できるのは会員だけ（ゲストの購入は MVP の後に検討する）。
 - クラウドネイティブで、水平スケールできる構成にする（「水平スケール」）。
 
@@ -17,7 +17,7 @@
 
 - 共通・E2E：OpenAPI（API の契約）、Keycloak（OIDC）、Docker Compose、GitHub Actions、Playwright。
 - バックエンド：Java、Spring Boot、Spring Modulith、jMolecules、PostgreSQL、jOOQ、Flyway、S3 互換オブジェクトストレージ、imgproxy、Stripe、SMTP、ShedLock、Caffeine、Gradle Kotlin DSL、Error Prone、NullAway、Checkstyle、Lombok、JUnit 5、Testcontainers、Actuator、Micrometer。ローカルでは Stripe は mock、メールは Mailpit、ストレージは SeaweedFS を使う。
-- フロントエンド：C 側（`frontend/store`）と B 側（`frontend/admin`）は別のアプリ。TypeScript、pnpm（workspace）、Tailwind CSS、shadcn/ui、`openapi-typescript` + `openapi-fetch`、Biome、Vitest、MSW。C 側は Next.js、B 側は Vite + React。
+- フロントエンド：店舗画面（`frontend/store`）と管理画面（`frontend/admin`）は別のアプリ。TypeScript、pnpm（workspace）、Tailwind CSS、shadcn/ui、`openapi-typescript` + `openapi-fetch`、Biome、Vitest、MSW。店舗画面は Next.js、管理画面は Vite + React。
 
 後から導入する技術は MVP では入れず、導入するときは本節を更新してから spec を書く。検索エンジンは 1 → 10 の段階、Redis はインスタンス間で共有するデータが必要になったとき、メッセージブローカーはモジュールを別プロセスに切り出すときに導入する。
 
@@ -33,7 +33,7 @@ ec-site/
 ├── api/openapi/          # API 契約の正本
 ├── docs/                 # constitution.md と 8 フォルダー（「文書の地図」）
 ├── backend/ecsite/       # バックエンド
-├── frontend/             # store（C 側）、admin（B 側）、shared（共有）
+├── frontend/             # store（店舗画面）、admin（管理画面）、shared（共有）
 ├── e2e/                  # E2E
 ├── showcase/             # 機能紹介のページ（GitHub Pages）
 ├── scripts/              # CI と開発の script
@@ -69,7 +69,7 @@ Spring Modulith のモジュラーモノリス。デプロイ単位は 1 つ。�
 
 - モジュールが外に公開するのは `api/`（同期の呼び出し）と `event/`（非同期の通知。例外は細則の「モジュラーモノリス」）だけ。他のモジュールのテーブルは読み書きしない。
 - モジュールごとに、複雑さに応じて構成のレベル（フル・簡略・イベントストア）を選ぶ。
-- C 側と B 側は同じモジュールを共有し、API のエンドポイント（`/api/store/**`、`/api/admin/**`）で分ける。
+- 店舗 API と管理 API は同じモジュールを共有し、エンドポイント（`/api/store/**`、`/api/admin/**`）で分ける。
 
 ## 水平スケール
 

@@ -3,9 +3,9 @@ info:
   title: EC Site 店舗 API
   version: 0.1.0
   description: |
-    C 側（消費者）向けの API。
+    消費者向けの店舗 API。
 
-    - 対象は C 側に表示される商品だけ。表示されない商品は、存在しない商品と同じく 404 を返す。
+    - 対象は店舗に表示される商品だけ。表示されない商品は、存在しない商品と同じく 404 を返す。
     - 価格は商品単位（全バリアント共通）で、税込・税抜の両方を返す。在庫は有無だけを返し、数量は返さない。
     - 会員の操作には、消費者の realm（IdP）が発行した会員の access token（audience `ec-store-api`）を付ける。token の要否は操作ごとの `security` で示す。
     - ログインせずに作ったカートは、推測できないカート ID を知っている人だけが使える。
@@ -700,7 +700,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     NotFound:
-      description: 見つからない（C 側に表示されない商品を含む）
+      description: 見つからない（店舗に表示されない商品を含む）
       content:
         application/problem+json:
           schema:
@@ -1100,7 +1100,7 @@ components:
       type: string
       nullable: true
       enum: [NOT_SHOWN, SALES_SUSPENDED, OUT_OF_STOCK, INSUFFICIENT_STOCK]
-      description: 購入できない理由。C 側に表示されない、販売停止、販売可能数が 0 以下、販売可能数が数量を下回る。購入できる品目は null
+      description: 購入できない理由。店舗に表示されない、販売停止、販売可能数が 0 以下、販売可能数が数量を下回る。購入できる品目は null
     Amounts:
       type: object
       description: 金額の内訳。購入できない品目は含めない

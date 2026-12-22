@@ -5,7 +5,7 @@ import com.ecsite.common.model.value.Money;
 import org.jspecify.annotations.Nullable;
 
 /**
- * C 側の商品一覧の 1 件
+ * 店舗の商品一覧の 1 件
  *
  * @param id           商品 ID
  * @param name         商品名

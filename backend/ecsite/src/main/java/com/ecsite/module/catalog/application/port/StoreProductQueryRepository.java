@@ -14,15 +14,15 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * C 側の商品照会のクエリリポジトリ
+ * 店舗の商品照会のクエリリポジトリ
  *
- * <p>対象は C 側に表示される商品だけ。税込価格は、渡された税区分ごとの率で SQL で計算する。
+ * <p>対象は店舗に表示される商品だけ。税込価格は、渡された税区分ごとの率で SQL で計算する。
  * 率のない税区分の商品は、税込価格を出せないので対象にしない。
  */
 public interface StoreProductQueryRepository {
 
     /**
-     * C 側の商品一覧を取得する。
+     * 店舗の商品一覧を取得する。
      *
      * @param query   絞り込みと並び順
      * @param request ページの指定
@@ -34,7 +34,7 @@ public interface StoreProductQueryRepository {
                                                 Map<TaxCategoryId, BigDecimal> rates);
 
     /**
-     * C 側の商品の詳細を取得する。
+     * 店舗の商品の詳細を取得する。
      *
      * @param id    商品 ID
      * @param now   表示時刻

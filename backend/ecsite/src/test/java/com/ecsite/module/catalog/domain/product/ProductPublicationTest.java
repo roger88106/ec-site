@@ -682,7 +682,7 @@ class ProductPublicationTest {
     class Delete {
 
         @Test
-        @DisplayName("AC-33 C 側に一度も表示されていない商品を削除すると、削除のイベントが登録される")
+        @DisplayName("AC-33 店舗に一度も表示されていない商品を削除すると、削除のイベントが登録される")
         void deletesNeverShownProduct() {
             // 準備：非公開の商品
             var product = productWithVariant();

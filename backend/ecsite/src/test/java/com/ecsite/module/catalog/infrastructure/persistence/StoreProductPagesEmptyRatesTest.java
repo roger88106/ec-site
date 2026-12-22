@@ -14,7 +14,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
- * C 側の商品の一覧と検索で、有効な税率がないときの単体テスト
+ * 店舗の商品の一覧と検索で、有効な税率がないときの単体テスト
  *
  * <p>確認すること：
  * <ul>

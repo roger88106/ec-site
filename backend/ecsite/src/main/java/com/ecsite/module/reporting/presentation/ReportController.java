@@ -28,7 +28,7 @@ import java.util.UUID;
 /**
  * レポートのコントローラー
  *
- * <p>B 側の API のうち、admin.yaml のタグ report の操作を受ける。権限は admin.yaml の {@code x-required-permission} で判定する。
+ * <p>管理 API のうち、admin.yaml のタグ report の操作を受ける。権限は admin.yaml の {@code x-required-permission} で判定する。
  */
 @RestController
 @RequiredArgsConstructor

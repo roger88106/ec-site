@@ -32,7 +32,7 @@ import static com.ecsite.jooq.catalog.Tables.PRODUCT;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * C 側に表示される条件の統合テスト
+ * 店舗に表示される条件の統合テスト
  *
  * <p>条件は SQL（{@link ProductVisibility}）の 1 か所にある。
  * そこで、公開状態と公開期間の全ての組み合わせで、期待する結果を直接書いて確認する。テストごとにロールバックする。

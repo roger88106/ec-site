@@ -39,7 +39,7 @@ export function taxCategory(overrides: Partial<TaxCategory> = {}): TaxCategory {
   }
 }
 
-/** 色の軸を持ち、バリアントのない、非公開の商品（C 側に表示されたことはない）を作る。 */
+/** 色の軸を持ち、バリアントのない、非公開の商品（店舗に表示されたことはない）を作る。 */
 export function productDetail(overrides: Partial<ProductDetail> = {}): ProductDetail {
   return {
     id: PRODUCT_ID,
@@ -65,7 +65,7 @@ export function productDetail(overrides: Partial<ProductDetail> = {}): ProductDe
   }
 }
 
-/** 非公開で、C 側に表示されたことのない商品にできる操作（API が返すフラグ）を作る。 */
+/** 非公開で、店舗に表示されたことのない商品にできる操作（API が返すフラグ）を作る。 */
 export function productActions(overrides: Partial<ProductActions> = {}): ProductActions {
   return {
     publish: true,

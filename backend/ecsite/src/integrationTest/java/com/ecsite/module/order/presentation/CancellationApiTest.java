@@ -127,7 +127,7 @@ class CancellationApiTest {
     // ============================== テスト ==============================
 
     @Nested
-    @DisplayName("キャンセルの申請（C 側）")
+    @DisplayName("キャンセルの申請（店舗 API）")
     class Request {
 
         @Test
@@ -225,7 +225,7 @@ class CancellationApiTest {
     }
 
     @Nested
-    @DisplayName("承認・却下・運営者のキャンセル（B 側）")
+    @DisplayName("承認・却下・運営者のキャンセル（管理 API）")
     class Decide {
 
         @Test
@@ -642,7 +642,7 @@ class CancellationApiTest {
     // ============================== 準備の補助 ==============================
 
     /**
-     * C 側からキャンセルを申請する。
+     * 店舗 API でキャンセルを申請する。
      *
      * @param reason 理由。null なら理由のない本文で送る
      * @return 応答
@@ -655,7 +655,7 @@ class CancellationApiTest {
     }
 
     /**
-     * B 側の操作（承認・却下）を送る。
+     * 管理 API の操作（承認・却下）を送る。
      *
      * @param action 注文の URL の後に続く操作のパス
      * @return 応答
@@ -665,7 +665,7 @@ class CancellationApiTest {
     }
 
     /**
-     * B 側で、理由を指定して運営者のキャンセルを送る。
+     * 管理 API で、理由を指定して運営者のキャンセルを送る。
      *
      * @param reason 理由
      * @return 応答

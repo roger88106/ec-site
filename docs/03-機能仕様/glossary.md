@@ -11,7 +11,7 @@
 | 税モジュール | `tax` | 税区分と税率 |
 | 商品カタログモジュール | `catalog` | 商品、バリアント、カテゴリ、公開、商品検索 |
 | 在庫モジュール | `inventory` | 在庫数と調整履歴 |
-| 店舗モジュール | `storefront` | C 側 API。複数モジュールの結果を組み合わせる |
+| 店舗モジュール | `storefront` | 店舗 API のための参照専用の層。複数モジュールの結果を組み合わせる |
 | カートモジュール | `cart` | カートと、その品目 |
 | 注文モジュール | `order` | 見積もり、注文手続き、注文、キャンセル |
 | メディアモジュール | `media` | アップロードされたファイル（画像）の受け付け、検証、保存、配信 |
@@ -55,6 +55,10 @@ DB のテーブルとカラムには、ここと各節の論理名をコメン�
 | 会員 ID | `memberId` / `member_id` | EC が会員に割り当てる ID。カート・注文手続き・注文が持つ。IdP のアカウントの ID とは別 |
 | 運営者 | `Operator` | 運営者の realm のアカウントを持ち、管理画面を使う人。EC にテーブルは持たない |
 | 運営者 ID | `Operator` の `id` | 運営者の IdP のアカウントの ID |
+| 店舗画面 | `frontend/store` | 消費者が商品を閲覧し、購入するアプリ。店舗 API を呼ぶ |
+| 管理画面 | `frontend/admin` | 運営者が商品・注文・在庫などを管理するアプリ。管理 API を呼ぶ |
+| 店舗 API | `/api/store/**`（`store.yaml`） | 店舗画面が呼ぶ API |
+| 管理 API | `/api/admin/**`（`admin.yaml`） | 管理画面が呼ぶ API |
 | 権限 | `permission` | 管理 API の操作に必要な許可。`resource:action` の形（例：`product:write`）。運営者の realm の `ec-admin-api` の client role |
 | 職務 | `role` | 運営者に割り当てる権限の組。管理者（`administrator`）、管理職（`manager`）、営業（`sales`）、閲覧者（`viewer`）。管理職と営業は、閲覧者の権限にレポートの権限を追加したもの |
 | 会員のカート | | 会員に結び付いたカート。会員ごとに 1 つで、どの端末からでも同じ |
@@ -93,10 +97,10 @@ DB のテーブルとカラムには、ここと各節の論理名をコメン�
 | 税込価格 | `priceInclTax` | 税抜価格に、その時点の税率を適用した価格 |
 | 金額 | `Money` | 円単位の整数を表す値オブジェクト |
 | 公開状態 | `PublicationStatus` / `status` | 非公開（`UNPUBLISHED`）、公開（`PUBLISHED`）、販売終了（`DISCONTINUED`） |
-| 公開期間 | `PublicationPeriod` / `publish_start`、`publish_end` | 公開状態でも、C 側に表示する期間を限る |
-| 初回表示日時 | `firstShownAt` / `first_shown_at` | 最初に C 側へ表示された日時。未来の値は「表示される予定」で、過去になった時点で確定する |
-| 表示条件 | `ProductVisibility` | C 側に表示される条件（公開状態が「公開」で、公開期間内） |
-| 販売停止 | `salesSuspended` / `sales_suspended` | バリアントを C 側で選べなくする |
+| 公開期間 | `PublicationPeriod` / `publish_start`、`publish_end` | 公開状態でも、店舗に表示する期間を限る |
+| 初回表示日時 | `firstShownAt` / `first_shown_at` | 最初に店舗へ表示された日時。未来の値は「表示される予定」で、過去になった時点で確定する |
+| 表示条件 | `ProductVisibility` | 店舗に表示される条件（公開状態が「公開」で、公開期間内） |
+| 販売停止 | `salesSuspended` / `sales_suspended` | バリアントを店舗画面で選べなくする |
 | 商品画像 | `ProductImage` / `product_image` | 商品の画像。メディアモジュールのアセット ID と並び順を持つ |
 | 代表画像 | | 商品の画像の並びの先頭。一覧に表示する |
 | 商品検索 | `ProductSearch` | キーワード検索の port |

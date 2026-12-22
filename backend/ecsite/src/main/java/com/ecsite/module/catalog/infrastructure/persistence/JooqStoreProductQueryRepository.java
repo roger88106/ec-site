@@ -29,7 +29,7 @@ import static com.ecsite.jooq.catalog.Tables.PRODUCT;
 import static com.ecsite.jooq.catalog.Tables.VARIANT;
 
 /**
- * C 側の商品照会のクエリリポジトリ
+ * 店舗の商品照会のクエリリポジトリ
  */
 @Repository
 @RequiredArgsConstructor
@@ -41,17 +41,17 @@ class JooqStoreProductQueryRepository implements StoreProductQueryRepository {
     private final DSLContext dsl;
 
     /**
-     * C 側に返す商品画像の URL
+     * 店舗に返す商品画像の URL
      */
     private final StoreImageUrls storeImageUrls;
 
     /**
-     * C 側で商品を 1 ページずつ取得する共通の処理
+     * 店舗の商品を 1 ページずつ取得する共通の処理
      */
     private final StoreProductPages storeProductPages;
 
     /**
-     * C 側の商品一覧を取得する。
+     * 店舗の商品一覧を取得する。
      *
      * @param query   絞り込みと並び順
      * @param request ページの指定
@@ -68,7 +68,7 @@ class JooqStoreProductQueryRepository implements StoreProductQueryRepository {
     }
 
     /**
-     * C 側の商品の詳細を取得する。
+     * 店舗の商品の詳細を取得する。
      *
      * @param id    商品 ID
      * @param now   表示時刻

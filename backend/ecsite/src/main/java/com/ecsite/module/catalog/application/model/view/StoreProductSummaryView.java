@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 
 /**
- * C 側の商品一覧の 1 件
+ * 店舗の商品一覧の 1 件
  *
  * <p>価格は表示時刻の税率で計算した税込価格と、税抜価格。
  *

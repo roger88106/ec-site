@@ -12,7 +12,7 @@ import java.util.Map;
 /**
  * 商品検索
  *
- * <p>キーワード検索の port。対象は C 側に表示される商品だけ。並びは新着順で固定。精度は問わない。
+ * <p>キーワード検索の port。対象は店舗に表示される商品だけ。並びは新着順で固定。精度は問わない。
  */
 public interface ProductSearch {
 

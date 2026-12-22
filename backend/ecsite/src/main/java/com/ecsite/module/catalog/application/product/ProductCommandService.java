@@ -151,7 +151,7 @@ public class ProductCommandService {
      * @param version   取得時のバージョン
      * @throws BusinessException 商品がない（{@code NOT_FOUND}）
      * @throws BusinessException 取得した後に他で更新された（{@code CONCURRENT_MODIFICATION}）
-     * @throws BusinessException C 側に表示されたことがある（{@code PRODUCT_ALREADY_SHOWN}）
+     * @throws BusinessException 店舗に表示されたことがある（{@code PRODUCT_ALREADY_SHOWN}）
      */
     public void deleteProduct(ProductId productId, long version) {
         // 商品取得

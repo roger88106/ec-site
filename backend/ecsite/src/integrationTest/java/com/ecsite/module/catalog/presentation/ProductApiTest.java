@@ -283,7 +283,7 @@ class ProductApiTest {
             // 操作：商品を登録する
             var id = products.createdId(fullProductJson());
 
-            // 確認：非公開で、C 側に表示されたことがない
+            // 確認：非公開で、店舗に表示されたことがない
             products.getProduct(id)
                     .andExpect(jsonPath("$.status").value("UNPUBLISHED"))
                     .andExpect(jsonPath("$.firstShownAt").value(nullValue()));

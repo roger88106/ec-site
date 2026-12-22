@@ -201,7 +201,7 @@ class ProductTest {
         }
 
         @Test
-        @DisplayName("登録直後の商品は、まだ C 側に表示されていない")
+        @DisplayName("登録直後の商品は、まだ店舗に表示されていない")
         void hasNoFirstShownAtWhenCreated() {
             // 操作：登録する
             var product = registered();

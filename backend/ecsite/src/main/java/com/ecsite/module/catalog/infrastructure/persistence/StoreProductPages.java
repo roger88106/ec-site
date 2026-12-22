@@ -21,7 +21,7 @@ import java.util.function.Function;
 import static com.ecsite.jooq.catalog.Tables.PRODUCT;
 
 /**
- * C 側で商品を 1 ページずつ取得する共通の処理
+ * 店舗の商品を 1 ページずつ取得する共通の処理
  *
  * <p>一覧と検索で共通の処理（表示条件・列・ページング・要約の組み立て・件数）をまとめる。
  * 呼び出し元は、絞り込みの条件と並び順だけを渡す。
@@ -36,7 +36,7 @@ class StoreProductPages {
     private final DSLContext dsl;
 
     /**
-     * C 側の商品の要約を組み立てる処理
+     * 店舗の商品の要約を組み立てる処理
      */
     private final StoreProductSummaries storeProductSummaries;
 

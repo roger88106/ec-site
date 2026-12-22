@@ -23,7 +23,7 @@ import java.util.UUID;
 /**
  * 在庫のコントローラー
  *
- * <p>B 側の API のうち、admin.yaml のタグ inventory の操作を受ける。
+ * <p>管理 API のうち、admin.yaml のタグ inventory の操作を受ける。
  */
 @RestController
 @RequiredArgsConstructor

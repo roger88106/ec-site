@@ -10,7 +10,7 @@ import java.time.Instant;
 /**
  * 公開期間
  *
- * <p>公開状態でも、C 側に表示する期間を限る。開始を含み、終了を含まない。null は無限。
+ * <p>公開状態でも、店舗に表示する期間を限る。開始を含み、終了を含まない。null は無限。
  *
  * @param publishStart 公開開始日時。null は開始を限らない
  * @param publishEnd   公開終了日時。null は無期限

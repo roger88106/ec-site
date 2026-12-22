@@ -26,7 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 商品 API の受け入れテスト（公開・非公開・販売終了・削除・公開期間）
  *
- * <p>商品の状態の切り替え、削除、公開期間を確認する。C 側への表示は {@code StorefrontApiTest} が確認する。
+ * <p>商品の状態の切り替え、削除、公開期間を確認する。店舗への表示は {@code StorefrontApiTest} が確認する。
  *
  * <p>現在時刻は {@link MutableClock} で固定する。税区分はテストごとに作る。テストごとにロールバックする。
  *
@@ -304,7 +304,7 @@ class ProductStatusApiTest {
     class Delete {
 
         @Test
-        @DisplayName("AC-33 C 側に一度も表示されていない商品は削除できる")
+        @DisplayName("AC-33 店舗に一度も表示されていない商品は削除できる")
         void deletesNeverShownProduct() throws Exception {
             // 準備：公開したことのない商品（バージョン 1）
             var id = products.productWithVariant(PRODUCT_CODE);
@@ -372,7 +372,7 @@ class ProductStatusApiTest {
         }
 
         @Test
-        @DisplayName("AC-269 削除できない商品は、削除できない理由（C 側に表示されたこと）を返す")
+        @DisplayName("AC-269 削除できない商品は、削除できない理由（店舗に表示されたこと）を返す")
         void returnsDeleteBlockedReason() throws Exception {
             // 準備：公開中の商品
             var id = publishedProduct();

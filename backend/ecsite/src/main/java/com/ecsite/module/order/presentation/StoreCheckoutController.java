@@ -26,7 +26,7 @@ import java.util.UUID;
 /**
  * 注文手続きのコントローラー
  *
- * <p>C 側の API のうち、store.yaml のタグ checkout の操作を受ける。
+ * <p>店舗 API のうち、store.yaml のタグ checkout の操作を受ける。
  */
 @RestController
 @RequiredArgsConstructor

@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <p>カートの品目の項目、金額、画像、現在の価格、購入できない品目、期限の切れたカートの表示を、店舗の API を通して確認する。
  * カートの変更は {@code CartApiTest}、金額の計算と購入できるかの判定そのものは {@code QuoteTest} が確認する。
  *
- * <p>商品は B 側の API で作り、在庫は在庫モジュールのリポジトリで直接作る。テストごとにロールバックする。
+ * <p>商品は管理 API で作り、在庫は在庫モジュールのリポジトリで直接作る。テストごとにロールバックする。
  */
 @IntegrationTest
 @Transactional

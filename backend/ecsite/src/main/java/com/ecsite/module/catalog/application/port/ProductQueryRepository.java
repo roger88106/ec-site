@@ -25,7 +25,7 @@ public interface ProductQueryRepository {
     Optional<StoredProductDetail> findDetailById(ProductId id);
 
     /**
-     * B 側の商品一覧を取得する。
+     * 管理画面の商品一覧を取得する。
      *
      * <p>状態に関係なく、全ての商品が対象。並びは登録日時の新しい順で、同じなら ID の順。
      *

@@ -3,7 +3,7 @@ info:
   title: EC Site 管理 API
   version: 0.1.0
   description: |
-    B 側（運営者）向けの API。
+    運営者向けの管理 API。
 
     - 全ての操作に、運営者の realm（IdP）が発行した access token（audience `ec-admin-api`）を付ける。各操作に必要な権限を `x-required-permission` に記す（`authenticated` は、ログインしていればよい操作）。
     - 状態の切り替え（公開・非公開・販売終了、販売停止・解除、注文のキャンセルとその申請の承認）は冪等である。
@@ -1853,7 +1853,7 @@ components:
           type: string
           format: date-time
           nullable: true
-          description: 初回表示日時。未来の値は表示予定。null または未来なら、C 側に一度も表示されていない
+          description: 初回表示日時。未来の値は表示予定。null または未来なら、店舗に一度も表示されていない
         publishStart:
           type: string
           format: date-time
@@ -1911,7 +1911,7 @@ components:
     ProductDeleteBlockedReason:
       type: string
       enum: [ALREADY_SHOWN]
-      description: 商品を削除できない理由。ALREADY_SHOWN：C 側に表示されたことがある。削除できるときは省く
+      description: 商品を削除できない理由。ALREADY_SHOWN：店舗に表示されたことがある。削除できるときは省く
     Variant:
       type: object
       required: [id, variantCode, axisValues, salesSuspended]

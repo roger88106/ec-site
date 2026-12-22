@@ -20,7 +20,7 @@ import java.util.List;
  * @param priceExclTax   税抜価格（商品の価格。バリアント間で共通）
  * @param taxCategoryId  税区分 ID
  * @param imageUrl       バリアントの画像、なければ商品の代表画像の URL。どちらもなければ null
- * @param visible        商品が現在 C 側に表示されるか
+ * @param visible        商品が現在店舗に表示されるか
  * @param salesSuspended バリアントが販売停止か
  */
 public record OrderableVariantView(VariantId variantId, ProductId productId, String productCode, String variantCode,

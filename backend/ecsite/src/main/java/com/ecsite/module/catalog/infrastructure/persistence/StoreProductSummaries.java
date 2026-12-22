@@ -20,7 +20,7 @@ import static com.ecsite.jooq.catalog.Tables.PRODUCT;
 import static com.ecsite.jooq.catalog.Tables.VARIANT;
 
 /**
- * C 側の一覧の 1 ページ分の商品の組み立て
+ * 店舗の商品一覧の 1 ページ分の組み立て
  *
  * <p>販売中のバリアントと代表画像を、ページの商品についてまとめて取得する（商品ごとに問い合わせない）。
  */
@@ -34,7 +34,7 @@ class StoreProductSummaries {
     private final DSLContext dsl;
 
     /**
-     * C 側に返す商品画像の URL
+     * 店舗に返す商品画像の URL
      */
     private final StoreImageUrls storeImageUrls;
 

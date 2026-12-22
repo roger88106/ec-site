@@ -22,7 +22,7 @@ import java.util.UUID;
 /**
  * 店舗の注文のコントローラー
  *
- * <p>C 側の API のうち、store.yaml のタグ order の操作を受ける。
+ * <p>店舗 API のうち、store.yaml のタグ order の操作を受ける。
  */
 @RestController
 @RequiredArgsConstructor

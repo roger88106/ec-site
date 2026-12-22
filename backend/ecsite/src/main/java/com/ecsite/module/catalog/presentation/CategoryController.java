@@ -20,7 +20,7 @@ import java.util.UUID;
 /**
  * カテゴリのコントローラー
  *
- * <p>B 側の API のうち、admin.yaml のタグ category の操作を受ける。
+ * <p>管理 API のうち、admin.yaml のタグ category の操作を受ける。
  */
 @RestController
 @RequiredArgsConstructor

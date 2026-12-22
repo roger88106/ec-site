@@ -17,7 +17,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import tools.jackson.databind.json.JsonMapper;
+import org.springframework.modulith.events.core.EventSerializer;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -28,9 +28,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * イベントの記録の JSON の形の統合テスト
  *
- * <p>識別子を持つイベントが、アプリの {@code JsonMapper}（識別子の型の JSON のモジュールを登録したもの）で、
+ * <p>識別子を持つイベントが、イベントの記録と同じ Spring Modulith のシリアライザーで、
  * 識別子を UUID の文字列にした決まった形の JSON になり、その JSON から同じイベントを読めることを確認する。
- * 識別子の型に替える前後で、記録の形が変わらず、既に記録したイベントを読めることの根拠になる。
+ * 記録と同じ経路で確認するので、シリアライザーが使う JSON の変換が変わっても、記録の形の変化を検出できる。
+ *
+ * <p>識別子の型に替える前後で、記録の形が変わらず、既に記録したイベントを読めることの根拠になる。
  *
  * <p>各モジュールのイベントの代表を 1 つずつ確認する。
  */
@@ -62,7 +64,7 @@ class EventRecordJsonTest {
     // ============================== Bean ==============================
 
     @Autowired
-    JsonMapper jsonMapper;
+    EventSerializer serializer;
 
     // ============================== テスト ==============================
 
@@ -70,8 +72,8 @@ class EventRecordJsonTest {
     @MethodSource("events")
     @DisplayName("イベントは、識別子を UUID の文字列にした決まった形の JSON に書ける")
     void writesEventWithUuidStrings(DomainEvent event, String expectedJson) {
-        // 操作：アプリの JsonMapper で書く
-        String json = jsonMapper.writeValueAsString(event);
+        // 操作：イベントの記録と同じシリアライザーで書く
+        Object json = serializer.serialize(event);
 
         // 確認：識別子が UUID の文字列の、決まった形になる
         assertThat(json).isEqualTo(expectedJson);
@@ -81,8 +83,8 @@ class EventRecordJsonTest {
     @MethodSource("events")
     @DisplayName("決まった形の JSON から、同じイベントを読める")
     void readsEventFromJson(DomainEvent event, String expectedJson) {
-        // 操作：決まった形の JSON を読む
-        DomainEvent read = jsonMapper.readValue(expectedJson, event.getClass());
+        // 操作：決まった形の JSON を、イベントの記録と同じシリアライザーで読む
+        DomainEvent read = serializer.deserialize(expectedJson, event.getClass());
 
         // 確認：同じイベントを読める
         assertThat(read).isEqualTo(event);

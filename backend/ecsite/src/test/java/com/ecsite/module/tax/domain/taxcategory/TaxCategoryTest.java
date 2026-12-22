@@ -343,26 +343,6 @@ class TaxCategoryTest {
             assertThat(category.rates().getFirst().id()).isEqualTo(base.id());
         }
 
-        @Test
-        @DisplayName("AC-4 その時点を含む税率がなければ、税率はない")
-        void noRateWhenNotCovered() {
-            // 準備：2027-04-01 から始まる税率だけを持つ税区分
-            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
-            category.replaceRates(List.of(newDraft("10", APR_2027, null)), NOW);
-
-            // 確認（前提）：開始の時点には税率がある
-            assertThat(category.rateAt(APR_2027)).isPresent();
-
-            // 操作と確認：開始より前の現在には税率がない
-            assertThat(category.rateAt(NOW)).isEmpty();
-        }
-
-        @Test
-        @DisplayName("AC-4 税率がない税区分は、どの時点でも税率がない")
-        void noRateWithoutRates() {
-            // 操作と確認：登録したばかりの税区分には、現在の税率がない
-            assertThat(factory.create(new TaxCategoryId(UUID.randomUUID()), NAME).rateAt(NOW)).isEmpty();
-        }
     }
 
     @Nested

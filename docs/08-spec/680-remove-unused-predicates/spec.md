@@ -184,7 +184,7 @@ S にしない理由は 2 つある。削除するテストと替えるテスト
   - 依存：なし
   - 範囲：`backend/ecsite/src/test/java/com/ecsite/module/tax/domain/taxcategory/TaxCategoryTest.java`、`backend/ecsite/src/integrationTest/java/com/ecsite/module/tax/api/TaxRateApiTest.java`
   - 確認方法：テストが通る。壊しての確認で、テストが失敗する。不要になった補助メソッドが残っていないか、全文検索で確認する
-- [ ] **T680-01-04** 対応の表のとおりに、商品の表示判定と公開の値オブジェクトの表示判定のテストと、税区分のテストのうち削除する 2 件を削除する（DC-680-8）。
+- [x] **T680-01-04** 対応の表のとおりに、商品の表示判定と公開の値オブジェクトの表示判定のテストと、税区分のテストのうち削除する 2 件を削除する（DC-680-8）。
   - 依存：T680-01-01〜03
   - 範囲：`backend/ecsite/src/test/java/com/ecsite/module/catalog/domain/product/ProductPublicationTest.java`、`backend/ecsite/src/test/java/com/ecsite/module/catalog/domain/product/vo/PublicationTest.java`、`backend/ecsite/src/test/java/com/ecsite/module/tax/domain/taxcategory/TaxCategoryTest.java`
   - 確認方法：対応の表の各行の「確認する箇所」のテストがあり、通る

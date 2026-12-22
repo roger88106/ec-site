@@ -53,12 +53,18 @@ spec 554 は、識別子を種類ごとの型にし、識別子と乱数を注�
   - 大文字を受け付ける理由：アプリが書くのは小文字だが、今の読み込みも、識別子の型に替える前の UUID の読み込みも大文字を受け付けていたため、替える前の振る舞いより狭めない。
   - 採らなかった案：小文字だけを受け付ける。替える前の振る舞いより狭まる点が欠点である。
 - 決定 3（イベントの記録の JSON のテスト。指摘 3）：テストは、次の 2 つを Spring Modulith のシリアライザー（アプリのコンテキストの Bean）で確認する形に替える。シリアライザーで書いた JSON が決まった形であること。決まった形の JSON をシリアライザーで読むと同じイベントになること。対象のイベント（各モジュールの代表）と期待の JSON は今のままにする。アプリの JSON の変換で直接確認するテストは、シリアライザー経由のテストに置き換えて残さない。理由：シリアライザーがアプリの JSON の変換を使うため、確認が重なる。
-- 決定 4（乱数の検査。指摘 4）：判定は許可の一覧で書く。乱数の生成器を得る呼び出しは、乱数の Bean を作る設定のクラスだけに許す。
+- 決定 4（乱数の検査。指摘 4）：判定は許可の一覧で書く。乱数の生成器を得る呼び出しは、乱数の Bean を作る設定のクラスの中だけに許す。
+  - 許可の範囲は、設定のクラスそのものである。中のラムダは許可し、内部クラス（匿名クラスを含む）は許可しない。
   - 「乱数の生成器を得る呼び出し」は、次の 3 つである。呼び出しと、メソッド参照・コンストラクター参照の両方を対象にする。
-    - (a) 乱数の型（Java で乱数に共通の interface を実装する型）のコンストラクター
-    - (b) 戻り値が乱数の型であるメソッド（static・インスタンスの両方）。例は「検出すべき例」の表にある。
+    - (a) 乱数の型（Java で乱数に共通の interface を実装する型。アプリで定義した型を含む）のコンストラクター
+    - (b) 戻り値が乱数の型である標準のライブラリのメソッド（static・インスタンスの両方）。例は「検出すべき例」の表にある。アプリのクラスのメソッド（注入した生成器を返す getter など）は含めない。
     - (c) 乱数の値を得ることだけが目的の標準の static メソッド。乱数の生成器から値を得る呼び出しの代わりに書かれるため、含める。
   - 注入した乱数の生成器から値を得る呼び出し（戻り値が乱数の型でないもの）は、対象にしない。
+  - 次の呼び出しも対象にしない。理由は、「検出してはいけない例」の表の下の表にある。
+    - 注入した生成器から、新しい生成器のストリームを得る呼び出し
+    - 識別子の生成（識別子の検査が扱う）
+    - 標準でないライブラリの、乱数の値を得る呼び出し
+    - 注入した生成器の提供元から、生成器を取り出す呼び出し
   - 並べ替えなど、別の目的の操作が内部で乱数を使う標準のメソッド（`Collections.shuffle(List)` など）は、対象にしない。乱数の生成器を得る呼び出しでも、その代わりでもないため。理由：本番のコードで使っておらず（呼び出し元の調査）、対象の一覧と検査の例が広がるため。
   - 区分は誤りの防止とする。誤って書いた呼び出しを拒否し、リフレクションなどで意図して作った回避は対象にしない。理由：本番のコードで乱数を使うのは注文番号の生成だけ（呼び出し元の調査）で、目的はテストで値を固定できない書き方を誤って入れないことであるため。
   - 検査の名前と規則の理由の文は、「乱数の生成器を直接作る・得る」に合わせて書き換える。
@@ -84,27 +90,51 @@ spec 554 は、識別子を種類ごとの型にし、識別子と乱数を注�
 
 | 例 | 区分 |
 |----|------|
-| `new SecureRandom()`、`new SecureRandom(byte[])`、`SecureRandom::new` | 今の検査が検出する例 |
-| `new Random()`、`new Random(long)`、`Random::new` | 今の検査が検出する例 |
-| `new SplittableRandom()` | (a) |
+| `new SecureRandom()`、`new SecureRandom(byte[])`、`SecureRandom::new` | (a) |
+| `new Random()`、`new Random(long)`、`Random::new` | (a) |
+| `new SplittableRandom()`、`new SplittableRandom(long)`、`SplittableRandom::new` | (a) |
+| アプリで定義した乱数の型の `new MyRandom()`（`Random` を継承）、`new MyGen()`（`RandomGenerator` を実装） | (a) |
+| 匿名のサブクラス `new Random() { ... }` | (a) |
+| 設定のクラスの内部クラス（匿名クラスを含む）の中の `new SecureRandom()` | (a) |
 | `ThreadLocalRandom.current()`、`ThreadLocalRandom::current` | (b) |
 | `SecureRandom.getInstance("SHA1PRNG")`、`SecureRandom.getInstanceStrong()` | (b) |
+| `SecureRandom.getInstance("DRBG", "SUN")`（提供者を指定する形） | (b) |
+| `SecureRandom.getInstance("DRBG", DRBGParameters.instantiation(...))`（パラメーターを渡す形） | (b) |
 | `RandomGenerator.getDefault()`、`RandomGenerator.of("L64X128MixRandom")` | (b) |
+| `RandomGenerator.SplittableGenerator.of(...)`、`RandomGenerator.JumpableGenerator.of(...)`（下位の interface の `of`） | (b) |
 | `RandomGeneratorFactory.of("L64X128MixRandom").create()`（ファクトリーの `create`） | (b) |
+| `RandomGeneratorFactory.getDefault().create()`、`factory.create(long)`、`RandomGeneratorFactory::create` | (b) |
+| `Random.from(generator)` | (b) |
 | 注入した `SplittableRandom` の `split()`（新しい生成器を得る） | (b) |
-| `Math.random()`、`StrictMath.random()` | (c) |
+| 注入した `JumpableGenerator` の `copy()`・`copyAndJump()`、`LeapableGenerator` の `copyAndLeap()` | (b) |
+| `Math.random()`、`StrictMath.random()`、`Math::random`、`StrictMath::random` | (c) |
+| `SecureRandom.getSeed(int)` | (c) |
 
 検出してはいけない例（決定 4）：
 
 | 例 | 違反にしない理由 |
 |----|------------------|
-| 注入した乱数の生成器の `nextInt(bound)`・`nextLong()` | 値を得るだけで、生成器を得ない |
+| 注入した乱数の生成器の `nextInt(bound)`・`nextLong()`・`ints()`・`nextBytes(byte[])` | 値を得るだけで、生成器を得ない |
+| 注入した `SecureRandom` の `generateSeed(int)`・`setSeed(long)`・`reseed()` | 値を得る、または状態を変えるだけである |
 | 乱数の型を引数・項目の型として受け取るだけ | 生成器を作らない |
-| 設定のクラス（許可の一覧）の中の `new SecureRandom()` | 許可する場所である |
-| `RandomGeneratorFactory.of(...)` だけ | ファクトリーを得るだけで、生成器を得ない |
+| 乱数の型の参照だけ：`RandomGenerator.class`、`instanceof`、キャスト、`new Random[3]` | 型を参照するだけで、生成器を作らない |
+| 設定のクラス（許可の一覧）の中の `new SecureRandom()` と、中のラムダの中の同じ呼び出し | 許可する場所である |
+| `RandomGeneratorFactory.of(...)`、`getDefault()`、`all()`、ファクトリーの `name()` | ファクトリーを得る・調べるだけで、生成器を得ない |
+| 注入した生成器を引数で渡す標準の API：`Collections.shuffle(list, random)`、`new BigInteger(bits, random)` | 生成器を渡すだけで、作らない・得ない |
 | `Collections.shuffle(List)` | 内部で共有の乱数を使うが、生成器を得ない |
+| `KeyGenerator.getInstance("AES").generateKey()` | 内部で既定の乱数を使うが、生成器を得ない |
+| アプリのクラスのメソッドで、注入した生成器を返すもの（getter）の呼び出し | (b) は標準のライブラリのメソッドに限る |
 
-例の内容は、着手のときに決める（T637-01-04）。
+載せない例（決定 4。検出すべき例でも、検出してはいけない例でもない。検査の例のクラスにしない）：
+
+| 例 | 対象にしない理由 |
+|----|------------------|
+| 注入した生成器の `splits()`・`splits(n)`・`rngs()`・`jumps()`・`leaps()` | 戻り値が生成器のストリームで、(b) に当たらない。本番のコードで使っていない |
+| `UUID.randomUUID()` | 識別子の検査が扱う（スコープの「含めない」） |
+| `RandomStringUtils.randomAlphanumeric(n)` など、標準でないライブラリの呼び出し | (c) は標準のメソッドに限る。誤りの防止の区分のため |
+| 注入した `Supplier<RandomGenerator>`・`ObjectProvider<RandomGenerator>` の `get()`・`getObject()` | 注入したものから得る呼び出しで、宣言の戻り値が型変数のため、(b) に当たらない |
+
+上の 3 つの表と、決定 4 の許可の範囲・(a)(b) の範囲・対象にしない呼び出しは、spec の文脈を持たないレビュー役が挙げた例を受けて、着手のときに spec 担当のセッションが決めた（T637-01-04）。
 
 ## 目的と完了条件
 
@@ -191,7 +221,7 @@ spec 554 は、識別子を種類ごとの型にし、識別子と乱数を注�
   - 依存：なし
   - 範囲：`EventRecordJsonTest`
   - 確認方法：テストが通る。最初から通るテストなので、壊しての確認として、期待の JSON を 1 か所変えると失敗することを確認する
-- [ ] **T637-01-04** 「検出すべき例」と「検出してはいけない例」の表を、spec の文脈を持たないレビュー役に読ませ、例を追加させる（文書の構成の「形を判定する検査」）。
+- [x] **T637-01-04** 「検出すべき例」と「検出してはいけない例」の表を、spec の文脈を持たないレビュー役に読ませ、例を追加させる（文書の構成の「形を判定する検査」）。
   - 依存：なし
   - 範囲：この spec の 2 つの表
   - 確認方法：レビュー役が挙げた例が、2 つの表に載っている。載せない例は、理由を表の下に残している

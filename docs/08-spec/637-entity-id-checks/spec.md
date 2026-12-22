@@ -94,8 +94,10 @@ spec 554 は、識別子を種類ごとの型にし、識別子と乱数を注�
 | `new Random()`、`new Random(long)`、`Random::new` | (a) |
 | `new SplittableRandom()`、`new SplittableRandom(long)`、`SplittableRandom::new` | (a) |
 | アプリで定義した乱数の型の `new MyRandom()`（`Random` を継承）、`new MyGen()`（`RandomGenerator` を実装） | (a) |
+| アプリで定義した `Random` を継承する型のコンストラクターの中の `super()`（型を定義するだけで当たる。`RandomGenerator` を実装するだけの型は当たらない） | (a) |
 | 匿名のサブクラス `new Random() { ... }` | (a) |
 | 設定のクラスの内部クラス（匿名クラスを含む）の中の `new SecureRandom()` | (a) |
+| 設定のクラスの外の、ラムダの中の `new SecureRandom()` | (a) |
 | `ThreadLocalRandom.current()`、`ThreadLocalRandom::current` | (b) |
 | `SecureRandom.getInstance("SHA1PRNG")`、`SecureRandom.getInstanceStrong()` | (b) |
 | `SecureRandom.getInstance("DRBG", "SUN")`（提供者を指定する形） | (b) |
@@ -132,9 +134,9 @@ spec 554 は、識別子を種類ごとの型にし、識別子と乱数を注�
 | 注入した生成器の `splits()`・`splits(n)`・`rngs()`・`jumps()`・`leaps()` | 戻り値が生成器のストリームで、(b) に当たらない。本番のコードで使っていない |
 | `UUID.randomUUID()` | 識別子の検査が扱う（スコープの「含めない」） |
 | `RandomStringUtils.randomAlphanumeric(n)` など、標準でないライブラリの呼び出し | (c) は標準のメソッドに限る。誤りの防止の区分のため |
-| 注入した `Supplier<RandomGenerator>`・`ObjectProvider<RandomGenerator>` の `get()`・`getObject()` | 注入したものから得る呼び出しで、宣言の戻り値が型変数のため、(b) に当たらない |
+| 注入した `Supplier<RandomGenerator>`・`ObjectProvider<RandomGenerator>` の `get()`・`getObject()` | 宣言の戻り値が上限のない型変数で、消去した型が `Object` になるため、(b) に当たらない |
 
-上の 3 つの表と、決定 4 の許可の範囲・(a)(b) の範囲・対象にしない呼び出しは、spec の文脈を持たないレビュー役が挙げた例を受けて、着手のときに spec 担当のセッションが決めた（T637-01-04）。
+上の 3 つの表と、決定 4 の許可の範囲・(a)(b) の範囲・対象にしない呼び出しは、着手のときに決めた（T637-01-04）。決めたのは spec 担当のセッションで、spec の文脈を持たないレビュー役が挙げた例を受けた。
 
 ## 目的と完了条件
 

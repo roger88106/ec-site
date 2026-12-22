@@ -352,7 +352,7 @@ DB の競合（PostgreSQL のデッドロック、ロック取得の失敗）は
 ### 識別子と乱数は注入する
 
 - 識別子の値（UUID）は、注入した `IdGenerator`（`common.id`）で作り、識別子の型で包んで渡す（`new XxxId(idGenerator.generate())`。「識別子の型」）。`UUID.randomUUID()` を直接呼ばない。domain には識別子を引数で渡す（時刻の `Instant` と同じ）。`UUID.randomUUID()` を呼んでよいのは、`IdGenerator` の実装（`RandomIdGenerator`）と、イベント ID を作る `DomainEvent` の static メソッドだけ。
-- 乱数は、注入した `RandomGenerator` の Bean（`RandomConfig` が `SecureRandom` で作る）を使い、乱数の生成器を直接作る・得る呼び出しを書かない。書いてよい場所は `RandomConfig` だけである。対象は次の 3 つで、呼び出しとメソッド参照の両方を含む。
+- 乱数は、注入した `RandomGenerator` の Bean（`RandomConfig` が `SecureRandom` で作る）を使い、乱数の生成器を直接作る・得る呼び出しを書かない。書いてよい場所は `RandomConfig` だけである（中のラムダを含み、内部クラス・匿名クラスを含まない）。対象は次の 3 つで、呼び出しと、メソッド参照・コンストラクター参照の両方を含む。
   - 乱数の型のコンストラクター（`new SecureRandom()`）
   - 戻り値が乱数の型である、標準のライブラリのメソッド（`ThreadLocalRandom.current()`）
   - 乱数の値を得ることだけが目的の、標準の static メソッド（`Math.random()`）

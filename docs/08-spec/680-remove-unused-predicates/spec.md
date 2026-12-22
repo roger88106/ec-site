@@ -176,7 +176,7 @@ S にしない理由は 2 つある。削除するテストと替えるテスト
   - 依存：なし
   - 範囲：`backend/ecsite/src/integrationTest/java/com/ecsite/module/catalog/infrastructure/persistence/ProductVisibilityTest.java`
   - 確認方法：テストが通る。SQL の条件を一時的に変える壊しての確認で、テストが失敗することと、失敗の文を確認する
-- [ ] **T680-01-02** [テスト] 商品の操作可否のテストを、本番で使う static メソッドを呼ぶ形に替える（DC-680-5）。
+- [x] **T680-01-02** [テスト] 商品の操作可否のテストを、本番で使う static メソッドを呼ぶ形に替える（DC-680-5）。
   - 依存：なし
   - 範囲：`backend/ecsite/src/test/java/com/ecsite/module/catalog/domain/product/ProductActionsTest.java`
   - 確認方法：テストが通る。本番で使う static メソッドを一時的に壊す確認で、テストが失敗する

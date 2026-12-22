@@ -136,18 +136,19 @@
 
 - 設定の型で UUID のまま持つのは、設定の値が環境変数の文字列から作られ、presentation と同じく外から入る値の境界であるため。文字列から識別子の型に変換する仕組み（Converter）は加えない（使う所が少なく、加える型と設定が増えるため）。
 - DB：jOOQ が生成するコードは UUID のままにし、リポジトリで変換する（`id.value()`、`new XxxId(uuid)`）。
-- JSON：共通の Jackson のモジュール（`EntityIdModule`）が、識別子の型を UUID の文字列にシリアライズし、そこからデシリアライズする。domain の型に Jackson の注釈を付けない。
+- JSON：共通の Jackson のモジュール（`EntityIdModule`）が、識別子の型を UUID の文字列にシリアライズし、そこからデシリアライズする。読むのは 36 文字の UUID の形（16 進数の 8・4・4・4・12 桁をハイフンで区切った形。英字は大文字と小文字の両方）だけである。domain の型に Jackson の注釈を付けない。
 - API：生成した API の型は UUID のままにし、presentation で変換する。
 - 他のモジュールとの間（腐敗防止層、`api/`、`event/`）は、識別子の型のまま渡す。
 - 生成した API の型の null を取りうる ID（`JsonNullable`）は、`orElse(null)` で取り出し、null でないときだけ識別子の型にする（`map` は null を明示した値にも関数を適用し、例外になるため）。
 
-理由：引数の順や種類を取り違えたときにコンパイルで検出でき、API・DB・イベントの記録の JSON の形を変えないため。JSON の変換を共通のモジュールに置くのは、イベントの記録の JSON と、注文の JSON の列を、今と同じ形の JSON にし、既に記録したものをそのまま読めるようにするため。
+理由：引数の順や種類を取り違えたときにコンパイルで検出でき、API・DB・イベントの記録の JSON の形を変えないため。JSON の変換を共通のモジュールに置くのは、既に記録したイベントを、そのまま読めるようにするため。
 
 確認方法：
 
 - UUID を使う場所（例外を含む）：自動（ArchUnit。`IdentifierTypeTest`）
 - `toString()`：自動（`EntityIdStringTest`）
-- JSON の形：自動（`EntityIdModuleTest`）
+- JSON の書き出しと、読み込みで受け付ける形の制限：自動（`EntityIdModuleTest`）
+- イベントの記録の JSON の形：自動（`EventRecordJsonTest`。Spring Modulith のシリアライザー経由）
 - 置き場所、DB と API の変換の場所、null を取りうる ID の変換：レビュー
 
 ## API の実装
@@ -351,11 +352,17 @@ DB の競合（PostgreSQL のデッドロック、ロック取得の失敗）は
 ### 識別子と乱数は注入する
 
 - 識別子の値（UUID）は、注入した `IdGenerator`（`common.id`）で作り、識別子の型で包んで渡す（`new XxxId(idGenerator.generate())`。「識別子の型」）。`UUID.randomUUID()` を直接呼ばない。domain には識別子を引数で渡す（時刻の `Instant` と同じ）。`UUID.randomUUID()` を呼んでよいのは、`IdGenerator` の実装（`RandomIdGenerator`）と、イベント ID を作る `DomainEvent` の static メソッドだけ。
-- 乱数は、注入した `RandomGenerator` の Bean（`RandomConfig` が `SecureRandom` で作る）を使い、`new SecureRandom()`・`new Random()` を直接書かない。
+- 乱数は、注入した `RandomGenerator` の Bean（`RandomConfig` が `SecureRandom` で作る）を使い、乱数の生成器を直接作る・得る呼び出しを書かない。書いてよい場所は `RandomConfig` だけである（中のラムダを含み、内部クラス・匿名クラスを含まない）。対象は次の 3 つで、呼び出しだけでなく、メソッド参照とコンストラクター参照も含む。
+  - 乱数の型のコンストラクター（`new SecureRandom()`）。乱数の型は、`RandomGenerator` を実装する型で、アプリで定義した型を含む
+  - 戻り値が乱数の型である、標準のライブラリのメソッド（`ThreadLocalRandom.current()`）
+  - 乱数の値を得ることだけが目的の、標準の static メソッド（`Math.random()`）
 
 理由：テストで識別子と乱数を固定し、乱数に左右される処理（注文番号の衝突など）を、固定した値で確認するため。
 
-確認方法：自動（ArchUnit。`IdGenerationTest`）
+確認方法：
+
+- 識別子を直接作る呼び出しと、乱数の生成器を直接作る・得る呼び出し：自動（ArchUnit。`IdGenerationTest`）
+- リフレクションなどで意図して作る回避：レビュー
 
 ### ローカルキャッシュには期限を付ける
 

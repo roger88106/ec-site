@@ -6,7 +6,7 @@ import lombok.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /**
- * C 側の商品一覧の条件
+ * 店舗の商品一覧の条件
  *
  * <p>null の項目では絞り込まない。
  *

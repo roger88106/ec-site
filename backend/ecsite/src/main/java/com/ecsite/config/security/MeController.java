@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 自分の権限の一覧のコントローラー
  *
- * <p>B 側の API のうち、admin.yaml のタグ me の操作を受ける。権限は token から {@link PermissionConverter} で読む
+ * <p>管理 API のうち、admin.yaml のタグ me の操作を受ける。権限は token から {@link PermissionConverter} で読む
  * （認可と同じ読み方。Spring Security が追加する権限、たとえば認証の方式を表すものは含めない）。
  */
 @RestController

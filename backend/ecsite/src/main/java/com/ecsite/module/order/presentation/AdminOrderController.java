@@ -25,7 +25,7 @@ import java.util.UUID;
 /**
  * 管理の注文のコントローラー
  *
- * <p>B 側の API のうち、admin.yaml のタグ order の操作を受ける。
+ * <p>管理 API のうち、admin.yaml のタグ order の操作を受ける。
  */
 @RestController
 @RequiredArgsConstructor

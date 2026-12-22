@@ -77,7 +77,7 @@ public class VariantCommandService {
      * @param version   取得時の商品のバージョン
      * @throws BusinessException 商品かバリアントがない（{@code NOT_FOUND}）
      * @throws BusinessException 取得した後に他で更新された（{@code CONCURRENT_MODIFICATION}）
-     * @throws BusinessException C 側に表示されたことがある（{@code PRODUCT_ALREADY_SHOWN}）
+     * @throws BusinessException 店舗に表示されたことがある（{@code PRODUCT_ALREADY_SHOWN}）
      * @throws BusinessException 公開中の商品の最後のバリアント（{@code PRODUCT_HAS_NO_VARIANTS}）
      */
     public void deleteVariant(ProductId productId, VariantId variantId, long version) {

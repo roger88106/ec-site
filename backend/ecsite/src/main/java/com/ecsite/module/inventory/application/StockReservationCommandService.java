@@ -187,7 +187,7 @@ public class StockReservationCommandService {
         var adjustments = new HashMap<VariantId, StockAdjustment>();
         for (var entry : quantities.entrySet()) {
             var variantId = entry.getKey();
-            // 削除済みのバリアントは戻せない（C 側に表示された商品のバリアントは削除できないので、通常は起きない）
+            // 削除済みのバリアントは戻せない（店舗に表示された商品のバリアントは削除できないので、通常は起きない）
             if (!locked.containsKey(variantId)) {
                 log.warn("在庫がないため、注文のキャンセルの数量を戻せません: orderId={}, variantId={}", orderId, variantId);
                 continue;

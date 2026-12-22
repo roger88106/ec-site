@@ -10,7 +10,7 @@ import java.time.Instant;
 import static com.ecsite.jooq.catalog.Tables.PRODUCT;
 
 /**
- * C 側に表示される条件の SQL
+ * 店舗に表示される条件の SQL
  *
  * <p>ドメインの {@code Product#isVisibleAt} と同じ条件。
  */

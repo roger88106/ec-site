@@ -71,7 +71,7 @@ class JooqProductQueryRepository implements ProductQueryRepository {
     }
 
     /**
-     * B 側の商品一覧を取得する。
+     * 管理画面の商品一覧を取得する。
      *
      * @param query   絞り込みの条件
      * @param request ページの指定
@@ -103,7 +103,7 @@ class JooqProductQueryRepository implements ProductQueryRepository {
 // ============================== プライベートメソッド ==============================
 
     /**
-     * B 側の商品一覧の絞り込みの条件を作る。
+     * 管理画面の商品一覧の絞り込みの条件を作る。
      *
      * @param query 絞り込みの条件
      * @return 条件

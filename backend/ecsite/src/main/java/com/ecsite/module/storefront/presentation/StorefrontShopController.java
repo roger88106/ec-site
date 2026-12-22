@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 店舗の情報のコントローラー
  *
- * <p>C 側の API のうち、store.yaml のタグ shop の操作を受ける。
+ * <p>店舗 API のうち、store.yaml のタグ shop の操作を受ける。
  */
 @RestController
 @RequiredArgsConstructor

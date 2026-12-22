@@ -39,7 +39,7 @@ class JooqOrderableVariantQueryRepository implements OrderableVariantQueryReposi
     private final DSLContext dsl;
 
     /**
-     * C 側に返す商品画像の URL
+     * 店舗に返す商品画像の URL
      */
     private final StoreImageUrls storeImageUrls;
 

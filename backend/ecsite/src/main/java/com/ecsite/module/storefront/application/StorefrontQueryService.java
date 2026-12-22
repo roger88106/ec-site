@@ -86,7 +86,7 @@ public class StorefrontQueryService {
      * @param productId 商品 ID
      * @return 商品の詳細（バリアントごとの在庫の有無を含む）
      * @throws BusinessException 商品がない（{@code NOT_FOUND}）
-     * @throws BusinessException 商品が C 側に表示されない（{@code NOT_FOUND}）
+     * @throws BusinessException 商品が店舗に表示されない（{@code NOT_FOUND}）
      */
     public ProductDetailView getProduct(ProductId productId) {
         // 商品と在庫の取得

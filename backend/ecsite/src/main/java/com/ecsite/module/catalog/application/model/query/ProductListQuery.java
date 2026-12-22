@@ -5,7 +5,7 @@ import com.ecsite.module.catalog.domain.product.vo.PublicationStatus;
 import org.jspecify.annotations.Nullable;
 
 /**
- * B 側の商品一覧の絞り込みの条件
+ * 管理画面の商品一覧の絞り込みの条件
  *
  * <p>null の項目では絞り込まない。
  *

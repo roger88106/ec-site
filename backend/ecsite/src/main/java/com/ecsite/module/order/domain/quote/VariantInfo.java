@@ -21,7 +21,7 @@ import java.util.List;
  * @param priceExclTax   税抜価格
  * @param taxCategoryId  税区分 ID
  * @param imageUrl       画像の URL。なければ null
- * @param visible        商品が C 側に表示されるか
+ * @param visible        商品が店舗に表示されるか
  * @param salesSuspended 販売停止か
  */
 @ValueObject

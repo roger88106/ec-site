@@ -261,7 +261,7 @@ public class Product extends AggregateRoot {
 // ============================== ドメインの振る舞い ==============================
 
     /**
-     * C 側に表示される条件を満たすかを返す。
+     * 店舗に表示される条件を満たすかを返す。
      *
      * <p>条件は、公開状態が「公開」で、公開期間内であること。
      *
@@ -273,7 +273,7 @@ public class Product extends AggregateRoot {
     }
 
     /**
-     * C 側に表示されたことがあるかを返す。
+     * 店舗に表示されたことがあるかを返す。
      *
      * <p>初回表示日時が空か未来なら、まだ表示されていない。
      *
@@ -415,7 +415,7 @@ public class Product extends AggregateRoot {
      * @param variantId バリアント ID
      * @param now       現在時刻
      * @throws BusinessException 商品にないバリアント（{@code NOT_FOUND}）
-     * @throws BusinessException C 側に表示されたことのある商品（{@code PRODUCT_ALREADY_SHOWN}）
+     * @throws BusinessException 店舗に表示されたことのある商品（{@code PRODUCT_ALREADY_SHOWN}）
      * @throws BusinessException 公開中の商品の最後のバリアント（{@code PRODUCT_HAS_NO_VARIANTS}）
      */
     public void deleteVariant(VariantId variantId, Instant now) {
@@ -498,7 +498,7 @@ public class Product extends AggregateRoot {
     /**
      * 画像を削除する。
      *
-     * <p>その画像を指定していたバリアントの指定は外す（代表画像に戻る）。C 側に表示されたことのある商品の画像も削除できる。
+     * <p>その画像を指定していたバリアントの指定は外す（代表画像に戻る）。店舗に表示されたことのある商品の画像も削除できる。
      *
      * @param imageId 画像 ID
      * @return 削除した画像のアセット ID
@@ -614,7 +614,7 @@ public class Product extends AggregateRoot {
      * <p>商品のデータは消さない。
      *
      * @param now 現在時刻
-     * @throws BusinessException C 側に表示されたことのある商品（{@code PRODUCT_ALREADY_SHOWN}）
+     * @throws BusinessException 店舗に表示されたことのある商品（{@code PRODUCT_ALREADY_SHOWN}）
      */
     public void delete(Instant now) {
         if (hasBeenShown(now)) {

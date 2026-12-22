@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.List;
 
 /**
- * C 側の商品の詳細
+ * 店舗の商品の詳細
  *
  * @param id           商品 ID
  * @param name         商品名

@@ -14,7 +14,7 @@ import java.util.UUID;
 import static com.ecsite.jooq.catalog.Tables.PRODUCT_IMAGE;
 
 /**
- * C 側の商品画像の URL
+ * 店舗の商品画像の URL
  *
  * <p>画像のアセット ID を取得し、配信の URL はメディアモジュールからまとめて取得する。
  */

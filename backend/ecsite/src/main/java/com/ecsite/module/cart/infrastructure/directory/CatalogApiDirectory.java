@@ -25,7 +25,7 @@ class CatalogApiDirectory implements CatalogDirectory {
     /**
      * バリアントを選べるか。
      *
-     * <p>選べるのは、C 側に表示される商品の、販売停止でないバリアントである。
+     * <p>選べるのは、店舗に表示される商品の、販売停止でないバリアントである。
      *
      * @param variantId バリアント ID
      * @return 選べれば true。存在しないバリアントは false

@@ -4,7 +4,7 @@ import com.ecsite.common.model.id.ProductId;
 import com.ecsite.module.catalog.domain.product.vo.PublicationStatus;
 
 /**
- * B 側の商品一覧の 1 件のビュー
+ * 管理画面の商品一覧の 1 件のビュー
  *
  * @param id           商品 ID
  * @param productCode  商品品番

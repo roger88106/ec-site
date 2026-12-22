@@ -14,7 +14,7 @@ import java.util.UUID;
 /**
  * 店舗のカートの表示のコントローラー
  *
- * <p>C 側の API のうち、store.yaml のタグ cart-view の操作を受ける。
+ * <p>店舗 API のうち、store.yaml のタグ cart-view の操作を受ける。
  */
 @RestController
 @RequiredArgsConstructor

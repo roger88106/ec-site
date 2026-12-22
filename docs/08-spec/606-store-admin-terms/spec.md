@@ -174,10 +174,11 @@
   - 範囲：`api/openapi/store.yaml`、`api/openapi/admin.yaml`
   - 確認方法：description の他に差分がないことを見る。`node scripts/ci/config/role-permissions.mjs` と、両方のフロントの型の検査（yaml から型を生成する）が通る
   - 結果：description の 7 行だけを変えた。冒頭の説明は「消費者向けの店舗 API」「運営者向けの管理 API」にした。両方のフロントの型の検査と `role-permissions.mjs` が通った
-- [ ] **T606-01-06** バックエンドの本番コードのコメントと Javadoc を置き換え、Controller の Javadoc を決まった形に合わせる（DC-606-2、DC-606-4）。
+- [x] **T606-01-06** バックエンドの本番コードのコメントと Javadoc を置き換え、Controller の Javadoc を決まった形に合わせる（DC-606-2、DC-606-4）。
   - 依存：T606-01-02
   - 範囲：`backend/ecsite/src/main/java`
   - 確認方法：コメントと Javadoc の他に差分がないことを見る。`./gradlew test` が通る
+  - 結果：52 ファイルの 70 行を変え、全てがコメントと Javadoc の行であることを差分で確認した。OpenAPI の操作を受ける 15 の Controller は、Javadoc の 2 段落目が決まった形になった（地域の Controller は形に合わせて書き換えた）。`./gradlew test` が通った
 - [ ] **T606-01-07** バックエンドのテストのコメント・Javadoc・`@DisplayName` を置き換える（DC-606-2）。
   - 依存：T606-01-06
   - 範囲：`backend/ecsite/src/test`、`backend/ecsite/src/integrationTest`

@@ -17,7 +17,7 @@ import java.time.Clock;
 import java.util.Optional;
 
 /**
- * C 側の商品照会のクエリサービス
+ * 店舗の商品照会のクエリサービス
  *
  * <p>表示時刻は呼ばれた時点の現在時刻。税率の一覧は一定の時間キャッシュされるが、商品・価格・公開状態はキャッシュしない。
  */
@@ -27,7 +27,7 @@ import java.util.Optional;
 public class StoreProductQueryService {
 
     /**
-     * C 側の商品照会のクエリリポジトリ
+     * 店舗の商品照会のクエリリポジトリ
      */
     private final StoreProductQueryRepository storeProductQueryRepository;
 
@@ -47,7 +47,7 @@ public class StoreProductQueryService {
     private final Clock clock;
 
     /**
-     * C 側の商品一覧を取得する。
+     * 店舗の商品一覧を取得する。
      *
      * @param query   絞り込みと並び順
      * @param request ページの指定
@@ -71,7 +71,7 @@ public class StoreProductQueryService {
     }
 
     /**
-     * C 側の商品の詳細を取得する。
+     * 店舗の商品の詳細を取得する。
      *
      * @param id 商品 ID
      * @return 商品の詳細。表示されない商品なら空（存在しない商品と同じ扱い）

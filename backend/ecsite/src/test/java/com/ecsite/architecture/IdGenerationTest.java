@@ -108,7 +108,7 @@ class IdGenerationTest {
         }
 
         @Test
-        @DisplayName("本番のクラスは、乱数の Bean の設定の外で、乱数の生成器を直接作らず、得ない")
+        @DisplayName("本番のクラスには、乱数の Bean の設定の外に、乱数の生成器を直接作る・得る呼び出しがない")
         void productionClassesDoNotCreateOrObtainRandomGenerator() {
             // 操作と確認：本番の手書きのクラスに規則を当てる
             randomRule(RANDOM_CONFIG).check(ProductionClasses.handwritten());
@@ -241,9 +241,9 @@ class IdGenerationTest {
 
         @ParameterizedTest(name = "「{0}」")
         @MethodSource("com.ecsite.architecture.IdGenerationTest#allowedRandomExamples")
-        @DisplayName("規則は、乱数の生成器を作らず得ない例には当たらない")
+        @DisplayName("規則は、乱数の生成器を直接作る・得る呼び出しがない例には当たらない")
         void ruleDoesNotMatchAllowedRandom(Class<?> example) {
-            // 準備：乱数の生成器を作らず、得ない例
+            // 準備：乱数の生成器を直接作る・得る呼び出しがない例
             JavaClasses examples = new ClassFileImporter().importClasses(example);
 
             // 操作と確認：違反にならない
@@ -381,7 +381,7 @@ class IdGenerationTest {
     }
 
     /**
-     * 乱数の生成器を作らず、得ない例を返す。
+     * 乱数の生成器を直接作る・得る呼び出しがない例を返す。
      *
      * <p>アプリのクラスの getter を呼ぶ例は、呼ぶ側のクラスだけを検査に渡す（getter を持つクラスは渡さない）。
      *
@@ -423,7 +423,7 @@ class IdGenerationTest {
      *
      * <p>例外の一覧は、呼び出しのあるクラスの名前が一致するときだけ当てる。中のラムダは同じクラスのメソッドになるので含まれ、内部クラスと匿名クラスは含まれない。
      *
-     * @param randomConfig 乱数の生成器を作る・得てよいクラスの名前
+     * @param randomConfig 乱数の生成器を直接作る・得る呼び出しを書いてよいクラスの名前
      * @return 規則
      */
     private static ArchRule randomRule(String randomConfig) {
@@ -492,7 +492,7 @@ class IdGenerationTest {
     /**
      * 戻り値が乱数の型である、標準のライブラリのメソッドへのアクセスかを返す。
      *
-     * <p>戻り値の型は、宣言の型を消去した型で判定する。例えば、{@code RandomGeneratorFactory.create()} の戻り値は、型変数を消去した {@link RandomGenerator} になる。
+     * <p>戻り値の型は、宣言の型の型消去後の型で判定する。例えば、{@code RandomGeneratorFactory.create()} の戻り値の型消去後の型は、{@link RandomGenerator} になる。
      *
      * @param access 呼び出しかメソッド参照
      * @return 呼ぶ先が標準のライブラリのメソッドで、戻り値の型が {@link RandomGenerator} に代入できるなら true
@@ -506,8 +506,8 @@ class IdGenerationTest {
     /**
      * 標準のライブラリのクラスかを返す。
      *
-     * <p>パッケージの名前が {@value #STANDARD_PACKAGE_PREFIX} で始まるかで判定する。Java の実行環境は、このパッケージのクラスを標準のライブラリにだけ許し、
-     * アプリと他のライブラリには置かせないため。{@code javax.} は、他のライブラリも使うので含めない。
+     * <p>パッケージの名前が {@value #STANDARD_PACKAGE_PREFIX} で始まるかで判定する。Java の実行環境は、このパッケージにクラスを定義することを標準のライブラリにだけ許し、
+     * アプリと他のライブラリには許さないため。{@code javax.} は、他のライブラリも使うので含めない。
      *
      * @param owner 呼ぶ先のメソッドを持つクラス
      * @return 標準のライブラリのクラスなら true

@@ -95,9 +95,9 @@ class EntityIdModuleTest {
 
     @ParameterizedTest(name = "「{0}」")
     @ValueSource(strings = {"\"not-a-uuid\"", "\"\"", "123", "true"})
-    @DisplayName("UUID の文字列でない値は、値の形の例外で拒否する")
+    @DisplayName("UUID の文字列でない値は、値の形の誤りの例外で拒否する")
     void rejectsNonUuid(String json) {
-        // 操作と確認：値の形が違う例外になる（API では 500 でなく 400 の形のエラーにできる）
+        // 操作と確認：値の形の誤りの例外になる（API では 500 でなく 400 の形のエラーにできる）
         assertThatThrownBy(() -> mapper.readValue(json, SampleId.class)).isInstanceOf(InvalidFormatException.class);
     }
 
@@ -125,9 +125,9 @@ class EntityIdModuleTest {
 
     @ParameterizedTest(name = "「{0}」")
     @MethodSource("notCanonicalUuidTexts")
-    @DisplayName("36 文字の UUID の形でない文字列は、値の形の例外で拒否する")
+    @DisplayName("36 文字の UUID の形でない文字列は、値の形の誤りの例外で拒否する")
     void rejectsNonCanonicalUuidText(String json) {
-        // 操作と確認：UUID.fromString が受け付ける形も含めて、値の形が違う例外になる
+        // 操作と確認：UUID.fromString が受け付ける形も含めて、値の形の誤りの例外になる
         assertThatThrownBy(() -> mapper.readValue(json, SampleId.class)).isInstanceOf(InvalidFormatException.class);
     }
 
@@ -169,7 +169,7 @@ class EntityIdModuleTest {
      * 入力の型の不一致の例外で、値が文字列でないことを示していることを確認する。
      *
      * <ul>
-     *   <li>値の形の誤りの例外（入力の型の不一致の子の型）ではない
+     *   <li>値の形の誤りの例外（入力の型の不一致の例外のサブクラス）ではない
      *   <li>メッセージが、文字列ではないことを示し、UUID の文字列ではないとは書いていない
      * </ul>
      *

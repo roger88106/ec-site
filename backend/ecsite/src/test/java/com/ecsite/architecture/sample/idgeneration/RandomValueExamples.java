@@ -4,9 +4,9 @@ import java.security.SecureRandom;
 import java.util.function.DoubleSupplier;
 
 /**
- * 識別子と乱数の生成の検査の例：乱数の値だけを得る標準の static メソッドを呼ぶ例の入れ物（規則に合わない）
+ * 識別子と乱数の生成の検査の例：乱数の値を得るだけの標準の static メソッドを呼ぶ例をまとめるクラス（規則に合わない）
  *
- * <p>例は static の入れ子のクラスで、1 つのクラスに 1 つの形だけを書く。検査には入れ子のクラスだけを渡すので、入れ物のクラスは検査の対象にならない。
+ * <p>例は static の入れ子のクラスで、1 つのクラスに 1 つの形だけを書く。検査には入れ子のクラスだけを渡すので、例をまとめるクラスは検査の対象にならない。
  *
  * <p>構成の検査が違反を見つけられることを確認するための例であり、本番のコードではない。
  */
@@ -86,7 +86,7 @@ public final class RandomValueExamples {
         /**
          * 例の関数。
          *
-         * @return 種の値
+         * @return シード値
          */
         byte[] value() {
             return SecureRandom.getSeed(16);

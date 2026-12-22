@@ -13,9 +13,9 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 
 /**
- * 識別子と乱数の生成の検査の例：乱数の生成器を作らず、得ない例の入れ物（規則に合う）
+ * 識別子と乱数の生成の検査の例：乱数の生成器を直接作る・得る呼び出しがない例をまとめるクラス（規則に合う）
  *
- * <p>例は static の入れ子のクラスで、1 つのクラスに 1 つの場合を書く（同じ場合に当たる複数の呼び出しは、1 つのクラスにまとめる）。検査には入れ子のクラスだけを渡すので、入れ物のクラスは検査の対象にならない。
+ * <p>例は static の入れ子のクラスで、1 つのクラスに 1 つの場合を書く（同じ場合に当たる複数の呼び出しは、1 つのクラスにまとめる）。検査には入れ子のクラスだけを渡すので、例をまとめるクラスは検査の対象にならない。
  *
  * <p>構成の検査が規則に合う例を違反にしないことを確認するための例であり、本番のコードではない。
  */
@@ -105,9 +105,9 @@ public final class AllowedRandomExamples {
         }
 
         /**
-         * 例の関数。generateSeed(int) で種の値を得る。
+         * 例の関数。generateSeed(int) でシード値を得る。
          *
-         * @return 種の値
+         * @return シード値
          */
         byte[] generateSeed() {
             return random.generateSeed(16);
@@ -194,7 +194,7 @@ public final class AllowedRandomExamples {
         /**
          * 例の関数。乱数の型の配列を作る。
          *
-         * @return 空の要素の配列
+         * @return 要素が null の配列
          */
         Random[] array() {
             return new Random[3];

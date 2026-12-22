@@ -16,9 +16,9 @@ import java.util.random.RandomGenerator.SplittableGenerator;
 import java.util.random.RandomGeneratorFactory;
 
 /**
- * 識別子と乱数の生成の検査の例：乱数の生成器を返す標準のメソッドを呼ぶ例の入れ物（規則に合わない）
+ * 識別子と乱数の生成の検査の例：乱数の生成器を返す標準のメソッドを呼ぶ例をまとめるクラス（規則に合わない）
  *
- * <p>例は static の入れ子のクラスで、1 つのクラスに 1 つの形だけを書く。検査には入れ子のクラスだけを渡すので、入れ物のクラスは検査の対象にならない。
+ * <p>例は static の入れ子のクラスで、1 つのクラスに 1 つの形だけを書く。検査には入れ子のクラスだけを渡すので、例をまとめるクラスは検査の対象にならない。
  *
  * <p>構成の検査が違反を見つけられることを確認するための例であり、本番のコードではない。
  */
@@ -98,7 +98,7 @@ public final class RandomMethodExamples {
     }
 
     /**
-     * 識別子と乱数の生成の検査の例：提供者を指定する SecureRandom.getInstance("DRBG", "SUN") を呼ぶ（規則に合わない）
+     * 識別子と乱数の生成の検査の例：プロバイダーを指定する SecureRandom.getInstance("DRBG", "SUN") を呼ぶ（規則に合わない）
      */
     public static final class CallsSecureRandomGetInstanceWithProvider {
 
@@ -107,7 +107,7 @@ public final class RandomMethodExamples {
          *
          * @return 乱数
          * @throws NoSuchAlgorithmException アルゴリズムがない
-         * @throws NoSuchProviderException 提供者がない
+         * @throws NoSuchProviderException プロバイダーがない
          */
         SecureRandom create() throws NoSuchAlgorithmException, NoSuchProviderException {
             return SecureRandom.getInstance("DRBG", "SUN");
@@ -163,7 +163,7 @@ public final class RandomMethodExamples {
     }
 
     /**
-     * 識別子と乱数の生成の検査の例：下位の interface の RandomGenerator.SplittableGenerator.of(...) を呼ぶ（規則に合わない）
+     * 識別子と乱数の生成の検査の例：RandomGenerator を継承した interface の SplittableGenerator.of(...) を呼ぶ（規則に合わない）
      */
     public static final class CallsSplittableGeneratorOf {
 
@@ -178,7 +178,7 @@ public final class RandomMethodExamples {
     }
 
     /**
-     * 識別子と乱数の生成の検査の例：下位の interface の RandomGenerator.JumpableGenerator.of(...) を呼ぶ（規則に合わない）
+     * 識別子と乱数の生成の検査の例：RandomGenerator を継承した interface の JumpableGenerator.of(...) を呼ぶ（規則に合わない）
      */
     public static final class CallsJumpableGeneratorOf {
 

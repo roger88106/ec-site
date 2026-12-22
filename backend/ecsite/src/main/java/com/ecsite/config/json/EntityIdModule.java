@@ -124,7 +124,7 @@ class EntityIdModule extends SimpleModule {
      * UUID の文字列から、{@link EntityId} の実装を作る。
      *
      * <p>読むのは、{@link #UUID_TEXT_LENGTH} 文字の UUID の形（16 進数の桁をハイフンで区切った形。英字は大文字と小文字の両方）だけ。
-     * 値がオブジェクトか配列のときは、入力の型の不一致にする。
+     * 値がオブジェクトか配列のときは、入力の型の不一致の例外にする。
      */
     @RequiredArgsConstructor
     private static final class EntityIdDeserializer extends ValueDeserializer<Object> {

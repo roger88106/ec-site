@@ -341,7 +341,7 @@ describe('商品の編集', () => {
     expect(state.calls).toEqual(['PUT discontinue'])
   })
 
-  test('AC-33 C 側に表示されたことのない商品は、確認のダイアログで確定すると削除し、一覧に移る', async () => {
+  test('AC-33 店舗に表示されたことのない商品は、確認のダイアログで確定すると削除し、一覧に移る', async () => {
     const state = serveProduct(productDetail({ version: 3 }))
     const { user, router } = renderApp(PAGE_PATH)
 
@@ -354,7 +354,7 @@ describe('商品の編集', () => {
     expect(state.calls).toEqual(['DELETE version=3'])
   })
 
-  test('AC-33、269 削除できない商品には削除のボタンがなく、応答の削除できない理由（C 側に表示された）で販売終了を案内する', async () => {
+  test('AC-33、269 削除できない商品には削除のボタンがなく、応答の削除できない理由（店舗に表示された）で販売終了を案内する', async () => {
     serveProduct(
       productDetail({
         status: 'PUBLISHED',

@@ -335,7 +335,7 @@ describe('商品の編集', () => {
     await waitFor(() => expect(versions).toEqual([0, 1]))
   })
 
-  test('AC-71 C 側に表示されたことのない商品のバリアントは、確認のダイアログで確定すると、商品のバージョンを添えて削除する', async () => {
+  test('AC-71 店舗に表示されたことのない商品のバリアントは、確認のダイアログで確定すると、商品のバージョンを添えて削除する', async () => {
     const state = serveProduct(productDetail({ version: 5, variants: [variant()] }))
     const calls: string[] = []
     server.use(

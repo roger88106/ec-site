@@ -123,6 +123,16 @@ class TaxRateApiTest {
         }
 
         @Test
+        @DisplayName("税率を持たない税区分は、率が空になる")
+        void returnsEmptyWithoutRates() {
+            // 準備：登録しただけで、税率を持たない税区分
+            var id = commandService.createTaxCategory(new CreateTaxCategoryCommand("標準 " + UUID.randomUUID().toString().substring(0, 8)));
+
+            // 操作と確認：どの時点の率も空
+            assertThat(taxRateApi.rateAt(id, APR_2027)).isEmpty();
+        }
+
+        @Test
         @DisplayName("存在しない税区分は、率が空になる")
         void returnsEmptyForUnknownCategory() {
             // 操作と確認：登録していない ID の率は空

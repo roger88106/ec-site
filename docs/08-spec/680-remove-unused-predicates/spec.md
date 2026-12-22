@@ -180,7 +180,7 @@ S にしない理由は 2 つある。削除するテストと替えるテスト
   - 依存：なし
   - 範囲：`backend/ecsite/src/test/java/com/ecsite/module/catalog/domain/product/ProductActionsTest.java`
   - 確認方法：テストが通る。本番で使う static メソッドを一時的に壊す確認で、テストが失敗する
-- [ ] **T680-01-03** [テスト] 税区分のテストを一覧の確認に替え、税の公開の API の統合テストに、税率を持たない税区分のテストを加える。税区分のテストの補助メソッドは、時点の率を文字列で返すものを削除し、期間限定の前後の時点を確認するものを一覧の確認の補助メソッドに替える（DC-680-6、7）。
+- [x] **T680-01-03** [テスト] 税区分のテストを一覧の確認に替え、税の公開の API の統合テストに、税率を持たない税区分のテストを加える。税区分のテストの補助メソッドは、時点の率を文字列で返すものを削除し、期間限定の前後の時点を確認するものを一覧の確認の補助メソッドに替える（DC-680-6、7）。
   - 依存：なし
   - 範囲：`backend/ecsite/src/test/java/com/ecsite/module/tax/domain/taxcategory/TaxCategoryTest.java`、`backend/ecsite/src/integrationTest/java/com/ecsite/module/tax/api/TaxRateApiTest.java`
   - 確認方法：テストが通る。壊しての確認で、テストが失敗する。不要になった補助メソッドが残っていないか、全文検索で確認する

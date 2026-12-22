@@ -3,6 +3,7 @@ package com.ecsite.module.tax.domain.taxcategory;
 import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.module.tax.domain.TaxErrorCode;
 import com.ecsite.module.tax.domain.taxcategory.vo.TaxRateId;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import static com.ecsite.module.tax.domain.taxcategory.TestTaxRates.rate;
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * 税区分の単体テスト
@@ -320,8 +322,11 @@ class TaxCategoryTest {
             // 操作：基本の税率に終了を入れ、期間限定の税率と戻りの税率を追加する
             switchToLimitedTimeRate(category, base.id());
 
-            // 確認：切り替えの前後の各時点の税率
-            assertRatesAroundLimitedTime(category);
+            // 確認：基本の税率（〜2027-04-01）、期間限定の税率（2027-04-01〜2028-04-01）、基本の税率（2028-04-01〜）の一覧になる
+            assertRates(category,
+                    tuple(BASE_RATE, null, APR_2027),
+                    tuple(LIMITED_RATE, APR_2027, APR_2028),
+                    tuple(BASE_RATE, APR_2028, null));
         }
 
         @Test
@@ -473,8 +478,10 @@ class TaxCategoryTest {
                     draft(started.id(), "10", null, APR_2027),
                     draft(following.id(), "8", APR_2027, null)), NOW);
 
-            // 確認：2027-04-01 から後の税率になる
-            assertThat(rateAt(category, APR_2027)).isEqualTo("8");
+            // 確認：10%（〜2027-04-01）、8%（2027-04-01〜）の一覧になる
+            assertRates(category,
+                    tuple("10", null, APR_2027),
+                    tuple("8", APR_2027, null));
         }
 
         @Test
@@ -488,8 +495,8 @@ class TaxCategoryTest {
             // 操作：開始済みの税率の終了を空白にし、後の税率を削除する
             category.replaceRates(List.of(draft(started.id(), "10", null, null)), NOW);
 
-            // 確認：2028-04-01 も開始済みの税率のまま
-            assertThat(rateAt(category, APR_2028)).isEqualTo("10");
+            // 確認：10%（開始・終了とも空白）だけの一覧になる
+            assertRates(category, tuple("10", null, null));
         }
 
         @Test
@@ -587,9 +594,10 @@ class TaxCategoryTest {
                     draft(started.id(), "10", null, APR_2028),
                     draft(future.id(), "12", APR_2028, null)), NOW);
 
-            // 確認：2028-04-01 の前は開始済みの税率、2028-04-01 から変えた率
-            assertThat(rateAt(category, APR_2027)).isEqualTo("10");
-            assertThat(rateAt(category, APR_2028)).isEqualTo("12");
+            // 確認：10%（〜2028-04-01）、12%（2028-04-01〜）の一覧になる
+            assertRates(category,
+                    tuple("10", null, APR_2028),
+                    tuple("12", APR_2028, null));
         }
 
         @Test
@@ -691,34 +699,23 @@ class TaxCategoryTest {
     // ============================== 確認の補助 ==============================
 
     /**
-     * 期間限定の税率に切り替えた税区分の、各時点の税率を確認する。
+     * 税区分の税率の一覧が、期待する率と適用期間の並びであることを確認する。
      *
      * <p>確認すること：
      * <ul>
-     *   <li>2027-03-31 23:59 は基本の税率</li>
-     *   <li>2027-04-01 00:00 は期間限定の税率</li>
-     *   <li>2028-03-31 23:59 は期間限定の税率</li>
-     *   <li>2028-04-01 00:00 は基本の税率</li>
+     *   <li>税率の件数と並び順（開始の古い順）が期待と同じ</li>
+     *   <li>各税率の率（%）、適用の開始、適用の終了が期待と同じ（空白は null）</li>
      * </ul>
      *
      * @param category 確認する税区分
+     * @param expected 期待する税率（率、開始、終了の順の tuple）
      */
-    private static void assertRatesAroundLimitedTime(TaxCategory category) {
-        assertThat(rateAt(category, APR_2027.minus(ONE_MINUTE))).isEqualTo(BASE_RATE);
-        assertThat(rateAt(category, APR_2027)).isEqualTo(LIMITED_RATE);
-        assertThat(rateAt(category, APR_2028.minus(ONE_MINUTE))).isEqualTo(LIMITED_RATE);
-        assertThat(rateAt(category, APR_2028)).isEqualTo(BASE_RATE);
-    }
-
-    /**
-     * 指定した時点の率を、比べやすい文字列（例：10）で返す。
-     *
-     * @param category 税区分
-     * @param at       時点
-     * @return 率（%）
-     */
-    private static String rateAt(TaxCategory category, Instant at) {
-        return category.rateAt(at).orElseThrow().ratePercent().value().toPlainString();
+    private static void assertRates(TaxCategory category, Tuple... expected) {
+        assertThat(category.rates()).extracting(
+                        r -> r.ratePercent().value().toPlainString(),
+                        r -> r.period().effectiveFrom(),
+                        r -> r.period().effectiveTo())
+                .containsExactly(expected);
     }
 
     // ============================== 準備の補助 ==============================

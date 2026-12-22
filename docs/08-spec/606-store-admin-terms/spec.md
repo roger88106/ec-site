@@ -169,10 +169,11 @@
   - 範囲：`docs/03-機能仕様/`
   - 確認方法：`doc-refs`、`ja-text`、`node scripts/ci/spec/ac-check.mjs`
   - 結果：機能仕様の 7 つの文書の語を置き換え、見出し 2 つと、設計書からの参照 1 つを修正した。用語集の「認証」の節に 4 語を加えた（後の「権限」の行が「管理 API」の語を使うため、その前に置いた）。AC の表は `ac-check.mjs --write` で再作成した。本文は、要点をもとにサブエージェントが書いた
-- [ ] **T606-01-05** OpenAPI の description の語を置き換える（DC-606-2）。
+- [x] **T606-01-05** OpenAPI の description の語を置き換える（DC-606-2）。
   - 依存：T606-01-02
   - 範囲：`api/openapi/store.yaml`、`api/openapi/admin.yaml`
   - 確認方法：description の他に差分がないことを見る。`node scripts/ci/config/role-permissions.mjs` と、両方のフロントの型の検査（yaml から型を生成する）が通る
+  - 結果：description の 7 行だけを変えた。冒頭の説明は「消費者向けの店舗 API」「運営者向けの管理 API」にした。両方のフロントの型の検査と `role-permissions.mjs` が通った
 - [ ] **T606-01-06** バックエンドの本番コードのコメントと Javadoc を置き換え、Controller の Javadoc を決まった形に合わせる（DC-606-2、DC-606-4）。
   - 依存：T606-01-02
   - 範囲：`backend/ecsite/src/main/java`

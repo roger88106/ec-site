@@ -99,7 +99,7 @@ spec 554 は、識別子を種類ごとの型にし、識別子と乱数を注�
 | `ThreadLocalRandom.current()`、`ThreadLocalRandom::current` | (b) |
 | `SecureRandom.getInstance("SHA1PRNG")`、`SecureRandom.getInstanceStrong()` | (b) |
 | `SecureRandom.getInstance("DRBG", "SUN")`（提供者を指定する形） | (b) |
-| `SecureRandom.getInstance("DRBG", DRBGParameters.instantiation(...))`（パラメーターを渡す形） | (b) |
+| `SecureRandom.getInstance("DRBG", DrbgParameters.instantiation(...))`（パラメーターを渡す形） | (b) |
 | `RandomGenerator.getDefault()`、`RandomGenerator.of("L64X128MixRandom")` | (b) |
 | `RandomGenerator.SplittableGenerator.of(...)`、`RandomGenerator.JumpableGenerator.of(...)`（下位の interface の `of`） | (b) |
 | `RandomGeneratorFactory.of("L64X128MixRandom").create()`（ファクトリーの `create`） | (b) |
@@ -225,7 +225,7 @@ spec 554 は、識別子を種類ごとの型にし、識別子と乱数を注�
   - 依存：なし
   - 範囲：この spec の 2 つの表
   - 確認方法：レビュー役が挙げた例が、2 つの表に載っている。載せない例は、理由を表の下に残している
-- [ ] **T637-01-05** [テスト] 乱数の検査の例のクラス（表の全ての例）と、例を確認するテストを書き、レッドを確認する（DC-637-5、DC-637-6、DC-637-7）。テストが根拠にする規則として、バックエンドの書き方の「識別子と乱数は注入する」の乱数の箇条（決定 5 の前半）を先に書く。
+- [x] **T637-01-05** [テスト] 乱数の検査の例のクラス（表の全ての例）と、例を確認するテストを書き、レッドを確認する（DC-637-5、DC-637-6、DC-637-7）。テストが根拠にする規則として、バックエンドの書き方の「識別子と乱数は注入する」の乱数の箇条（決定 5 の前半）を先に書く。
   - 依存：T637-01-04
   - 範囲：`IdGenerationTest`、検査の例、`docs/05-開発規則/backend-coding.md`
   - 確認方法：今の検査で、新しく加えた検出すべき例が違反にならず、テストが失敗する。同じ節の確認方法の行が、書き換えた規則と検査に合うかを照合する

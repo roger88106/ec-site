@@ -1,5 +1,6 @@
 package com.ecsite.architecture;
 
+import com.ecsite.architecture.sample.idgeneration.AllowedRandomExamples;
 import com.ecsite.architecture.sample.idgeneration.CallsRandomUuid;
 import com.ecsite.architecture.sample.idgeneration.CallsRandomUuidReference;
 import com.ecsite.architecture.sample.idgeneration.CreatesRandom;
@@ -13,6 +14,9 @@ import com.ecsite.architecture.sample.idgeneration.ExampleEventIdWithOtherMethod
 import com.ecsite.architecture.sample.idgeneration.ExampleIdGenerator;
 import com.ecsite.architecture.sample.idgeneration.ExampleRandomConfig;
 import com.ecsite.architecture.sample.idgeneration.InjectsIdGeneration;
+import com.ecsite.architecture.sample.idgeneration.RandomConstructorExamples;
+import com.ecsite.architecture.sample.idgeneration.RandomMethodExamples;
+import com.ecsite.architecture.sample.idgeneration.RandomValueExamples;
 import com.ecsite.support.ProductionClasses;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -195,10 +199,54 @@ class IdGenerationTest {
             assertThat(randomRule(RANDOM_CONFIG).evaluate(examples).hasViolation()).isTrue();
         }
 
+        @ParameterizedTest(name = "「{0}」")
+        @MethodSource("com.ecsite.architecture.IdGenerationTest#randomMethodExamples")
+        @DisplayName("規則は、戻り値が乱数の型である標準のメソッドを呼ぶ例に当たる")
+        void ruleMatchesRandomMethod(Class<?> example) {
+            // 準備：戻り値が乱数の型である標準のメソッドを呼ぶ例
+            JavaClasses examples = new ClassFileImporter().importClasses(example);
+
+            // 操作と確認：違反になる
+            assertThat(randomRule(RANDOM_CONFIG).evaluate(examples).hasViolation()).isTrue();
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @MethodSource("com.ecsite.architecture.IdGenerationTest#randomValueExamples")
+        @DisplayName("規則は、乱数の値を得るだけの標準の static メソッドを呼ぶ例に当たる")
+        void ruleMatchesRandomValue(Class<?> example) {
+            // 準備：乱数の値を得るだけの標準の static メソッドを呼ぶ例
+            JavaClasses examples = new ClassFileImporter().importClasses(example);
+
+            // 操作と確認：違反になる
+            assertThat(randomRule(RANDOM_CONFIG).evaluate(examples).hasViolation()).isTrue();
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @MethodSource("com.ecsite.architecture.IdGenerationTest#allowedRandomExamples")
+        @DisplayName("規則は、乱数の生成器を作らず得ない例には当たらない")
+        void ruleDoesNotMatchAllowedRandom(Class<?> example) {
+            // 準備：乱数の生成器を作らず、得ない例
+            JavaClasses examples = new ClassFileImporter().importClasses(example);
+
+            // 操作と確認：違反にならない
+            assertThat(randomRule(RANDOM_CONFIG).evaluate(examples).hasViolation()).isFalse();
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @MethodSource("com.ecsite.architecture.IdGenerationTest#listedClassInnerExamples")
+        @DisplayName("規則は、例外の一覧のクラスの内部クラスには当たる")
+        void ruleMatchesInnerClassOfListedClass(Class<?> example) {
+            // 準備：乱数の Bean の設定に見立てた例の、内部クラスか匿名クラス（そのクラスだけを渡すので、見立てのクラスの中の呼び出しは確認しない）
+            JavaClasses examples = new ClassFileImporter().importClasses(example);
+
+            // 操作と確認：見立てのクラスを例外の一覧に入れた規則でも、違反になる
+            assertThat(randomRule(ExampleRandomConfig.class.getName()).evaluate(examples).hasViolation()).isTrue();
+        }
+
         @Test
         @DisplayName("規則は、例外の一覧のクラスには当たらない")
         void ruleDoesNotMatchListedClass() {
-            // 準備：乱数の Bean の設定に見立てた例（規則の対象を 0 件にしないため、規則に合う例も加える）
+            // 準備：乱数の Bean の設定に見立てた例。クラスの中と中のラムダの中で乱数を作る（規則の対象を 0 件にしないため、規則に合う例も加える）
             JavaClasses examples = new ClassFileImporter().importClasses(ExampleRandomConfig.class, InjectsIdGeneration.class);
 
             // 操作と確認：例を例外の一覧に入れた規則では、違反にならない
@@ -232,6 +280,10 @@ class IdGenerationTest {
     /**
      * 乱数を直接作る例を返す。
      *
+     * <p>検査に渡すのは、各例のクラスだけである。アプリで定義した乱数の型を作る例（{@code new MyRandom()}・{@code new MyGen()}）は作る側の
+     * {@code new} を、{@code MyRandom} そのものはコンストラクターの中の {@code super()} を確認する。匿名のサブクラスの例は、匿名のクラスを作る
+     * {@code new} を確認する（匿名のクラスの中の {@code super()} は確認しない）。
+     *
      * @return 例のクラス（作り方の名前を付ける）
      */
     static Stream<Named<Class<?>>> randomExamples() {
@@ -241,7 +293,88 @@ class IdGenerationTest {
                 Named.of("SecureRandom::new", CreatesSecureRandomReference.class),
                 Named.of("new Random()", CreatesRandom.class),
                 Named.of("new Random(long)", CreatesRandomWithSeed.class),
-                Named.of("Random::new", CreatesRandomReference.class));
+                Named.of("Random::new", CreatesRandomReference.class),
+                Named.of("new SplittableRandom()", RandomConstructorExamples.CreatesSplittableRandom.class),
+                Named.of("new SplittableRandom(long)", RandomConstructorExamples.CreatesSplittableRandomWithSeed.class),
+                Named.of("SplittableRandom::new", RandomConstructorExamples.CreatesSplittableRandomReference.class),
+                Named.of("new MyRandom()（Random を継承）", RandomConstructorExamples.CreatesMyRandom.class),
+                Named.of("new MyGen()（RandomGenerator を実装）", RandomConstructorExamples.CreatesMyGen.class),
+                Named.of("MyRandom のコンストラクターの super()", RandomConstructorExamples.MyRandom.class),
+                Named.of("匿名のサブクラス new Random() { ... }", RandomConstructorExamples.CreatesAnonymousRandom.class));
+    }
+
+    /**
+     * 戻り値が乱数の型である標準のメソッドを呼ぶ例を返す。
+     *
+     * @return 例のクラス（呼び方の名前を付ける）
+     */
+    static Stream<Named<Class<?>>> randomMethodExamples() {
+        return Stream.of(
+                Named.of("ThreadLocalRandom.current()", RandomMethodExamples.CallsThreadLocalRandomCurrent.class),
+                Named.of("ThreadLocalRandom::current", RandomMethodExamples.CallsThreadLocalRandomCurrentReference.class),
+                Named.of("SecureRandom.getInstance(\"SHA1PRNG\")", RandomMethodExamples.CallsSecureRandomGetInstance.class),
+                Named.of("SecureRandom.getInstanceStrong()", RandomMethodExamples.CallsSecureRandomGetInstanceStrong.class),
+                Named.of("SecureRandom.getInstance(\"DRBG\", \"SUN\")", RandomMethodExamples.CallsSecureRandomGetInstanceWithProvider.class),
+                Named.of("SecureRandom.getInstance(\"DRBG\", DrbgParameters.instantiation(...))",
+                        RandomMethodExamples.CallsSecureRandomGetInstanceWithParameters.class),
+                Named.of("RandomGenerator.getDefault()", RandomMethodExamples.CallsRandomGeneratorGetDefault.class),
+                Named.of("RandomGenerator.of(\"L64X128MixRandom\")", RandomMethodExamples.CallsRandomGeneratorOf.class),
+                Named.of("RandomGenerator.SplittableGenerator.of(...)", RandomMethodExamples.CallsSplittableGeneratorOf.class),
+                Named.of("RandomGenerator.JumpableGenerator.of(...)", RandomMethodExamples.CallsJumpableGeneratorOf.class),
+                Named.of("RandomGeneratorFactory.of(\"L64X128MixRandom\").create()", RandomMethodExamples.CallsFactoryOfCreate.class),
+                Named.of("RandomGeneratorFactory.getDefault().create()", RandomMethodExamples.CallsFactoryGetDefaultCreate.class),
+                Named.of("factory.create(long)", RandomMethodExamples.CallsFactoryCreateWithSeed.class),
+                Named.of("RandomGeneratorFactory::create", RandomMethodExamples.CallsFactoryCreateReference.class),
+                Named.of("Random.from(generator)", RandomMethodExamples.CallsRandomFrom.class),
+                Named.of("注入した SplittableRandom の split()", RandomMethodExamples.CallsSplit.class),
+                Named.of("注入した JumpableGenerator の copy()", RandomMethodExamples.CallsJumpableCopy.class),
+                Named.of("注入した JumpableGenerator の copyAndJump()", RandomMethodExamples.CallsJumpableCopyAndJump.class),
+                Named.of("注入した LeapableGenerator の copyAndLeap()", RandomMethodExamples.CallsLeapableCopyAndLeap.class));
+    }
+
+    /**
+     * 乱数の値を得るだけの標準の static メソッドを呼ぶ例を返す。
+     *
+     * @return 例のクラス（呼び方の名前を付ける）
+     */
+    static Stream<Named<Class<?>>> randomValueExamples() {
+        return Stream.of(
+                Named.of("Math.random()", RandomValueExamples.CallsMathRandom.class),
+                Named.of("StrictMath.random()", RandomValueExamples.CallsStrictMathRandom.class),
+                Named.of("Math::random", RandomValueExamples.CallsMathRandomReference.class),
+                Named.of("StrictMath::random", RandomValueExamples.CallsStrictMathRandomReference.class),
+                Named.of("SecureRandom.getSeed(int)", RandomValueExamples.CallsSecureRandomGetSeed.class));
+    }
+
+    /**
+     * 乱数の Bean の設定に見立てた例の、内部クラスと匿名クラスを返す。
+     *
+     * @return 例のクラス（場所の名前を付ける）
+     */
+    static Stream<Named<Class<?>>> listedClassInnerExamples() {
+        return Stream.of(
+                Named.of("設定のクラスの内部クラスの中の new SecureRandom()", ExampleRandomConfig.Inner.class),
+                Named.of("設定のクラスの匿名クラスの中の new SecureRandom()", ExampleRandomConfig.ANONYMOUS.getClass()));
+    }
+
+    /**
+     * 乱数の生成器を作らず、得ない例を返す。
+     *
+     * <p>アプリのクラスの getter を呼ぶ例は、呼ぶ側のクラスだけを検査に渡す（getter を持つクラスは渡さない）。
+     *
+     * @return 例のクラス（場合の名前を付ける）
+     */
+    static Stream<Named<Class<?>>> allowedRandomExamples() {
+        return Stream.of(
+                Named.of("注入した生成器の nextInt(bound)・nextLong()・ints()・nextBytes(byte[])", AllowedRandomExamples.GetsValuesFromInjectedGenerator.class),
+                Named.of("注入した SecureRandom の generateSeed(int)・setSeed(long)・reseed()", AllowedRandomExamples.UsesInjectedSecureRandom.class),
+                Named.of("乱数の型を引数・項目の型として受け取るだけ", AllowedRandomExamples.ReceivesGenerator.class),
+                Named.of("RandomGenerator.class、instanceof、キャスト、new Random[3]", AllowedRandomExamples.RefersToRandomType.class),
+                Named.of("RandomGeneratorFactory.of(...)・getDefault()・all()・name()", AllowedRandomExamples.InspectsFactory.class),
+                Named.of("Collections.shuffle(list, random)・new BigInteger(bits, random)", AllowedRandomExamples.PassesInjectedGenerator.class),
+                Named.of("Collections.shuffle(List)", AllowedRandomExamples.ShufflesWithSharedRandom.class),
+                Named.of("KeyGenerator.getInstance(\"AES\").generateKey()", AllowedRandomExamples.GeneratesKey.class),
+                Named.of("アプリのクラスの、注入した生成器を返す getter", AllowedRandomExamples.CallsAppGetter.class));
     }
 
     // ============================== 規則の補助 ==============================

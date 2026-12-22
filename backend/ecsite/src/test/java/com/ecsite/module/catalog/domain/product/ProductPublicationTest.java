@@ -89,19 +89,6 @@ class ProductPublicationTest {
         }
 
         @Test
-        @DisplayName("AC-29 公開すると、C 側に表示される")
-        void becomesVisible() {
-            // 準備：バリアントを持つ非公開の商品
-            var product = productWithVariant();
-
-            // 操作：公開する
-            product.publish(NOW);
-
-            // 確認：公開した時刻に表示される
-            assertThat(product.isVisibleAt(NOW)).isTrue();
-        }
-
-        @Test
         @DisplayName("AC-54 公開すると、公開した時刻が初回表示日時になる")
         void recordsFirstShownAt() {
             // 準備：バリアントを持つ非公開の商品
@@ -251,19 +238,6 @@ class ProductPublicationTest {
         }
 
         @Test
-        @DisplayName("AC-30 非公開にすると、C 側に表示されない")
-        void becomesInvisible() {
-            // 準備：公開中の商品
-            var product = publishedProduct();
-
-            // 操作：翌日に非公開にする
-            product.unpublish(NOW.plus(ONE_DAY));
-
-            // 確認：非公開にした時刻に表示されない
-            assertThat(product.isVisibleAt(NOW.plus(ONE_DAY))).isFalse();
-        }
-
-        @Test
         @DisplayName("非公開にすると、非公開のイベントが登録される")
         void registersUnpublishedEvent() {
             // 準備：公開中の商品（公開のイベントは捨てる）
@@ -331,19 +305,6 @@ class ProductPublicationTest {
 
             // 確認：販売終了
             assertThat(product.status()).isEqualTo(PublicationStatus.DISCONTINUED);
-        }
-
-        @Test
-        @DisplayName("AC-32 販売終了の商品は、C 側に表示されない")
-        void becomesInvisible() {
-            // 準備：公開中の商品
-            var product = publishedProduct();
-
-            // 操作：販売終了にする
-            product.discontinue(NOW);
-
-            // 確認：表示されない
-            assertThat(product.isVisibleAt(NOW)).isFalse();
         }
 
         @Test
@@ -480,32 +441,6 @@ class ProductPublicationTest {
 
             // 確認：初回表示日時が公開開始日時
             assertThat(product.firstShownAt()).isEqualTo(TOMORROW);
-        }
-
-        @Test
-        @DisplayName("公開開始日時が未来なら、公開しても開始日時までは表示されない")
-        void isInvisibleUntilPublishStart() {
-            // 準備：公開開始日時が明日の商品
-            var product = productWithPeriod(PublicationPeriod.of(TOMORROW, null));
-
-            // 操作：今日公開する
-            product.publish(NOW);
-
-            // 確認：今日は表示されない
-            assertThat(product.isVisibleAt(NOW)).isFalse();
-        }
-
-        @Test
-        @DisplayName("公開開始日時が未来の商品を公開すると、公開開始日時から表示される")
-        void isVisibleFromPublishStart() {
-            // 準備：公開開始日時が明日の商品
-            var product = productWithPeriod(PublicationPeriod.of(TOMORROW, null));
-
-            // 操作：今日公開する
-            product.publish(NOW);
-
-            // 確認：公開開始日時には表示される
-            assertThat(product.isVisibleAt(TOMORROW)).isTrue();
         }
 
         @Test
@@ -653,48 +588,6 @@ class ProductPublicationTest {
         void acceptsEndAfterStart() {
             // 操作と確認：1 秒後の終了日時を受け付ける
             assertThatCode(() -> PublicationPeriod.of(NOW, NOW.plusSeconds(1))).doesNotThrowAnyException();
-        }
-
-        @Test
-        @DisplayName("AC-35 公開中でも、開始日時より前は C 側に表示されない")
-        void isInvisibleBeforeStart() {
-            // 準備：明日から 2 日後までの期間で公開した商品
-            var product = publishedWithin(TOMORROW, NOW.plus(ONE_DAY.multipliedBy(2)));
-
-            // 操作と確認：開始日時の 1 秒前は表示されない
-            assertThat(product.isVisibleAt(TOMORROW.minusSeconds(1))).isFalse();
-        }
-
-        @Test
-        @DisplayName("AC-35 開始日時ちょうどから C 側に表示される")
-        void isVisibleFromStart() {
-            // 準備：明日から 2 日後までの期間で公開した商品
-            var product = publishedWithin(TOMORROW, NOW.plus(ONE_DAY.multipliedBy(2)));
-
-            // 操作と確認：開始日時に表示される
-            assertThat(product.isVisibleAt(TOMORROW)).isTrue();
-        }
-
-        @Test
-        @DisplayName("AC-35 終了日時の直前まで C 側に表示される")
-        void isVisibleUntilJustBeforeEnd() {
-            // 準備：明日から 2 日後までの期間で公開した商品
-            var end = NOW.plus(ONE_DAY.multipliedBy(2));
-            var product = publishedWithin(TOMORROW, end);
-
-            // 操作と確認：終了日時の 1 秒前は表示される
-            assertThat(product.isVisibleAt(end.minusSeconds(1))).isTrue();
-        }
-
-        @Test
-        @DisplayName("AC-35 公開中でも、終了日時ちょうどから C 側に表示されない")
-        void isInvisibleFromEnd() {
-            // 準備：明日から 2 日後までの期間で公開した商品
-            var end = NOW.plus(ONE_DAY.multipliedBy(2));
-            var product = publishedWithin(TOMORROW, end);
-
-            // 操作と確認：終了日時に表示されない
-            assertThat(product.isVisibleAt(end)).isFalse();
         }
 
         @Test
@@ -915,20 +808,6 @@ class ProductPublicationTest {
         var product = productWithVariant();
         product.publish(NOW);
         product.pullEvents();
-        return product;
-    }
-
-    /**
-     * 公開期間を設定してから、今日公開した商品を作る。
-     *
-     * @param start 公開開始日時
-     * @param end   公開終了日時
-     * @return 公開中の商品
-     */
-    private Product publishedWithin(Instant start, Instant end) {
-        var product = productWithVariant();
-        product.changePublicationPeriod(PublicationPeriod.of(start, end), NOW);
-        product.publish(NOW);
         return product;
     }
 }

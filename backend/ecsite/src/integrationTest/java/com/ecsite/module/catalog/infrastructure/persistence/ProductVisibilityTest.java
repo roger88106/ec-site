@@ -14,16 +14,19 @@ import org.jooq.DSLContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.ecsite.jooq.catalog.Tables.PRODUCT;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,8 +34,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * C 側に表示される条件の統合テスト
  *
- * <p>条件はドメイン（{@link Product#isVisibleAt}）と SQL（{@link ProductVisibility}）の 2 か所にある。
- * そこで、公開状態と公開期間の全ての組み合わせで、両者が一致することを確認する。テストごとにロールバックする。
+ * <p>条件は SQL（{@link ProductVisibility}）の 1 か所にある。
+ * そこで、公開状態と公開期間の全ての組み合わせで、期待する結果を直接書いて確認する。テストごとにロールバックする。
  */
 @IntegrationTest
 @Transactional
@@ -52,6 +55,23 @@ class ProductVisibilityTest {
      */
     private static final Duration ONE_DAY = Duration.ofDays(1);
 
+    /**
+     * 1 マイクロ秒
+     *
+     * <p>DB が持つ時刻の最小の単位。公開期間の境界から最小の単位だけずらした時刻を作るのに使う。
+     */
+    private static final Duration ONE_MICROSECOND = Duration.of(1, ChronoUnit.MICROS);
+
+    /**
+     * 現在より過去の時刻
+     */
+    private static final Instant PAST = NOW.minus(ONE_DAY);
+
+    /**
+     * 現在より未来の時刻
+     */
+    private static final Instant FUTURE = NOW.plus(ONE_DAY);
+
     // ============================== Bean ==============================
 
     @Autowired
@@ -66,47 +86,97 @@ class ProductVisibilityTest {
     // ============================== テスト ==============================
 
     @Nested
-    @DisplayName("ドメインと SQL の一致")
-    class DomainAndSql {
+    @DisplayName("表示条件の組み合わせ")
+    class VisibilityCombinations {
 
-        @Test
-        @DisplayName("BR-2 公開状態と公開期間の全ての組み合わせで、ドメインの判定と SQL の条件が一致する")
-        void domainAndSqlAgree() {
-            // 準備：公開状態ごとに、開始・終了（なし、過去、現在ちょうど、未来）の組み合わせの商品を保存する。開始が終了以後の組み合わせは除く
-            var past = NOW.minus(ONE_DAY);
-            var future = NOW.plus(ONE_DAY);
-            Instant[] points = {null, past, NOW, future};
-            var products = new ArrayList<Product>();
-            int sequence = 0;
-            for (var status : PublicationStatus.values()) {
-                for (var start : points) {
-                    for (var end : points) {
-                        if (start != null && end != null && !start.isBefore(end)) {
-                            continue;
-                        }
-                        var product = restored(++sequence, status, PublicationPeriod.of(start, end));
-                        repository.add(product);
-                        products.add(product);
-                    }
-                }
+        @ParameterizedTest(name = "「{0}」")
+        @MethodSource("cases")
+        @DisplayName("BR-2 公開中で公開期間内の商品だけが表示される")
+        void visibleOnlyWhenPublishedWithinPeriod(String name, PublicationStatus status, Instant start, Instant end,
+                                                  boolean expectedVisible) {
+            // 準備：公開状態と公開期間を指定した商品を保存する
+            var product = restored(1, status, PublicationPeriod.of(start, end));
+            repository.add(product);
+
+            // 操作と確認：SQL の条件で表示されるかが、期待どおりである
+            assertThat(visibleIds(product.id().value())).hasSize(expectedVisible ? 1 : 0);
+        }
+
+        /**
+         * 公開状態と公開期間の組み合わせと、期待する表示の結果
+         *
+         * <p>公開状態は 3 つ、開始と終了はそれぞれ なし・過去・現在ちょうど・未来。開始が終了以後の組み合わせは除く。
+         *
+         * @return 場合の名前、公開状態、開始、終了、表示されるか
+         */
+        static Stream<Arguments> cases() {
+            return Stream.of(
+                    row(PublicationStatus.UNPUBLISHED, null, null, false),
+                    row(PublicationStatus.UNPUBLISHED, null, PAST, false),
+                    row(PublicationStatus.UNPUBLISHED, null, NOW, false),
+                    row(PublicationStatus.UNPUBLISHED, null, FUTURE, false),
+                    row(PublicationStatus.UNPUBLISHED, PAST, null, false),
+                    row(PublicationStatus.UNPUBLISHED, PAST, NOW, false),
+                    row(PublicationStatus.UNPUBLISHED, PAST, FUTURE, false),
+                    row(PublicationStatus.UNPUBLISHED, NOW, null, false),
+                    row(PublicationStatus.UNPUBLISHED, NOW, FUTURE, false),
+                    row(PublicationStatus.UNPUBLISHED, FUTURE, null, false),
+                    row(PublicationStatus.PUBLISHED, null, null, true),
+                    row(PublicationStatus.PUBLISHED, null, PAST, false),
+                    row(PublicationStatus.PUBLISHED, null, NOW, false),
+                    row(PublicationStatus.PUBLISHED, null, FUTURE, true),
+                    row(PublicationStatus.PUBLISHED, PAST, null, true),
+                    row(PublicationStatus.PUBLISHED, PAST, NOW, false),
+                    row(PublicationStatus.PUBLISHED, PAST, FUTURE, true),
+                    row(PublicationStatus.PUBLISHED, NOW, null, true),
+                    row(PublicationStatus.PUBLISHED, NOW, FUTURE, true),
+                    row(PublicationStatus.PUBLISHED, FUTURE, null, false),
+                    row(PublicationStatus.DISCONTINUED, null, null, false),
+                    row(PublicationStatus.DISCONTINUED, null, PAST, false),
+                    row(PublicationStatus.DISCONTINUED, null, NOW, false),
+                    row(PublicationStatus.DISCONTINUED, null, FUTURE, false),
+                    row(PublicationStatus.DISCONTINUED, PAST, null, false),
+                    row(PublicationStatus.DISCONTINUED, PAST, NOW, false),
+                    row(PublicationStatus.DISCONTINUED, PAST, FUTURE, false),
+                    row(PublicationStatus.DISCONTINUED, NOW, null, false),
+                    row(PublicationStatus.DISCONTINUED, NOW, FUTURE, false),
+                    row(PublicationStatus.DISCONTINUED, FUTURE, null, false)
+            );
+        }
+
+        /**
+         * 場合の名前と引数の組を作る。
+         *
+         * @param status          公開状態
+         * @param start           公開開始日時
+         * @param end             公開終了日時
+         * @param expectedVisible 表示されるか
+         * @return 引数の組
+         */
+        private static Arguments row(PublicationStatus status, Instant start, Instant end, boolean expectedVisible) {
+            var statusLabel = switch (status) {
+                case UNPUBLISHED -> "非公開";
+                case PUBLISHED -> "公開";
+                case DISCONTINUED -> "販売終了";
+            };
+            return Arguments.of(statusLabel + "、開始" + label(start) + "、終了" + label(end) + "："
+                    + (expectedVisible ? "表示する" : "表示しない"), status, start, end, expectedVisible);
+        }
+
+        /**
+         * 時刻の呼び名を返す。
+         *
+         * @param instant 時刻
+         * @return 呼び名
+         */
+        private static String label(Instant instant) {
+            if (instant == null) {
+                return "なし";
             }
-
-            // 操作：ドメインの判定と SQL の条件で、それぞれ表示される商品を求める
-            var visibleByDomain = products.stream()
-                    .filter(product -> product.isVisibleAt(NOW))
-                    .map(product -> product.id().value())
-                    .collect(Collectors.toSet());
-            Set<UUID> visibleBySql = dsl.select(PRODUCT.ID)
-                    .from(PRODUCT)
-                    .where(PRODUCT.ID.in(products.stream().map(product -> product.id().value()).toList()))
-                    .and(ProductVisibility.visibleAt(NOW))
-                    .fetchSet(PRODUCT.ID);
-
-            // 確認（前提）：組み合わせに、表示されるものとされないものの両方が含まれている
-            assertThat(visibleByDomain).isNotEmpty().hasSizeLessThan(products.size());
-
-            // 確認：両者が一致する
-            assertThat(visibleBySql).isEqualTo(visibleByDomain);
+            if (instant.equals(PAST)) {
+                return "過去";
+            }
+            return instant.equals(NOW) ? "現在ちょうど" : "未来";
         }
     }
 
@@ -134,6 +204,30 @@ class ProductVisibilityTest {
 
             // 操作と確認：SQL の条件で表示されない
             assertThat(visibleIds(endsNow.id().value())).isEmpty();
+        }
+
+        @Test
+        @DisplayName("BR-2 公開開始日時が現在の 1 マイクロ秒後なら表示されない")
+        void invisibleJustBeforePublishStart() {
+            // 準備：公開開始日時が現在の 1 マイクロ秒後の、公開中の商品
+            var startsJustAfterNow = restored(3, PublicationStatus.PUBLISHED,
+                    PublicationPeriod.of(NOW.plus(ONE_MICROSECOND), null));
+            repository.add(startsJustAfterNow);
+
+            // 操作と確認：SQL の条件で表示されない
+            assertThat(visibleIds(startsJustAfterNow.id().value())).isEmpty();
+        }
+
+        @Test
+        @DisplayName("BR-2 公開終了日時が現在の 1 マイクロ秒後なら表示される")
+        void visibleJustBeforePublishEnd() {
+            // 準備：公開終了日時が現在の 1 マイクロ秒後の、公開中の商品
+            var endsJustAfterNow = restored(4, PublicationStatus.PUBLISHED,
+                    PublicationPeriod.of(null, NOW.plus(ONE_MICROSECOND)));
+            repository.add(endsJustAfterNow);
+
+            // 操作と確認：SQL の条件で表示される
+            assertThat(visibleIds(endsJustAfterNow.id().value())).containsExactly(endsJustAfterNow.id().value());
         }
     }
 

@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * 公開（公開状態・公開期間・初回表示日時）の単体テスト
  *
- * <p>各操作の遷移と結果、表示中の判定、一度でも表示したかの判定、不変条件を確認する。現在時刻は引数で固定する。
+ * <p>各操作の遷移と結果、一度でも表示したかの判定、不変条件を確認する。現在時刻は引数で固定する。
  */
 class PublicationTest {
 
@@ -522,72 +522,6 @@ class PublicationTest {
 
             // 確認：初回表示日時が空のまま
             assertThat(result.firstShownAt()).isNull();
-        }
-    }
-
-    @Nested
-    @DisplayName("表示中か")
-    class IsVisibleAt {
-
-        @Test
-        @DisplayName("公開中で期間に限りがなければ、表示中")
-        void isVisibleWhenPublishedWithoutLimit() {
-            // 準備：公開中
-            var publication = published(PublicationPeriod.UNLIMITED, NOW);
-
-            // 操作と確認：表示中
-            assertThat(publication.isVisibleAt(NOW)).isTrue();
-        }
-
-        @ParameterizedTest
-        @EnumSource(value = PublicationStatus.class, names = {"UNPUBLISHED", "DISCONTINUED"})
-        @DisplayName("公開中でなければ、表示中ではない")
-        void isInvisibleWhenNotPublished(PublicationStatus status) {
-            // 準備：非公開または販売終了
-            var publication = new Publication(status, PublicationPeriod.UNLIMITED, NOW);
-
-            // 操作と確認：表示中ではない
-            assertThat(publication.isVisibleAt(NOW)).isFalse();
-        }
-
-        @Test
-        @DisplayName("公開開始日時の 1 秒前は、表示中ではない")
-        void isInvisibleJustBeforeStart() {
-            // 準備：明日から 10 日後までの期間の公開中
-            var publication = published(PublicationPeriod.of(TOMORROW, TEN_DAYS_LATER), TOMORROW);
-
-            // 操作と確認：開始の 1 秒前は表示中ではない
-            assertThat(publication.isVisibleAt(TOMORROW.minusSeconds(1))).isFalse();
-        }
-
-        @Test
-        @DisplayName("公開開始日時ちょうどから、表示中")
-        void isVisibleFromStart() {
-            // 準備：明日から 10 日後までの期間の公開中
-            var publication = published(PublicationPeriod.of(TOMORROW, TEN_DAYS_LATER), TOMORROW);
-
-            // 操作と確認：開始ちょうどは表示中
-            assertThat(publication.isVisibleAt(TOMORROW)).isTrue();
-        }
-
-        @Test
-        @DisplayName("公開終了日時の 1 秒前までは、表示中")
-        void isVisibleJustBeforeEnd() {
-            // 準備：明日から 10 日後までの期間の公開中
-            var publication = published(PublicationPeriod.of(TOMORROW, TEN_DAYS_LATER), TOMORROW);
-
-            // 操作と確認：終了の 1 秒前は表示中
-            assertThat(publication.isVisibleAt(TEN_DAYS_LATER.minusSeconds(1))).isTrue();
-        }
-
-        @Test
-        @DisplayName("公開終了日時ちょうどから、表示中ではない")
-        void isInvisibleFromEnd() {
-            // 準備：明日から 10 日後までの期間の公開中
-            var publication = published(PublicationPeriod.of(TOMORROW, TEN_DAYS_LATER), TOMORROW);
-
-            // 操作と確認：終了ちょうどは表示中ではない
-            assertThat(publication.isVisibleAt(TEN_DAYS_LATER)).isFalse();
         }
     }
 

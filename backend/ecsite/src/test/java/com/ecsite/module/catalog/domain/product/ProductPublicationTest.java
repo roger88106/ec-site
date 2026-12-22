@@ -89,7 +89,7 @@ class ProductPublicationTest {
         }
 
         @Test
-        @DisplayName("AC-29 公開すると、C 側に表示される")
+        @DisplayName("AC-29 公開すると、店舗に表示される")
         void becomesVisible() {
             // 準備：バリアントを持つ非公開の商品
             var product = productWithVariant();
@@ -251,7 +251,7 @@ class ProductPublicationTest {
         }
 
         @Test
-        @DisplayName("AC-30 非公開にすると、C 側に表示されない")
+        @DisplayName("AC-30 非公開にすると、店舗に表示されない")
         void becomesInvisible() {
             // 準備：公開中の商品
             var product = publishedProduct();
@@ -334,7 +334,7 @@ class ProductPublicationTest {
         }
 
         @Test
-        @DisplayName("AC-32 販売終了の商品は、C 側に表示されない")
+        @DisplayName("AC-32 販売終了の商品は、店舗に表示されない")
         void becomesInvisible() {
             // 準備：公開中の商品
             var product = publishedProduct();
@@ -656,7 +656,7 @@ class ProductPublicationTest {
         }
 
         @Test
-        @DisplayName("AC-35 公開中でも、開始日時より前は C 側に表示されない")
+        @DisplayName("AC-35 公開中でも、開始日時より前は店舗に表示されない")
         void isInvisibleBeforeStart() {
             // 準備：明日から 2 日後までの期間で公開した商品
             var product = publishedWithin(TOMORROW, NOW.plus(ONE_DAY.multipliedBy(2)));
@@ -666,7 +666,7 @@ class ProductPublicationTest {
         }
 
         @Test
-        @DisplayName("AC-35 開始日時ちょうどから C 側に表示される")
+        @DisplayName("AC-35 開始日時ちょうどから店舗に表示される")
         void isVisibleFromStart() {
             // 準備：明日から 2 日後までの期間で公開した商品
             var product = publishedWithin(TOMORROW, NOW.plus(ONE_DAY.multipliedBy(2)));
@@ -676,7 +676,7 @@ class ProductPublicationTest {
         }
 
         @Test
-        @DisplayName("AC-35 終了日時の直前まで C 側に表示される")
+        @DisplayName("AC-35 終了日時の直前まで店舗に表示される")
         void isVisibleUntilJustBeforeEnd() {
             // 準備：明日から 2 日後までの期間で公開した商品
             var end = NOW.plus(ONE_DAY.multipliedBy(2));
@@ -687,7 +687,7 @@ class ProductPublicationTest {
         }
 
         @Test
-        @DisplayName("AC-35 公開中でも、終了日時ちょうどから C 側に表示されない")
+        @DisplayName("AC-35 公開中でも、終了日時ちょうどから店舗に表示されない")
         void isInvisibleFromEnd() {
             // 準備：明日から 2 日後までの期間で公開した商品
             var end = NOW.plus(ONE_DAY.multipliedBy(2));
@@ -789,7 +789,7 @@ class ProductPublicationTest {
     class Delete {
 
         @Test
-        @DisplayName("AC-33 C 側に一度も表示されていない商品を削除すると、削除のイベントが登録される")
+        @DisplayName("AC-33 店舗に一度も表示されていない商品を削除すると、削除のイベントが登録される")
         void deletesNeverShownProduct() {
             // 準備：非公開の商品
             var product = productWithVariant();

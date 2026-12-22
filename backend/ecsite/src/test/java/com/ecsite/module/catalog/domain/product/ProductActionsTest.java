@@ -154,7 +154,7 @@ class ProductActionsTest {
         }
 
         @Test
-        @DisplayName("AC-269 C 側に表示されたことのある商品は、削除できない理由に「表示済み」を返す")
+        @DisplayName("AC-269 店舗に表示されたことのある商品は、削除できない理由に「表示済み」を返す")
         void returnsBlockedReasonWhenShown() {
             // 準備：公開開始日時が今で、今公開した商品
             var product = shownAtNow();
@@ -275,7 +275,7 @@ class ProductActionsTest {
     /**
      * 公開開始日時を今にして、今公開した商品を作る。
      *
-     * <p>初回表示日時が今になるので、今の時点で C 側に表示されたことになる。
+     * <p>初回表示日時が今になるので、今の時点で店舗に表示されたことになる。
      *
      * @return 公開中の商品
      */

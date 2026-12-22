@@ -48,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 一覧と検索の条件と並びの細かい規則（境界の値、同じ並びの基準の順、新着順の基準）は {@code CatalogApiShownProductsTest}・
  * {@code CatalogApiShownProductSearchTest}、変更の反映の速さは {@code StorefrontFreshnessTest}、カートの表示は {@code StorefrontCartTest} が確認する。
  *
- * <p>商品は B 側の API で作って公開する。バリアントの在庫は、登録と同じトランザクションの中で在庫数 0 で作られるので、
+ * <p>商品は管理 API で作って公開する。バリアントの在庫は、登録と同じトランザクションの中で在庫数 0 で作られるので、
  * 在庫数は在庫モジュールのリポジトリで直接調整する。公開するごとに時計を 1 分進める。
  * 一覧はテストごとのカテゴリで、検索はテストごとの識別子で絞り、他のテストの商品が見えないようにする。テストごとにロールバックする。
  */

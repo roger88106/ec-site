@@ -36,7 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * B 側の注文の一覧・詳細の、出荷と与信期限の表示と絞り込みの受け入れテスト
+ * 管理画面の注文の一覧・詳細の、出荷と与信期限の表示と絞り込みの受け入れテスト
  *
  * <p>受付・出荷済み・返送の 3 件の注文で、出荷の項目、与信期限が近い印、返金待ち、出荷と与信期限と返送の絞り込みを確認する。
  * 一覧の並びと、注文番号・状態・注文日の絞り込みは {@code AdminOrderApiTest} が確認する。

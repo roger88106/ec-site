@@ -481,7 +481,7 @@ class ProductVariantApiTest {
     class Delete {
 
         @Test
-        @DisplayName("AC-71 C 側に表示されていない商品のバリアントは削除できる")
+        @DisplayName("AC-71 店舗に表示されていない商品のバリアントは削除できる")
         void deletesVariantOfNeverShownProduct() throws Exception {
             // 準備：公開したことのない商品の、白のバリアント
             var id = products.product(PRODUCT_CODE, AXIS_COLOR);

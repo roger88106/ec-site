@@ -422,7 +422,7 @@ class ProductImageTest {
         }
 
         @Test
-        @DisplayName("C 側に表示されたことのある商品の画像も削除できる")
+        @DisplayName("店舗に表示されたことのある商品の画像も削除できる")
         void deletesImageOfShownProduct() {
             // 準備：今日公開して表示された、1 枚の画像を持つ商品
             var ids = imageIds(1);

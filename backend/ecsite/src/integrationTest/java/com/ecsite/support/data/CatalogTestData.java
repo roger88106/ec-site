@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 商品のテストデータ
  *
- * <p>統合テストで、税区分・カテゴリ・商品を B 側の API で作る。
+ * <p>統合テストで、税区分・カテゴリ・商品を管理 API で作る。
  * 公開するごとに時計を 1 分進める（新着順が決まるように）。品番は呼ぶたびに振り直す。
  */
 public class CatalogTestData {

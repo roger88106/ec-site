@@ -29,7 +29,7 @@ import static com.ecsite.jooq.catalog.Tables.PRODUCT;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * C 側に表示される条件の統合テスト
+ * 店舗に表示される条件の統合テスト
  *
  * <p>条件はドメイン（{@link Product#isVisibleAt}）と SQL（{@link ProductVisibility}）の 2 か所にある。
  * そこで、公開状態と公開期間の全ての組み合わせで、両者が一致することを確認する。テストごとにロールバックする。

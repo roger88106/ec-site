@@ -530,7 +530,7 @@ class ProductVariantTest {
     class DeleteVariant {
 
         @Test
-        @DisplayName("AC-71 C 側に表示されていない商品のバリアントは削除できる")
+        @DisplayName("AC-71 店舗に表示されていない商品のバリアントは削除できる")
         void deletesVariantOfNeverShownProduct() {
             // 準備：非公開の商品のバリアント
             var product = productWithAxes("色");
@@ -560,7 +560,7 @@ class ProductVariantTest {
         }
 
         @Test
-        @DisplayName("AC-71 C 側に表示されたことのある商品のバリアントは削除できない")
+        @DisplayName("AC-71 店舗に表示されたことのある商品のバリアントは削除できない")
         void rejectsDeletingVariantOfShownProduct() {
             // 準備：バリアントが 2 つの、公開して表示された商品
             var product = productWithAxes("色");

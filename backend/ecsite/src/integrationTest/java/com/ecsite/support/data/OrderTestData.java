@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 注文のテストデータ
  *
- * <p>統合テストで、C 側の API でカートに入れて注文し、mock の決済サービスで支払う。
+ * <p>統合テストで、店舗 API でカートに入れて注文し、mock の決済サービスで支払う。
  * 既定の会員（{@link TestSecurityConfig}）として、会員のカートで注文する。
  * 商品と在庫は、呼ぶ側が先に用意する。
  */

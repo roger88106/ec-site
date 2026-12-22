@@ -179,10 +179,11 @@
   - 範囲：`backend/ecsite/src/main/java`
   - 確認方法：コメントと Javadoc の他に差分がないことを見る。`./gradlew test` が通る
   - 結果：52 ファイルの 70 行を変え、全てがコメントと Javadoc の行であることを差分で確認した。OpenAPI の操作を受ける 15 の Controller は、Javadoc の 2 段落目が決まった形になった（地域の Controller は形に合わせて書き換えた）。`./gradlew test` が通った
-- [ ] **T606-01-07** バックエンドのテストのコメント・Javadoc・`@DisplayName` を置き換える（DC-606-2）。
+- [x] **T606-01-07** バックエンドのテストのコメント・Javadoc・`@DisplayName` を置き換える（DC-606-2）。
   - 依存：T606-01-06
   - 範囲：`backend/ecsite/src/test`、`backend/ecsite/src/integrationTest`
   - 確認方法：コメント・Javadoc・テスト名の他に差分がないことを見る。`./gradlew test` と、変えたクラスの統合テストが通る
+  - 結果：25 ファイルの 44 行を変え、全てがコメント・Javadoc・テスト名の行であることを差分で確認した。`./gradlew test`、変えた 16 のクラスの統合テスト、`ac-check.mjs` が通った
 - [ ] **T606-01-08** フロントのコメントとテスト名を置き換える（DC-606-2）。
   - 依存：T606-01-02
   - 範囲：`frontend/admin`、`frontend/store`

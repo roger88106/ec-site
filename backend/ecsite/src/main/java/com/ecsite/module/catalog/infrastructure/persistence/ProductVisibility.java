@@ -12,7 +12,7 @@ import static com.ecsite.jooq.catalog.Tables.PRODUCT;
 /**
  * C 側に表示される条件の SQL
  *
- * <p>消費者に表示する条件は、ここだけに書く。
+ * <p>公開状態と公開期間による表示の条件は、ここだけに書く。
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ProductVisibility {

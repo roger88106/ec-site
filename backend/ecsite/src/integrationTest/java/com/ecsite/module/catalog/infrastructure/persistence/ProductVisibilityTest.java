@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -53,6 +54,13 @@ class ProductVisibilityTest {
      * 1 日
      */
     private static final Duration ONE_DAY = Duration.ofDays(1);
+
+    /**
+     * 1 マイクロ秒
+     *
+     * <p>DB が持つ時刻の最小の単位。公開期間の境界から最小の単位だけずらした時刻を作るのに使う。
+     */
+    private static final Duration ONE_MICROSECOND = Duration.of(1, ChronoUnit.MICROS);
 
     /**
      * 現在より過去の時刻
@@ -196,6 +204,30 @@ class ProductVisibilityTest {
 
             // 操作と確認：SQL の条件で表示されない
             assertThat(visibleIds(endsNow.id().value())).isEmpty();
+        }
+
+        @Test
+        @DisplayName("BR-2 公開開始日時が現在の 1 マイクロ秒後なら表示されない")
+        void invisibleJustBeforePublishStart() {
+            // 準備：公開開始日時が現在の 1 マイクロ秒後の、公開中の商品
+            var startsJustAfterNow = restored(3, PublicationStatus.PUBLISHED,
+                    PublicationPeriod.of(NOW.plus(ONE_MICROSECOND), null));
+            repository.add(startsJustAfterNow);
+
+            // 操作と確認：SQL の条件で表示されない
+            assertThat(visibleIds(startsJustAfterNow.id().value())).isEmpty();
+        }
+
+        @Test
+        @DisplayName("BR-2 公開終了日時が現在の 1 マイクロ秒後なら表示される")
+        void visibleJustBeforePublishEnd() {
+            // 準備：公開終了日時が現在の 1 マイクロ秒後の、公開中の商品
+            var endsJustAfterNow = restored(4, PublicationStatus.PUBLISHED,
+                    PublicationPeriod.of(null, NOW.plus(ONE_MICROSECOND)));
+            repository.add(endsJustAfterNow);
+
+            // 操作と確認：SQL の条件で表示される
+            assertThat(visibleIds(endsJustAfterNow.id().value())).containsExactly(endsJustAfterNow.id().value());
         }
     }
 

@@ -51,7 +51,7 @@ sequenceDiagram
 
 ### 店舗の商品一覧と検索
 
-業務規則は [商品カタログモジュール](../03-機能仕様/catalog.md) の「C 側の表示と検索」に書く。
+業務規則は [商品カタログモジュール](../03-機能仕様/catalog.md) の「店舗の表示と検索」に書く。
 
 ```mermaid
 sequenceDiagram

@@ -99,7 +99,7 @@ DB のテーブルとカラムには、ここと各節の論理名をコメン�
 | 公開状態 | `PublicationStatus` / `status` | 非公開（`UNPUBLISHED`）、公開（`PUBLISHED`）、販売終了（`DISCONTINUED`） |
 | 公開期間 | `PublicationPeriod` / `publish_start`、`publish_end` | 公開状態でも、店舗に表示する期間を限る |
 | 初回表示日時 | `firstShownAt` / `first_shown_at` | 最初に店舗へ表示された日時。未来の値は「表示される予定」で、過去になった時点で確定する |
-| 表示条件 | `isVisibleAt` | 店舗に表示される条件（公開状態が「公開」で、公開期間内） |
+| 表示条件 | `ProductVisibility` | 店舗に表示される条件（公開状態が「公開」で、公開期間内） |
 | 販売停止 | `salesSuspended` / `sales_suspended` | バリアントを店舗画面で選べなくする |
 | 商品画像 | `ProductImage` / `product_image` | 商品の画像。メディアモジュールのアセット ID と並び順を持つ |
 | 代表画像 | | 商品の画像の並びの先頭。一覧に表示する |

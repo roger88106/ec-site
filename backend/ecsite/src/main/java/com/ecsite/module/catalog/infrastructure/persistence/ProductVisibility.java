@@ -12,7 +12,7 @@ import static com.ecsite.jooq.catalog.Tables.PRODUCT;
 /**
  * 店舗に表示される条件の SQL
  *
- * <p>ドメインの {@code Product#isVisibleAt} と同じ条件。
+ * <p>公開状態と公開期間による表示の条件は、ここだけに書く。
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ProductVisibility {

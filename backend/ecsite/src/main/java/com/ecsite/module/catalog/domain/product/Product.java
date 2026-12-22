@@ -261,18 +261,6 @@ public class Product extends AggregateRoot {
 // ============================== ドメインの振る舞い ==============================
 
     /**
-     * 店舗に表示される条件を満たすかを返す。
-     *
-     * <p>条件は、公開状態が「公開」で、公開期間内であること。
-     *
-     * @param now 現在時刻
-     * @return 表示されるなら true
-     */
-    public boolean isVisibleAt(Instant now) {
-        return publication.isVisibleAt(now);
-    }
-
-    /**
      * 店舗に表示されたことがあるかを返す。
      *
      * <p>初回表示日時が空か未来なら、まだ表示されていない。
@@ -282,16 +270,6 @@ public class Product extends AggregateRoot {
      */
     public boolean hasBeenShown(Instant now) {
         return publication.hasBeenShown(now);
-    }
-
-    /**
-     * 今の商品にできる操作を返す。
-     *
-     * @param now 現在時刻
-     * @return できる操作
-     */
-    public ProductActions actions(Instant now) {
-        return actionsOf(publication.status(), publication.firstShownAt(), axes.size(), variants.size(), now);
     }
 
     /**

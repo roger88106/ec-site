@@ -41,20 +41,27 @@ const SHIRT_SALES: VariantSalesReport = {
   shippingExcluded: true,
 }
 
+/** 白の M が 12345 個売れた売れ行き（販売数量が 1,000 以上） */
+const MANY_SOLD: VariantSalesReport = {
+  ...SHIRT_SALES,
+  variants: [{ ...SHIRT_SALES.variants[0], quantity: 12345 }],
+}
+
 /**
  * バリアントの売れ行きの API に応答する。
  *
  * 受け取ったクエリは queries に取っておく。
  *
+ * @param report 返す売れ行き
  * @returns 受け取ったクエリ
  */
-function serveVariantSales() {
+function serveVariantSales(report: VariantSalesReport = SHIRT_SALES) {
   serveReportBasics()
   const queries: URLSearchParams[] = []
   server.use(
     http.get('/reports/variant-sales', ({ request, response }) => {
       queries.push(new URL(request.url).searchParams)
-      return response(200).json(SHIRT_SALES)
+      return response(200).json(report)
     }),
   )
   return queries
@@ -76,6 +83,14 @@ describe('バリアントの売れ行き', () => {
     const [query] = queries
     expect(query.get('productId')).toBe(SHIRT_ID)
     expect(query.get('excludeTax')).toBe('true')
+  })
+
+  test('AC-683-7 表の販売数量が 1,000 以上のとき、3 桁ごとに区切って表示する', async () => {
+    serveVariantSales(MANY_SOLD)
+    renderApp(`/reports/variant-sales?from=2026-09-01&to=2026-09-30&productId=${SHIRT_ID}`)
+
+    const row = await findRow('色：白、サイズ：M')
+    expect(within(row).getByRole('cell', { name: '12,345' })).toBeInTheDocument()
   })
 
   test('AC-202 商品を選ぶまでは API を呼ばず、選ぶと URL に書いて出す', async () => {
@@ -109,6 +124,21 @@ describe('バリアントの売れ行き', () => {
     expect(download.filename).toBe('バリアントの売れ行き_ベーシック T シャツ_2026-09-01_2026-09-30.csv')
     expect(download.text).toBe(
       '\uFEFFバリアント,品番,販売数量,売上額\r\n色：白、サイズ：M,TEE-001-WH-M,12,39336\r\n色：黒、サイズ：L,TEE-001-BK-L,0,0\r\n',
+    )
+  })
+
+  test('AC-683-8 CSV の販売数量が 1,000 以上のとき、区切らない', async () => {
+    serveVariantSales(MANY_SOLD)
+    const recorder = recordDownloads()
+    const { user } = renderApp(`/reports/variant-sales?from=2026-09-01&to=2026-09-30&productId=${SHIRT_ID}`)
+    await screen.findByRole('cell', { name: '色：白、サイズ：M' })
+
+    await user.click(screen.getByRole('button', { name: 'CSV で取り出す' }))
+
+    const downloads = await recorder.downloads()
+    expect(downloads).toHaveLength(1)
+    expect(downloads[0].text).toBe(
+      '\uFEFFバリアント,品番,販売数量,売上額\r\n色：白、サイズ：M,TEE-001-WH-M,12345,39336\r\n',
     )
   })
 })

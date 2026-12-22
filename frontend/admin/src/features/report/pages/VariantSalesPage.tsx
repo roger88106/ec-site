@@ -73,7 +73,7 @@ function VariantSalesResult({ condition, report }: { condition: ReportCondition;
           <BarChart data={rows} margin={{ left: 24, right: 24 }}>
             <CartesianGrid vertical={false} />
             <XAxis dataKey="name" tickLine={false} />
-            <YAxis allowDecimals={false} tickLine={false} />
+            <YAxis allowDecimals={false} tickFormatter={formatNumber} tickLine={false} />
             <ChartTooltip content={<ChartValueTooltip formatValue={formatNumber} />} />
             <Bar dataKey="quantity" isAnimationActive={false} fill="var(--color-quantity)" radius={4} />
           </BarChart>
@@ -102,7 +102,7 @@ function VariantSalesResult({ condition, report }: { condition: ReportCondition;
             <TableRow key={row.variantId}>
               <TableCell>{row.name}</TableCell>
               <TableCell>{row.variantCode}</TableCell>
-              <TableCell className="text-right tabular-nums">{row.quantity}</TableCell>
+              <TableCell className="text-right tabular-nums">{formatNumber(row.quantity)}</TableCell>
               <TableCell className="text-right tabular-nums">{formatYen(row.amount)}</TableCell>
             </TableRow>
           ))}

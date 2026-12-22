@@ -1,10 +1,11 @@
 import { Button } from '@ec-site/shared/ui/button'
 import { LogOutIcon, type LucideIcon } from 'lucide-react'
-import { NavLink, Outlet, useLocation } from 'react-router'
+import { NavLink, Outlet, useLocation, useNavigation } from 'react-router'
 import { useTranslations } from 'use-intl'
 import { menu, reportMenu } from '@/app/menu'
 import { useOperator } from '@/auth/operator'
 import { usePermissions } from '@/auth/permissions'
+import { LoadingMessage } from '@/components/LoadingMessage'
 import {
   Sidebar,
   SidebarContent,
@@ -24,9 +25,11 @@ import {
  * 画面の共通の枠
  *
  * 左のメニューと本文を並べ、上に運営者の氏名とログアウトを出す。
+ * 移った先の画面を読み込む間は、本文の領域に前の画面の代わりに「読み込み中…」を出す。
  */
 export function Layout() {
   const { pathname } = useLocation()
+  const navigation = useNavigation()
   const operator = useOperator()
   const t = useTranslations('app')
   const tCommon = useTranslations('common')
@@ -79,9 +82,7 @@ export function Layout() {
             {tCommon('logout') /* ログアウト */}
           </Button>
         </header>
-        <div className="flex-1 p-6">
-          <Outlet />
-        </div>
+        <div className="flex-1 p-6">{navigation.state === 'loading' ? <LoadingMessage /> : <Outlet />}</div>
       </SidebarInset>
     </SidebarProvider>
   )

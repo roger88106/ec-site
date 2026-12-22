@@ -5,7 +5,7 @@ import type { CancellationRequest, OrderDetail, Shipment } from '@/api/types'
 import { cancelledOrder, ORDER_ID, orderActions, orderDetail, payment } from '@/test/fixtures'
 import { findDetailValue, getDetailValue } from '@/test/queries'
 import { renderApp } from '@/test/renderApp'
-import { http, problem, server } from '@/test/server'
+import { getServerError, http, problem, SERVER_ERROR_MESSAGE, server } from '@/test/server'
 
 /** 出荷の登録のリクエストの本文（送った内容を確認する） */
 type ShipOrderRequest = components['schemas']['ShipOrderRequest']
@@ -96,6 +96,14 @@ describe('注文の詳細', () => {
     expect(screen.getByText('〒100-0001 東京都千代田区千代田 1-1')).toBeInTheDocument()
     expect(screen.getByText('サイズを間違えた')).toBeInTheDocument()
     expect(screen.getByText('申請中')).toBeInTheDocument()
+  })
+
+  test('AC-683-7 明細の数量が 1,000 以上のとき、3 桁ごとに区切って表示する', async () => {
+    const [line] = orderDetail().lines
+    serveOrder(orderDetail({ lines: [{ ...line, quantity: 12345 }] }))
+    renderApp(PAGE_PATH)
+
+    expect(await screen.findByRole('cell', { name: '12,345' })).toBeInTheDocument()
   })
 
   test('AC-101、142 申請を承認すると、確認の後で送り、キャンセルになった注文と、判断した運営者・キャンセルした運営者の氏名を出す', async () => {
@@ -602,4 +610,14 @@ describe('返送の注文のキャンセル', () => {
       expect(dialog.queryByRole('radio')).not.toBeInTheDocument()
     },
   )
+})
+
+describe('取得の失敗', () => {
+  test('最初の取得がシステムエラーで失敗すると、全体を取得の失敗の表示にする', async () => {
+    server.use(getServerError(`/orders/${ORDER_ID}`))
+    renderApp(PAGE_PATH)
+
+    expect(await screen.findByText(SERVER_ERROR_MESSAGE)).toBeInTheDocument()
+    expect(screen.queryByText('ABC-001-RED')).not.toBeInTheDocument()
+  })
 })

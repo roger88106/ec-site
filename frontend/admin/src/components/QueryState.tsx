@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { useTranslations } from 'use-intl'
 import { ApiError } from '@/api/errors'
 import { ErrorMessage } from '@/components/ErrorMessage'
+import { LoadingMessage } from '@/components/LoadingMessage'
 import { RetryableError } from '@/components/RetryableError'
 
 /**
@@ -25,9 +25,8 @@ export function QueryState<T>({
   }
   children: (data: T) => ReactNode
 }) {
-  const t = useTranslations('components.queryState')
   if (query.isPending) {
-    return <p className="text-muted-foreground text-sm">{t('loading') /* 読み込み中 */}</p>
+    return <LoadingMessage />
   }
   if (query.isError && query.data === undefined) {
     return <ErrorMessage error={query.error} />

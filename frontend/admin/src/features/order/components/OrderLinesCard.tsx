@@ -1,5 +1,5 @@
 import { AmountsSummary } from '@ec-site/shared/components/AmountsSummary'
-import { axisValuesLabel, formatYen } from '@ec-site/shared/lib/format'
+import { axisValuesLabel, formatNumber, formatYen } from '@ec-site/shared/lib/format'
 import { useTranslations } from 'use-intl'
 import type { OrderAmounts, OrderLine } from '@/api/types'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -50,7 +50,7 @@ export function OrderLinesCard({ lines, amounts }: { lines: OrderLine[]; amounts
                 <TableCell className="text-right tabular-nums">{formatYen(line.unitPriceExclTax)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatRate(line.ratePercent)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatYen(line.unitPriceInclTax)}</TableCell>
-                <TableCell className="text-right tabular-nums">{line.quantity}</TableCell>
+                <TableCell className="text-right tabular-nums">{formatNumber(line.quantity)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatYen(line.subtotal)}</TableCell>
               </TableRow>
             ))}

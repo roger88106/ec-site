@@ -6,7 +6,7 @@ import { CONFLICT_MESSAGE, productActions, productDetail, variant } from '@/test
 import { PAGE_PATH, serveProduct } from '@/test/productEditServer'
 import { findRow, getRow } from '@/test/queries'
 import { renderApp } from '@/test/renderApp'
-import { conflict, http, server, stockHandler } from '@/test/server'
+import { conflict, http, problem, server, stockHandler } from '@/test/server'
 
 /** バリアントの追加のリクエストの本文（送った内容を確認する） */
 type AddVariantRequest = components['schemas']['AddVariantRequest']
@@ -65,6 +65,60 @@ describe('商品の編集', () => {
   })
 
   describe('バリアントの追加', () => {
+    /**
+     * 軸の値の入力検証のエラー（400）で、1 回目の追加が拒否された状態にする。
+     *
+     * 2 回目からは追加できる。
+     *
+     * @returns 操作する利用者と、送った本文の一覧
+     */
+    async function addRejectedByAxisValues() {
+      const state = serveProduct(productDetail({ axes: ['色'], variants: [] }))
+      const requests: AddVariantRequest[] = []
+      server.use(
+        stockHandler(0),
+        http.post('/products/{productId}/variants', async ({ request, response }) => {
+          requests.push(await request.json())
+          if (requests.length === 1) {
+            return response(400).json(
+              problem(400, 'INVALID_REQUEST', '入力に誤りがあります。', [
+                { field: 'axisValues', message: '軸の値が重複しています。' },
+              ]),
+            )
+          }
+          state.current = { ...state.current, variants: [variant()], version: state.current.version + 1 }
+          return response(201).json({ id: variant().id })
+        }),
+      )
+      const { user } = renderApp(PAGE_PATH)
+      await user.type(await screen.findByLabelText('バリアント品番'), 'abc-001-red')
+      await user.type(screen.getByLabelText('色'), '赤')
+      await user.click(screen.getByRole('button', { name: 'バリアントを追加' }))
+      await screen.findByText('軸の値が重複しています。')
+      return { user, requests }
+    }
+
+    test('AC-683-11 軸の値の入力検証のエラーで拒否された後、値を直してもう一度「バリアントを追加」を押すと、2 回目のリクエストが送られる', async () => {
+      const { user, requests } = await addRejectedByAxisValues()
+
+      await user.clear(screen.getByLabelText('色'))
+      await user.type(screen.getByLabelText('色'), '青')
+      await user.click(screen.getByRole('button', { name: 'バリアントを追加' }))
+
+      expect(await screen.findByText('バリアントを追加しました')).toBeInTheDocument()
+      expect(requests).toEqual([
+        { variantCode: 'ABC-001-RED', axisValues: ['赤'], version: 0 },
+        { variantCode: 'ABC-001-RED', axisValues: ['青'], version: 0 },
+      ])
+    })
+
+    test('AC-683-12 軸の値のエラーの文は、フォームの下に 1 つだけ表示される', async () => {
+      await addRejectedByAxisValues()
+
+      expect(screen.getAllByText('軸の値が重複しています。')).toHaveLength(1)
+      expect(within(screen.getByRole('alert')).getByText('軸の値が重複しています。')).toBeInTheDocument()
+    })
+
     describe('入力中に他の人が更新した（409）', () => {
       /**
        * 品番と軸の値を入力し、他の人が価格を変えた状態にする。
@@ -164,6 +218,14 @@ describe('商品の編集', () => {
         expect(versions).toEqual([0, 1])
       })
     })
+  })
+
+  test('AC-683-7 バリアントの在庫数が 1,000 以上のとき、リンクの名前を 3 桁ごとに区切って表示する', async () => {
+    serveProduct(productDetail({ variants: [variant()] }))
+    server.use(stockHandler(12345))
+    renderApp(PAGE_PATH)
+
+    expect(await screen.findByRole('button', { name: '12,345' })).toBeInTheDocument()
   })
 
   test('AC-28 バリアントを販売停止にすると「販売停止」と出て、販売を再開できる', async () => {

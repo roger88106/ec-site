@@ -8,7 +8,10 @@ import { createQueryClient } from '@/app/queryClient'
 import { routes } from '@/app/router'
 import { type Operator, OperatorProvider } from '@/auth/operator'
 import { I18nProvider } from '@/i18n/I18nProvider'
+import { preloadRoutes } from '@/test/preloadRoutes'
 import { getNetworkError, getServerError, http, server } from '@/test/server'
+
+await preloadRoutes(routes)
 
 /** 運営者の realm の職務「管理者」と同じ、すべての権限 */
 const ALL_PERMISSIONS = [

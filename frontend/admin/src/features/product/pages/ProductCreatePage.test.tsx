@@ -46,6 +46,22 @@ async function paste(user: UserEvent, input: HTMLElement, text: string) {
   await user.paste(text)
 }
 
+/**
+ * 必須の項目と軸 1 つを入力して「登録」を押す。
+ *
+ * @param user 操作する利用者
+ */
+async function registerWithAxis(user: UserEvent) {
+  await paste(user, await screen.findByLabelText('商品品番（登録後は変更できません）'), 'abc-001')
+  await paste(user, screen.getByLabelText('商品名'), 'T シャツ')
+  await user.click(screen.getByRole('combobox', { name: '税区分' }))
+  await user.click(await screen.findByRole('option', { name: '標準（現時点の率：10%）' }))
+  await paste(user, screen.getByLabelText('税抜価格（円）'), '1000')
+  await user.click(screen.getByRole('button', { name: '軸を追加' }))
+  await paste(user, screen.getByLabelText('軸 1'), '色')
+  await user.click(screen.getByRole('button', { name: '登録' }))
+}
+
 describe('商品の登録', () => {
   beforeEach(() => {
     server.use(
@@ -116,5 +132,60 @@ describe('商品の登録', () => {
     // 入力欄の下に出したエラーは、フォームの下に繰り返さない
     expect(screen.getAllByText('商品品番の形式が正しくありません。')).toHaveLength(1)
     expect(router.state.location.pathname).toBe('/products/new')
+  })
+
+  test('AC-683-9 軸の入力検証のエラーで拒否された後、軸を直してもう一度「登録」を押すと、2 回目のリクエストが送られて登録が完了する', async () => {
+    let calls = 0
+    const requests = serveCreate((_, response) => {
+      calls += 1
+      if (calls === 1) {
+        return response(400).json(
+          problem(400, 'INVALID_REQUEST', '入力に誤りがあります。', [
+            { field: 'axes', message: '軸の名前が重複しています。' },
+          ]),
+        )
+      }
+      return response(201).json({ id: PRODUCT_ID })
+    })
+    const { user, router } = renderApp('/products/new')
+    await registerWithAxis(user)
+    expect(await screen.findByText('軸の名前が重複しています。')).toBeInTheDocument()
+
+    await user.clear(screen.getByLabelText('軸 1'))
+    await paste(user, screen.getByLabelText('軸 1'), '色味')
+    await user.click(screen.getByRole('button', { name: '登録' }))
+
+    expect(await screen.findByText('商品を登録しました')).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe(`/products/${PRODUCT_ID}`)
+    expect(requests).toHaveLength(2)
+    expect(requests[1]).toEqual({
+      productCode: 'ABC-001',
+      name: 'T シャツ',
+      description: '',
+      taxCategoryId: productDetail().taxCategoryId,
+      priceExclTax: 1000,
+      categoryIds: [],
+      axes: ['色味'],
+    })
+  })
+
+  test('AC-683-10 軸のエラーの文は、「バリアント軸」のカードの中（軸の欄の下）に 1 つだけ表示され、フォームの下には重ねて表示されない', async () => {
+    serveCreate((_, response) =>
+      response(400).json(
+        problem(400, 'INVALID_REQUEST', '入力に誤りがあります。', [
+          { field: 'axes', message: '軸の名前が重複しています。' },
+        ]),
+      ),
+    )
+    const { user } = renderApp('/products/new')
+
+    await registerWithAxis(user)
+
+    const message = await screen.findByText('軸の名前が重複しています。')
+    expect(screen.getAllByText('軸の名前が重複しています。')).toHaveLength(1)
+    // 軸の欄の後、「軸を追加」のボタンの前（カードの中）に出る
+    const following = Node.DOCUMENT_POSITION_FOLLOWING
+    expect(screen.getByLabelText('軸 1').compareDocumentPosition(message)).toBe(following)
+    expect(message.compareDocumentPosition(screen.getByRole('button', { name: '軸を追加' }))).toBe(following)
   })
 })

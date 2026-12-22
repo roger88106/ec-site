@@ -1,4 +1,4 @@
-import { formatYen } from '@ec-site/shared/lib/format'
+import { formatNumber, formatYen } from '@ec-site/shared/lib/format'
 import { keepPreviousData } from '@tanstack/react-query'
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import { useTranslations } from 'use-intl'
@@ -156,7 +156,7 @@ function SegmentSection({ name, rows, horizontal }: { name: string; rows: Segmen
             <TableRow key={row.segment}>
               <TableCell>{row.segment}</TableCell>
               <TableCell className="text-right tabular-nums">{formatYen(row.amount)}</TableCell>
-              <TableCell className="text-right tabular-nums">{row.orders}</TableCell>
+              <TableCell className="text-right tabular-nums">{formatNumber(row.orders)}</TableCell>
             </TableRow>
           ))}
         </TableBody>

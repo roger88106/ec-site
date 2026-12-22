@@ -33,6 +33,12 @@ describe('ページング', () => {
     expect(screen.getByRole('button', { name: '次へ' })).toBeDisabled()
   })
 
+  test('AC-683-7 総件数が 1,000 以上のとき、総件数を 3 桁ごとに区切り、ページ番号は区切らずに表示する', () => {
+    renderPagination(1234, 2000, 39999)
+
+    expect(screen.getByText('全 39,999 件 1234 / 2000 ページ')).toBeInTheDocument()
+  })
+
   test('1 件もなければ、0 / 0 ページと出す', () => {
     renderPagination(1, 0, 0)
 

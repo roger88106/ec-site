@@ -220,10 +220,11 @@
   - 依存：T683-01-12
   - 範囲：`frontend/admin/src/components/Pagination.test.tsx`
   - 確認方法：テストが失敗する。失敗のメッセージから、総件数が区切られていないことが原因だと分かる
-- [ ] **T683-01-17** 総件数の区切りを実装する（AC-683-7）。変更の前と後のスクリーンショットを 1 組加え、`scripts/dev/check-frontend.sh` と E2E を再度実行する。
+- [x] **T683-01-17** 総件数の区切りを実装する（AC-683-7）。変更の前と後のスクリーンショットを 1 組加え、`scripts/dev/check-frontend.sh` と E2E を再度実行する。
   - 依存：T683-01-16
   - 範囲：`frontend/admin/src/components/Pagination.tsx`
   - 確認方法：T683-01-16 のテストと、`scripts/dev/check-frontend.sh`、E2E が通る
+  - 結果：T683-01-16 のテストが通った。`scripts/dev/check-frontend.sh` の全ての手順と、E2E の 29 件が通った。スクリーンショットは、商品一覧の応答の総件数を 12,345 に置き換えて、変更の前と後を撮った。後の画像では「全 12,345 件　1 / 618 ページ」と表示された。
 - [ ] **T683-01-13** spec の最後のレビュー。指摘を修正し、draft の pull request を作る。
   - 依存：T683-01-17
   - 確認する項目：変えたコードを、「書き方の規則とレビュー」（`docs/05-開発規則/review.md`）と照合する

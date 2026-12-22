@@ -1,5 +1,6 @@
 package com.ecsite.architecture.sample.idgeneration;
 
+import java.security.SecureRandom;
 import java.util.Random;
 import java.util.SplittableRandom;
 import java.util.function.Supplier;
@@ -150,6 +151,23 @@ public final class RandomConstructorExamples {
         Random create() {
             return new Random() {
             };
+        }
+    }
+
+    /**
+     * 識別子と乱数の生成の検査の例：ラムダの中で new SecureRandom() を書く（規則に合わない）
+     *
+     * <p>ラムダの本体は同じクラスのメソッドになるので、このクラスだけを検査に渡すと、ラムダの中の {@code new} を確認することになる。
+     */
+    public static final class CreatesSecureRandomInLambda {
+
+        /**
+         * 例の関数。
+         *
+         * @return 乱数を作る関数
+         */
+        Supplier<SecureRandom> lazy() {
+            return () -> new SecureRandom();
         }
     }
 }

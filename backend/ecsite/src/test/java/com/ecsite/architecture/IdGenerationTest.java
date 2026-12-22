@@ -303,6 +303,7 @@ class IdGenerationTest {
      *   <li>アプリで定義した乱数の型を作る例（{@code new MyRandom()}・{@code new MyGen()}）：作る側の {@code new}</li>
      *   <li>{@code MyRandom} そのもの：コンストラクターの中の {@code super()}</li>
      *   <li>匿名のサブクラスの例：匿名のクラスを作る {@code new}（匿名のクラスの中の {@code super()} は確認しない）</li>
+     *   <li>ラムダの中で作る例：ラムダの中の {@code new}（ラムダの本体は同じクラスのメソッドになる）</li>
      * </ul>
      *
      * @return 例のクラス（作り方の名前を付ける）
@@ -321,7 +322,8 @@ class IdGenerationTest {
                 Named.of("new MyRandom()（Random を継承）", RandomConstructorExamples.CreatesMyRandom.class),
                 Named.of("new MyGen()（RandomGenerator を実装）", RandomConstructorExamples.CreatesMyGen.class),
                 Named.of("MyRandom のコンストラクターの super()", RandomConstructorExamples.MyRandom.class),
-                Named.of("匿名のサブクラス new Random() { ... }", RandomConstructorExamples.CreatesAnonymousRandom.class));
+                Named.of("匿名のサブクラス new Random() { ... }", RandomConstructorExamples.CreatesAnonymousRandom.class),
+                Named.of("ラムダの中の new SecureRandom()", RandomConstructorExamples.CreatesSecureRandomInLambda.class));
     }
 
     /**

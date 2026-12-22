@@ -1,6 +1,6 @@
 # 管理画面（`frontend/admin`）の構成
 
-運営者の画面（管理画面）。Vite + React の SPA で、管理 API（`admin.yaml`）をブラウザーから呼ぶ。店舗画面との違いと共通の決まりは [フロントのアーキテクチャ](../frontend-architecture.md)。新しい画面は「画面を追加する手順」で作る。
+運営者が使うアプリ。Vite + React の SPA で、管理 API（`admin.yaml`）をブラウザーから呼ぶ。店舗画面との違いと共通の決まりは [フロントのアーキテクチャ](../frontend-architecture.md)。新しい画面は「画面を追加する手順」で作る。
 
 | 項目 | 内容 |
 |------|------|

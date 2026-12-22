@@ -22,7 +22,9 @@ import tools.jackson.databind.ser.std.StdSerializer;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 /**
  * 識別子の型の JSON の設定
@@ -120,9 +122,27 @@ class EntityIdModule extends SimpleModule {
 
     /**
      * UUID の文字列から、{@link EntityId} の実装を作る。
+     *
+     * <p>読むのは、{@link #UUID_TEXT_LENGTH} 文字の UUID の形（16 進数の桁をハイフンで区切った形。英字は大文字と小文字の両方）だけ。
+     * 値がオブジェクトか配列のときは、入力の型の不一致にする。
      */
     @RequiredArgsConstructor
     private static final class EntityIdDeserializer extends ValueDeserializer<Object> {
+
+        /**
+         * UUID の文字列の長さ
+         */
+        private static final int UUID_TEXT_LENGTH = 36;
+
+        /**
+         * UUID の文字列で、ハイフンがある位置
+         */
+        private static final Set<Integer> HYPHEN_POSITIONS = Set.of(8, 13, 18, 23);
+
+        /**
+         * 16 進数の桁に使える文字（大文字と小文字）
+         */
+        private static final String HEX_DIGITS = "0123456789abcdefABCDEF";
 
         /**
          * 作る型
@@ -136,13 +156,17 @@ class EntityIdModule extends SimpleModule {
 
         @Override
         public Object deserialize(JsonParser p, DeserializationContext ctxt) {
+            // オブジェクトと配列は文字列に直せず、形の誤りでなく型の不一致として報告する
+            if (p.currentToken().isStructStart()) {
+                return ctxt.handleUnexpectedToken(ctxt.constructType(type), p.currentToken(), p,
+                        "識別子の値は文字列ではない");
+            }
             String text = p.getValueAsString();
-            UUID uuid;
-            try {
-                uuid = UUID.fromString(text);
-            } catch (IllegalArgumentException | NullPointerException e) {
+            // UUID.fromString は短い形も受け付けるので、正規の形かを先に確認する
+            if (!isUuidText(text)) {
                 return ctxt.handleWeirdStringValue(type, text, "UUID の文字列ではない");
             }
+            UUID uuid = UUID.fromString(text);
             try {
                 return constructor.newInstance(uuid);
             } catch (InvocationTargetException e) {
@@ -150,6 +174,20 @@ class EntityIdModule extends SimpleModule {
             } catch (ReflectiveOperationException e) {
                 return ctxt.handleInstantiationProblem(type, uuid, e);
             }
+        }
+
+        /**
+         * 文字列が、{@link #UUID_TEXT_LENGTH} 文字の UUID の形か判定する。
+         *
+         * @param text 判定する文字列
+         * @return 16 進数の桁をハイフンで区切った形なら true
+         */
+        private static boolean isUuidText(@Nullable String text) {
+            if (text == null || text.length() != UUID_TEXT_LENGTH) {
+                return false;
+            }
+            return IntStream.range(0, UUID_TEXT_LENGTH).allMatch(i ->
+                    HYPHEN_POSITIONS.contains(i) ? text.charAt(i) == '-' : HEX_DIGITS.indexOf(text.charAt(i)) >= 0);
         }
     }
 }

@@ -18,9 +18,11 @@ import com.ecsite.architecture.sample.idgeneration.RandomConstructorExamples;
 import com.ecsite.architecture.sample.idgeneration.RandomMethodExamples;
 import com.ecsite.architecture.sample.idgeneration.RandomValueExamples;
 import com.ecsite.support.ProductionClasses;
+import com.tngtech.archunit.core.domain.AccessTarget.CodeUnitAccessTarget;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
@@ -35,9 +37,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import java.security.SecureRandom;
 import java.util.List;
-import java.util.Random;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -49,7 +52,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>根拠はバックエンドの書き方の「識別子と乱数は注入する」。次の 2 つを確認する。
  * <ul>
  *   <li>{@code UUID.randomUUID()} を呼ぶ（メソッド参照を含む）のは、識別子の生成の実装 {@code RandomIdGenerator} と、イベント ID を作る {@code DomainEvent.newEventId} だけ</li>
- *   <li>{@code SecureRandom}・{@code Random} のコンストラクターを呼ぶ（コンストラクター参照を含む）のは、乱数の Bean を作る {@code RandomConfig} だけ</li>
+ *   <li>乱数の生成器を直接作る・得る（メソッド参照・コンストラクター参照を含む）のは、乱数の Bean を作る {@code RandomConfig} だけ。中のラムダは含め、内部クラスと匿名クラスは含めない</li>
  * </ul>
  */
 class IdGenerationTest {
@@ -76,6 +79,21 @@ class IdGenerationTest {
      */
     private static final String RANDOM_CONFIG = "com.ecsite.config.RandomConfig";
 
+    /**
+     * 標準のライブラリを示す、パッケージ名の接頭辞
+     */
+    private static final String STANDARD_PACKAGE_PREFIX = "java.";
+
+    /**
+     * 乱数の値を得ることだけが目的の、標準の static メソッド
+     *
+     * <p>キーはメソッドを持つクラス、値はメソッドの名前。乱数の生成器から値を得る呼び出しの代わりに書かれるため、生成器を得る呼び出しと同じく禁じる。
+     */
+    private static final Map<Class<?>, String> RANDOM_VALUE_METHODS = Map.of(
+            Math.class, "random",
+            StrictMath.class, "random",
+            SecureRandom.class, "getSeed");
+
     // ============================== テスト ==============================
 
     @Nested
@@ -90,8 +108,8 @@ class IdGenerationTest {
         }
 
         @Test
-        @DisplayName("本番のクラスは、乱数の Bean の設定の外で、乱数を直接作らない")
-        void productionClassesDoNotCreateRandom() {
+        @DisplayName("本番のクラスは、乱数の Bean の設定の外で、乱数の生成器を直接作らず、得ない")
+        void productionClassesDoNotCreateOrObtainRandomGenerator() {
             // 操作と確認：本番の手書きのクラスに規則を当てる
             randomRule(RANDOM_CONFIG).check(ProductionClasses.handwritten());
         }
@@ -111,8 +129,8 @@ class IdGenerationTest {
         }
 
         @Test
-        @DisplayName("例外の一覧のクラスは、本番のクラスで乱数を作っている")
-        void listedClassCreatesRandom() {
+        @DisplayName("例外の一覧のクラスは、本番のクラスで乱数の生成器を作っている")
+        void listedClassCreatesRandomGenerator() {
             // 準備：例外の一覧を空にした規則
             ArchRule withoutException = randomRule("");
 
@@ -189,10 +207,10 @@ class IdGenerationTest {
     class RandomRule {
 
         @ParameterizedTest(name = "「{0}」")
-        @MethodSource("com.ecsite.architecture.IdGenerationTest#randomExamples")
-        @DisplayName("規則は、乱数を直接作る例に当たる")
-        void ruleMatchesRandom(Class<?> example) {
-            // 準備：乱数を直接作る例
+        @MethodSource("com.ecsite.architecture.IdGenerationTest#randomConstructorExamples")
+        @DisplayName("規則は、乱数の型のコンストラクターを呼ぶ例に当たる")
+        void ruleMatchesRandomConstructor(Class<?> example) {
+            // 準備：乱数の型のコンストラクターを呼ぶ例
             JavaClasses examples = new ClassFileImporter().importClasses(example);
 
             // 操作と確認：違反になる
@@ -246,7 +264,7 @@ class IdGenerationTest {
         @Test
         @DisplayName("規則は、例外の一覧のクラスには当たらない")
         void ruleDoesNotMatchListedClass() {
-            // 準備：乱数の Bean の設定に見立てた例。クラスの中と中のラムダの中で乱数を作る（規則の対象を 0 件にしないため、規則に合う例も加える）
+            // 準備：乱数の Bean の設定に見立てた例。クラスとその中のラムダで、乱数の生成器を作る（規則の対象を 0 件にしないため、規則に合う例も加える）
             JavaClasses examples = new ClassFileImporter().importClasses(ExampleRandomConfig.class, InjectsIdGeneration.class);
 
             // 操作と確認：例を例外の一覧に入れた規則では、違反にならない
@@ -278,15 +296,18 @@ class IdGenerationTest {
     }
 
     /**
-     * 乱数を直接作る例を返す。
+     * 乱数の型のコンストラクターを呼ぶ例を返す。
      *
-     * <p>検査に渡すのは、各例のクラスだけである。アプリで定義した乱数の型を作る例（{@code new MyRandom()}・{@code new MyGen()}）は作る側の
-     * {@code new} を、{@code MyRandom} そのものはコンストラクターの中の {@code super()} を確認する。匿名のサブクラスの例は、匿名のクラスを作る
-     * {@code new} を確認する（匿名のクラスの中の {@code super()} は確認しない）。
+     * <p>検査に渡すのは、各例のクラスだけである。そのため、例ごとに確認する呼び出しは次のとおりである。
+     * <ul>
+     *   <li>アプリで定義した乱数の型を作る例（{@code new MyRandom()}・{@code new MyGen()}）：作る側の {@code new}</li>
+     *   <li>{@code MyRandom} そのもの：コンストラクターの中の {@code super()}</li>
+     *   <li>匿名のサブクラスの例：匿名のクラスを作る {@code new}（匿名のクラスの中の {@code super()} は確認しない）</li>
+     * </ul>
      *
      * @return 例のクラス（作り方の名前を付ける）
      */
-    static Stream<Named<Class<?>>> randomExamples() {
+    static Stream<Named<Class<?>>> randomConstructorExamples() {
         return Stream.of(
                 Named.of("new SecureRandom()", CreatesSecureRandom.class),
                 Named.of("new SecureRandom(byte[])", CreatesSecureRandomWithSeed.class),
@@ -396,16 +417,18 @@ class IdGenerationTest {
     }
 
     /**
-     * 例外の一覧の外で、乱数を直接作る（コンストラクター参照を含む）ことを禁じる規則を作る。
+     * 例外の一覧の外で、乱数の生成器を直接作る・得る（メソッド参照・コンストラクター参照を含む）ことを禁じる規則を作る。
      *
-     * @param randomConfig 乱数を作ってよいクラスの名前
+     * <p>例外の一覧は、呼び出しのあるクラスの名前が一致するときだけ当てる。中のラムダは同じクラスのメソッドになるので含まれ、内部クラスと匿名クラスは含まれない。
+     *
+     * @param randomConfig 乱数の生成器を作る・得てよいクラスの名前
      * @return 規則
      */
     private static ArchRule randomRule(String randomConfig) {
         Predicate<JavaAccess<?>> listed = access -> access.getOriginOwner().getName().equals(randomConfig);
         return noClasses()
-                .should(usesAccess("SecureRandom・Random のコンストラクターを呼ぶ", IdGenerationTest::isRandomConstructor, listed))
-                .because("乱数は、注入した RandomGenerator から使う（バックエンドの書き方の「識別子と乱数は注入する」）");
+                .should(usesAccess("乱数の生成器を直接作る・得る", IdGenerationTest::isRandomGeneratorAccess, listed))
+                .because("乱数は、注入した RandomGenerator から使い、乱数の生成器を直接作る・得る呼び出しを書かない（バックエンドの書き方の「識別子と乱数は注入する」）");
     }
 
     /**
@@ -443,13 +466,62 @@ class IdGenerationTest {
     }
 
     /**
-     * SecureRandom か Random のコンストラクターへのアクセスかを返す。
+     * 乱数の生成器を直接作る・得るアクセスかを返す。
+     *
+     * @param access 呼び出しか、メソッド参照・コンストラクター参照
+     * @return 乱数の生成器を直接作る・得るアクセスなら true
+     */
+    private static boolean isRandomGeneratorAccess(JavaAccess<?> access) {
+        return isRandomConstructor(access) || isRandomFactoryMethod(access) || isRandomValueMethod(access);
+    }
+
+    /**
+     * 乱数の型のコンストラクターへのアクセスかを返す。
+     *
+     * <p>乱数の型は、{@link RandomGenerator} に代入できる型で、アプリで定義した型と匿名のサブクラスを含む。
      *
      * @param access 呼び出しかコンストラクター参照
-     * @return 呼ぶ先が {@link SecureRandom} か {@link Random} のコンストラクターなら true
+     * @return 呼ぶ先が乱数の型のコンストラクターなら true
      */
     private static boolean isRandomConstructor(JavaAccess<?> access) {
-        return access.getName().equals("<init>")
-                && (access.getTargetOwner().isEquivalentTo(SecureRandom.class) || access.getTargetOwner().isEquivalentTo(Random.class));
+        return access.getName().equals(JavaConstructor.CONSTRUCTOR_NAME) && access.getTargetOwner().isAssignableTo(RandomGenerator.class);
+    }
+
+    /**
+     * 戻り値が乱数の型である、標準のライブラリのメソッドへのアクセスかを返す。
+     *
+     * <p>戻り値の型は、宣言の型を消去した型で判定する。例えば、{@code RandomGeneratorFactory.create()} の戻り値は、型変数を消去した {@link RandomGenerator} になる。
+     *
+     * @param access 呼び出しかメソッド参照
+     * @return 呼ぶ先が標準のライブラリのメソッドで、戻り値の型が {@link RandomGenerator} に代入できるなら true
+     */
+    private static boolean isRandomFactoryMethod(JavaAccess<?> access) {
+        return access.getTarget() instanceof CodeUnitAccessTarget target
+                && isStandardLibrary(access.getTargetOwner())
+                && target.getRawReturnType().isAssignableTo(RandomGenerator.class);
+    }
+
+    /**
+     * 標準のライブラリのクラスかを返す。
+     *
+     * <p>パッケージの名前が {@value #STANDARD_PACKAGE_PREFIX} で始まるかで判定する。Java の実行環境は、このパッケージのクラスを標準のライブラリにだけ許し、
+     * アプリと他のライブラリには置かせないため。{@code javax.} は、他のライブラリも使うので含めない。
+     *
+     * @param owner 呼ぶ先のメソッドを持つクラス
+     * @return 標準のライブラリのクラスなら true
+     */
+    private static boolean isStandardLibrary(JavaClass owner) {
+        return owner.getPackageName().startsWith(STANDARD_PACKAGE_PREFIX);
+    }
+
+    /**
+     * 乱数の値を得ることだけが目的の、標準の static メソッドへのアクセスかを返す。
+     *
+     * @param access 呼び出しかメソッド参照
+     * @return 呼ぶ先が {@link #RANDOM_VALUE_METHODS} のメソッドなら true
+     */
+    private static boolean isRandomValueMethod(JavaAccess<?> access) {
+        return RANDOM_VALUE_METHODS.entrySet().stream()
+                .anyMatch(method -> access.getTargetOwner().isEquivalentTo(method.getKey()) && access.getName().equals(method.getValue()));
     }
 }

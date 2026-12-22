@@ -202,7 +202,9 @@ public final class AllowedRandomExamples {
     }
 
     /**
-     * 識別子と乱数の生成の検査の例：RandomGeneratorFactory.of(...)・getDefault()・all() とファクトリーの name() で、ファクトリーを得る・調べる（規則に合う）
+     * 識別子と乱数の生成の検査の例：ファクトリーを得る・調べるだけ（規則に合う）
+     *
+     * <p>RandomGeneratorFactory.of(...)・getDefault()・all() と、ファクトリーの name() を呼ぶ。
      */
     public static final class InspectsFactory {
 

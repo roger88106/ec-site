@@ -16,7 +16,7 @@ import java.util.random.RandomGenerator.SplittableGenerator;
 import java.util.random.RandomGeneratorFactory;
 
 /**
- * 識別子と乱数の生成の検査の例：戻り値が乱数の型である標準のライブラリのメソッドを呼ぶ例の入れ物（規則に合わない）
+ * 識別子と乱数の生成の検査の例：乱数の生成器を返す標準のメソッドを呼ぶ例の入れ物（規則に合わない）
  *
  * <p>例は static の入れ子のクラスで、1 つのクラスに 1 つの形だけを書く。検査には入れ子のクラスだけを渡すので、入れ物のクラスは検査の対象にならない。
  *
@@ -115,7 +115,9 @@ public final class RandomMethodExamples {
     }
 
     /**
-     * 識別子と乱数の生成の検査の例：パラメーターを渡す SecureRandom.getInstance("DRBG", DrbgParameters.instantiation(...)) を呼ぶ（規則に合わない）
+     * 識別子と乱数の生成の検査の例：パラメーターを渡す形の SecureRandom.getInstance を呼ぶ（規則に合わない）
+     *
+     * <p>呼ぶ形は SecureRandom.getInstance("DRBG", DrbgParameters.instantiation(...)) である。
      */
     public static final class CallsSecureRandomGetInstanceWithParameters {
 

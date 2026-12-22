@@ -2,15 +2,12 @@ package com.ecsite.module.tax.domain.taxcategory;
 
 import com.ecsite.common.error.exception.BusinessException;
 import com.ecsite.module.tax.domain.TaxErrorCode;
-import com.ecsite.module.tax.domain.taxcategory.vo.EffectivePeriod;
 import com.ecsite.module.tax.domain.taxcategory.vo.TaxRateId;
 import lombok.NonNull;
 
-import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -45,18 +42,6 @@ record TaxRates(List<TaxRate> list) {
     TaxRates(@NonNull List<TaxRate> list) {
         this.list = list.stream().sorted(BY_EFFECTIVE_FROM).toList();
         verifyContinuous();
-    }
-
-    /**
-     * 指定した時点の税率を返す。
-     *
-     * <p>期間は重複しないので、該当は 0 件か 1 件。
-     *
-     * @param instant 時点
-     * @return その時点を含む税率。なければ空
-     */
-    Optional<TaxRate> at(Instant instant) {
-        return EffectivePeriod.findAt(list, TaxRate::period, instant);
     }
 
     /**

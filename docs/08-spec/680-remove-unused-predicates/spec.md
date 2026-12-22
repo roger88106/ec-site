@@ -188,7 +188,7 @@ S にしない理由は 2 つある。削除するテストと替えるテスト
   - 依存：T680-01-01〜03
   - 範囲：`backend/ecsite/src/test/java/com/ecsite/module/catalog/domain/product/ProductPublicationTest.java`、`backend/ecsite/src/test/java/com/ecsite/module/catalog/domain/product/vo/PublicationTest.java`、`backend/ecsite/src/test/java/com/ecsite/module/tax/domain/taxcategory/TaxCategoryTest.java`
   - 確認方法：対応の表の各行の「確認する箇所」のテストがあり、通る
-- [ ] **T680-01-05** 6 つのメソッドを削除し、Javadoc を修正する（DC-680-1、2、3 の Javadoc）。
+- [x] **T680-01-05** 6 つのメソッドを削除し、Javadoc を修正する（DC-680-1、2、3 の Javadoc）。
   - 依存：T680-01-04
   - 範囲：変える範囲の表の、商品カタログのコードと税のコード
   - 確認方法：全文検索で参照がない。削除の後に、他から呼ばれなくなったメソッドが新たに出ていないかを、全文検索でもう一度確認する。コンパイルと単体テストが通る

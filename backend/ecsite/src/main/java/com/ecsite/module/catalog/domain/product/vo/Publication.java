@@ -38,18 +38,6 @@ public record Publication(@NonNull PublicationStatus status, @NonNull Publicatio
     }
 
     /**
-     * 表示される条件を満たすかを返す。
-     *
-     * <p>条件は、公開状態が「公開」で、公開期間内であること。
-     *
-     * @param now 現在時刻
-     * @return 表示されるなら true
-     */
-    public boolean isVisibleAt(Instant now) {
-        return status == PublicationStatus.PUBLISHED && publicationPeriod.contains(now);
-    }
-
-    /**
      * 表示されたことがあるかを返す。
      *
      * <p>初回表示日時が空か未来なら、まだ表示されていない。

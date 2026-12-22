@@ -20,7 +20,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -108,18 +107,6 @@ public class TaxCategory extends AggregateRoot {
      */
     public List<TaxRate> rates() {
         return rates.list();
-    }
-
-    /**
-     * 指定した時点の税率を返す。
-     *
-     * <p>期間は重複しないので、該当は 0 件か 1 件。
-     *
-     * @param instant 時点
-     * @return その時点を含む税率。なければ空
-     */
-    public Optional<TaxRate> rateAt(Instant instant) {
-        return rates.at(instant);
     }
 
     /**

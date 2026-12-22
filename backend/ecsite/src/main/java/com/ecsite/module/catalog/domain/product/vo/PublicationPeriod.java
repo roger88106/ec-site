@@ -48,16 +48,4 @@ public record PublicationPeriod(@Nullable Instant publishStart, @Nullable Instan
     public static PublicationPeriod of(@Nullable Instant publishStart, @Nullable Instant publishEnd) {
         return new PublicationPeriod(publishStart, publishEnd);
     }
-
-    /**
-     * 時点を含むかを返す。
-     *
-     * @param instant 時点
-     * @return 含めば true
-     */
-    public boolean contains(Instant instant) {
-        // 空白の側は限りなしとする。開始の時点は含み、終了の時点は含まない
-        return (publishStart == null || !instant.isBefore(publishStart))
-                && (publishEnd == null || instant.isBefore(publishEnd));
-    }
 }

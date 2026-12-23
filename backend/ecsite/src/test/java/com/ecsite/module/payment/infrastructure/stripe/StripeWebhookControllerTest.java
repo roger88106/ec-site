@@ -10,9 +10,11 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -21,7 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Stripe の通知のエンドポイントの単体テスト
  *
  * <p>署名の確認は受け取り（{@link StripeNotificationHandler}）のテストで確認し、
- * ここでは本文と署名を受け取りに渡すことと、確認できないときに 400 を返すことを確認する。
+ * ここでは本文と署名を受け取りに渡すことと、本文がないか署名を確認できないときに 400 を返すことを確認する。
  */
 class StripeWebhookControllerTest {
 
@@ -100,6 +102,19 @@ class StripeWebhookControllerTest {
         // 確認：200 で、署名なしとして渡した
         result.andExpect(status().isOk());
         verify(handler).handle(PAYLOAD, null);
+    }
+
+    @Test
+    @DisplayName("本文のない通知は、受け取りに渡さず 400 を返す")
+    void rejectsMissingPayload() throws Exception {
+        // 操作：署名のヘッダーだけを付けた、本文のない通知を受ける
+        var result = mockMvc.perform(post("/api/webhooks/stripe")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("Stripe-Signature", SIGNATURE));
+
+        // 確認：400 で、受け取りに渡していない
+        result.andExpect(status().isBadRequest());
+        verify(handler, never()).handle(any(), any());
     }
 
     // ============================== 準備の補助 ==============================

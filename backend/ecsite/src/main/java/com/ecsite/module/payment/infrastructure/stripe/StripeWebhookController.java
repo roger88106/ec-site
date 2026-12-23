@@ -31,13 +31,18 @@ class StripeWebhookController {
      *
      * <p>処理に失敗したら 5xx を返し、Stripe の再送で処理し直す。
      *
-     * @param payload   本文（署名を確認するため、文字列のまま受け取る）
+     * @param payload   本文（署名を確認するため、文字列のまま受け取る。なければ null）
      * @param signature ヘッダー {@code Stripe-Signature}
-     * @return 受け付けたら 200、署名を確認できなければ 400
+     * @return 受け付けたら 200、本文がないか署名を確認できなければ 400
      */
     @PostMapping("/api/webhooks/stripe")
-    ResponseEntity<Void> receive(@RequestBody String payload,
+    ResponseEntity<Void> receive(@RequestBody(required = false) @Nullable String payload,
                                  @RequestHeader(name = "Stripe-Signature", required = false) @Nullable String signature) {
+        // 本文がないと署名を確認できないので、受け取りに渡さない
+        if (payload == null) {
+            log.warn("本文のない Stripe の通知を拒否した");
+            return ResponseEntity.badRequest().build();
+        }
         try {
             handler.handle(payload, signature);
             return ResponseEntity.ok().build();

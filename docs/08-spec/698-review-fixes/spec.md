@@ -415,7 +415,7 @@ pull request #688 のレビューと、注文・決済・在庫・会員の確�
   - 依存：なし
   - 範囲：`main/common/` と、cart・catalog・inventory・notification・payment・reporting のモジュール
   - 確認方法：`main/` の全文検索で、3 つの例外の `@throws` が 0 件になる
-- [ ] **T698-01-26** 在庫の `Optional` の書き方をそろえる（DC-698-19）。
+- [x] **T698-01-26** 在庫の `Optional` の書き方をそろえる（DC-698-19）。
   - 依存：なし
   - 範囲：`main/module/inventory/`
   - 確認方法：既存のテストが通る

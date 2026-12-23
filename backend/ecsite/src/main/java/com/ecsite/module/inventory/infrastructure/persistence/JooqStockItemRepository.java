@@ -152,14 +152,13 @@ class JooqStockItemRepository implements StockItemRepository {
                 .fetchMap(STOCK_ADJUSTMENT.ID, STOCK_ADJUSTMENT.QUANTITY_AFTER);
 
         // 更新されなかった在庫があれば、増減量と今の在庫数で例外を分ける
-        var notUpdated = adjustments.entrySet().stream()
+        adjustments.entrySet().stream()
                 .filter(entry -> quantityAfterById.get(entry.getValue().id().value()) == null)
-                .findFirst();
-        if (notUpdated.isPresent()) {
-            var variantId = notUpdated.get().getKey();
-            var adjustment = notUpdated.get().getValue();
-            throw failureOf(adjustment.delta(), adjustment.operator() != null, () -> currentQuantity(variantId));
-        }
+                .findFirst()
+                .ifPresent(entry -> {
+                    var adjustment = entry.getValue();
+                    throw failureOf(adjustment.delta(), adjustment.operator() != null, () -> currentQuantity(entry.getKey()));
+                });
 
         var quantityAfterByVariant = new HashMap<VariantId, Integer>();
         adjustments.forEach((variantId, adjustment) ->
@@ -213,13 +212,11 @@ class JooqStockItemRepository implements StockItemRepository {
                     : BusinessException.of(CommonErrorCode.NOT_FOUND);
         }
         // 減らす調整は、在庫があれば、負になるときか、運営者の調整で調整後も上限を超えるときに更新されない
-        var current = quantity.get();
-        if (current.isEmpty()) {
-            return BusinessException.of(CommonErrorCode.NOT_FOUND);
-        }
-        return limited && current.get() + delta > StockAdjustment.MAX_MANUAL_QUANTITY
-                ? BusinessException.of(InventoryErrorCode.STOCK_QUANTITY_EXCEEDED, List.of(StockAdjustment.MAX_MANUAL_QUANTITY))
-                : BusinessException.of(InventoryErrorCode.INSUFFICIENT_STOCK);
+        return quantity.get()
+                .map(current -> limited && current + delta > StockAdjustment.MAX_MANUAL_QUANTITY
+                        ? BusinessException.of(InventoryErrorCode.STOCK_QUANTITY_EXCEEDED, List.of(StockAdjustment.MAX_MANUAL_QUANTITY))
+                        : BusinessException.of(InventoryErrorCode.INSUFFICIENT_STOCK))
+                .orElseGet(() -> BusinessException.of(CommonErrorCode.NOT_FOUND));
     }
 
 // ============================== プライベートメソッド ==============================

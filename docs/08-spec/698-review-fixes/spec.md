@@ -118,22 +118,44 @@ pull request #688 のレビューと、注文・決済・在庫・会員の確�
 | 例 |
 |----|
 | service の中の `UUID.randomUUID()` |
+| ラムダの中の `UUID.randomUUID()` |
 | メソッド参照 `UUID::randomUUID` |
+| 項目の初期化の式と、static の初期化の中の `UUID.randomUUID()` |
+| 許可の一覧にあるクラスの、入れ子のクラスと匿名クラスの中の `UUID.randomUUID()` |
 | `EntityId` を実装しない型の `newId()` の中の `UUID.randomUUID()` |
 | `EntityId` を実装する型の、`newId()` でないメソッドの中の `UUID.randomUUID()` |
+| `EntityId` を実装する型の、コンストラクターの中の `UUID.randomUUID()` |
+| `EntityId` を実装する型の、static でない `newId()` の中の `UUID.randomUUID()` |
+| `EntityId` を実装する型の、引数のある `newId(...)` の中の `UUID.randomUUID()` |
 | `DomainEvent` の、`newEventId()` でないメソッドの中の `UUID.randomUUID()` |
+| `DomainEvent` を実装する record の中の `UUID.randomUUID()`（独自の `newEventId()` を含む） |
 | domain の集約の中の `CartId.newId()` と `CartId::newId` |
+| domain のラムダの中の `newId()` |
+| domain の、集約でないクラス（ファクトリー）の中の `newId()` |
+| domain の中の `new CartId(UUID.randomUUID())` |
 
 検出してはいけない例：
 
 | 例 |
 |----|
 | `EntityId` を実装する型の `newId()` の中の `UUID.randomUUID()` |
+| domain のパッケージにある識別子の型の、`newId()` の中の `UUID.randomUUID()` |
 | `DomainEvent.newEventId()` の中の `UUID.randomUUID()` |
+| domain のイベントの中の `DomainEvent.newEventId()` の呼び出し |
 | 許可の一覧にあるクラスでの `UUID.randomUUID()` |
+| 許可の一覧にあるクラスの、ラムダの中の `UUID.randomUUID()` |
 | application の service の中の `CartId.newId()` |
+| application の service の、ラムダの中の `newId()` と `CartId::newId` |
 | infrastructure の中の `StockItemId.newId()` |
+| domain の中の、record の項目 `newId` を読む呼び出し（識別子を作らない） |
 | `UUID.fromString(...)` |
+| 既にある UUID から識別子の型を作る `new CartId(uuid)` と `CartId::new` |
+
+表に入れない場合は、次のとおりである。
+
+- 許可の一覧にあるクラスで、`new UploadId(UUID.randomUUID())` のように識別子の型の値を作る誤りは、検出しない。許可がクラスの単位のためである。検査の説明に書き、レビューで見る。
+- `EntityId` を実装する record でない class、生成したコード、テストのコードは、見本を置かない。今の識別子の型は全て record で、検査は本番の手書きのクラスだけを読むためである。
+- domain が、識別子を作る関数を引数で受け取る形は、この検査では検出できない。
 
 ### 移すテストの補助（決定 11）
 
@@ -315,7 +337,7 @@ pull request #688 のレビューと、注文・決済・在庫・会員の確�
 
 ### 段階 2：識別子
 
-- [ ] **T698-01-06** 「コードの形から違反を判定する検査の例」の表を、spec の文脈を持たないレビュー役に読ませ、例を追加させる（DC-698-8、DC-698-9）。
+- [x] **T698-01-06** 「コードの形から違反を判定する検査の例」の表を、spec の文脈を持たないレビュー役に読ませ、例を追加させる（DC-698-8、DC-698-9）。
   - 依存：なし
   - 範囲：この spec の例の表
   - 確認方法：レビュー役が挙げた例が表に載っている。載せない例には理由を書く

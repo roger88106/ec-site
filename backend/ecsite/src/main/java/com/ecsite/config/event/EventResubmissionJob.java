@@ -16,6 +16,7 @@ import org.springframework.validation.annotation.Validated;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashSet;
 
 /**
@@ -33,6 +34,13 @@ class EventResubmissionJob {
      * {@code ecsite.async.external-service.queue-capacity}）より小さくする。環境で変えない値なので、設定にしない。
      */
     private static final int BATCH_SIZE = 500;
+
+    /**
+     * 型のクラスを読めない行を、1 つの SQL 文で移す件数の上限
+     *
+     * <p>文の実行のタイムアウトに収まる件数にする。環境で変えない値なので、設定にしない（値は、イベントの片付けで 1 回に扱う件数と同じ）。
+     */
+    static final int UNREADABLE_BATCH_SIZE = 1000;
 
     /**
      * 未完了のイベント
@@ -71,6 +79,8 @@ class EventResubmissionJob {
      *     <li>最後の処理の結果が出ていない（処理中など）</li>
      *     <li>最後の試行から、再発行の間隔がたっていない</li>
      *     <li>処理の回数（発行の時の 1 回と再発行の回数）が上限に達した。最後の処理に失敗していれば、止めたイベントの表に移してエラーのログに出す</li>
+     *     <li>型のクラスを読めない。最後の試行から、再発行の間隔に処理の回数の上限を掛けた時間がたった未完了のものは、
+     *     状態によらず、止めたイベントの表に移してエラーのログに出す</li>
      * </ul>
      * <p>終わりに、未完了と止めたイベントの件数をメトリクスに記録する。時間と回数は {@link Properties}。
      */
@@ -84,11 +94,43 @@ class EventResubmissionJob {
             log.error("処理の回数が上限に達したイベントの再発行を止めた：種類 {}、イベント ID {}、リスナー {}、処理の回数 {}",
                     stopped.eventType(), stopped.id(), stopped.listenerId(), stopped.completionAttempts());
         }
+        // 読めない行が再発行の枠を使わないように、再発行中の件数を数える前に移す
+        moveUnreadable();
         resubmitTargets();
         // 2 つの件数を 1 つの文で数え、同じ時点の値にする（文を分けると、2 つの文の間に復旧で行が戻ったとき、
         // その行が両方の件数に入り、未完了の件数が多くなる）
         var counts = publicationRecords.countIncompleteAndStopped();
         publicationMetrics.record(counts.incompleteNotStopped() + counts.stopped(), counts.stopped());
+    }
+
+    /**
+     * 型のクラスを読めないイベントを、止めたイベントの表に移してエラーのログに出す。
+     */
+    private void moveUnreadable() {
+        // すぐには移さず、間隔に回数の上限を掛けた時間を待つ。新旧のバージョンが同時に動くデプロイでは、旧バージョンは
+        // 新バージョンが加えた型を読めないので、旧バージョンが、新バージョンが再発行している正常なイベントを止めないようにする
+        var now = clock.instant();
+        // 極端に長い設定で基準の時刻が DB で扱える範囲を外れると、例外で再発行も止まるので、
+        // 間隔と回数の積が大きすぎるときは、基準の時刻を EPOCH にする
+        var longerThanSinceEpoch = properties.interval()
+                .compareTo(Duration.between(Instant.EPOCH, now).dividedBy(properties.maxAttempts())) > 0;
+        var lastTriedBy = longerThanSinceEpoch
+                ? Instant.EPOCH
+                : now.minus(properties.interval().multipliedBy(properties.maxAttempts()));
+        var eventTypes = publicationRecords.unreadableTypes(lastTriedBy);
+        if (eventTypes.isEmpty()) {
+            return;
+        }
+        // 1 つの SQL 文で全て移すと、大量に溜まったときに文の実行のタイムアウトで取り消され、正常なイベントの再発行も止まるので、上限ずつ移す
+        int moved;
+        do {
+            var stoppedRows = publicationRecords.moveUnreadable(eventTypes, lastTriedBy, UNREADABLE_BATCH_SIZE);
+            for (var stopped : stoppedRows) {
+                log.error("型のクラスを読めないイベントを、止めたイベントの表に移した：種類 {}、イベント ID {}、リスナー {}、処理の回数 {}",
+                        stopped.eventType(), stopped.id(), stopped.listenerId(), stopped.completionAttempts());
+            }
+            moved = stoppedRows.size();
+        } while (moved >= UNREADABLE_BATCH_SIZE);
     }
 
     /**
@@ -136,6 +178,7 @@ class EventResubmissionJob {
      * 再発行の設定
      *
      * <p>環境変数で上書きする（例：ECSITE_SCHEDULING_EVENT_RESUBMISSION_MIN_AGE）。
+     * {@code interval} と {@code maxAttempts} の積は、型のクラスを読めないイベントを、最後の試行から移すまでの時間にもなる。
      *
      * @param interval    再発行のジョブの間隔。同じイベントの試行の間も、この間隔を空ける
      * @param minAge      再発行するイベントの、発行からの時間の下限

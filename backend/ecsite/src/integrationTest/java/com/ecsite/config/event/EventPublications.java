@@ -102,6 +102,18 @@ class EventPublications {
             """;
 
     /**
+     * 直接入れる行の、リスナーの ID
+     */
+    static final String UNKNOWN_LISTENER_ID = "test-listener";
+
+    /**
+     * 直接入れる行の、イベントの型
+     *
+     * <p>この名前のクラスはないので、型のクラスを読めない行になる。
+     */
+    static final String UNKNOWN_EVENT_TYPE = "test.UnknownEvent";
+
+    /**
      * イベント発行記録の表を数える DSLContext
      */
     private final DSLContext dsl;
@@ -319,10 +331,11 @@ class EventPublications {
     }
 
     /**
-     * 記録の行を、リスナーを介さずに 1 行直接入れる（選び方の SQL のテスト用）。
+     * 記録の行を、リスナーを介さずに 1 行直接入れる。
      *
-     * <p>イベントの JSON はマーカーの ID だけを持つ。マーカーの ID で {@link #deleteAll(UUID)} が使える。
-     * リスナーが受けられる形ではないので、再発行のジョブには使わない。
+     * <p>選び方の SQL のテストと、型のクラスを読めない行のテストで使う（再発行のジョブを動かす前の準備を含む）。
+     * イベントの JSON はマーカーの ID だけを持つ。マーカーの ID で {@link #deleteAll(UUID)} が使える。
+     * 型のクラスを読めない行になるので、再発行のジョブを動かしても、リスナーには届かない。
      *
      * @param marker               記録を見分けるマーカーの ID
      * @param status               処理の状態
@@ -356,10 +369,54 @@ class EventPublications {
         dsl.insertInto(EVENT_PUBLICATION)
                 .columns(ID, LISTENER_ID, EVENT_TYPE, SERIALIZED_EVENT, PUBLICATION_DATE, COMPLETION_DATE, STATUS,
                         COMPLETION_ATTEMPTS, LAST_RESUBMISSION_DATE)
-                .values(id, "test-listener", "test.UnknownEvent", "{\"marker\":\"" + marker + "\"}", publicationDate,
+                .values(id, UNKNOWN_LISTENER_ID, UNKNOWN_EVENT_TYPE, markerJson(marker), publicationDate,
                         completionDate, status, attempts, lastResubmissionDate)
                 .execute();
         return id;
+    }
+
+    /**
+     * 型のクラスを読めない未完了の行を、指定の数だけ、1 つの SQL で直接入れる。
+     *
+     * <p>ID は行ごとに変え、他の列は同じ値にする。イベントの JSON はマーカーの ID だけを持つ。
+     *
+     * @param marker               記録を見分けるマーカーの ID
+     * @param count                入れる行の数
+     * @param status               処理の状態
+     * @param attempts             処理の回数
+     * @param publicationDate      発行の時刻
+     * @param lastResubmissionDate 最後の再発行の時刻
+     */
+    void insertUnreadableRecords(UUID marker, int count, String status, int attempts, Instant publicationDate,
+                                 Instant lastResubmissionDate) {
+        dsl.insertInto(EVENT_PUBLICATION, ID, LISTENER_ID, EVENT_TYPE, SERIALIZED_EVENT, PUBLICATION_DATE, STATUS,
+                        COMPLETION_ATTEMPTS, LAST_RESUBMISSION_DATE)
+                .select(DSL.select(DSL.function("gen_random_uuid", UUID.class), DSL.val(UNKNOWN_LISTENER_ID),
+                                DSL.val(UNKNOWN_EVENT_TYPE), DSL.val(markerJson(marker)),
+                                DSL.val(publicationDate, PUBLICATION_DATE), DSL.val(status), DSL.val(attempts),
+                                DSL.val(lastResubmissionDate, LAST_RESUBMISSION_DATE))
+                        .from(DSL.generateSeries(1, count)))
+                .execute();
+    }
+
+    /**
+     * マーカーの ID だけを持つイベントの JSON を作る。
+     *
+     * @param marker 記録を見分けるマーカーの ID
+     * @return イベントの JSON
+     */
+    private static String markerJson(UUID marker) {
+        return "{\"marker\":\"" + marker + "\"}";
+    }
+
+    /**
+     * イベント ID を含む行を、イベント発行記録の表と止めたイベントの表の両方から、全て削除する。
+     *
+     * @param eventId イベントを見分ける ID
+     */
+    void deleteAllIncludingStopped(UUID eventId) {
+        deleteAll(eventId);
+        dsl.deleteFrom(EVENT_PUBLICATION_STOPPED).where(SERIALIZED_EVENT.contains(eventId.toString())).execute();
     }
 
     /**
@@ -389,6 +446,16 @@ class EventPublications {
      */
     int countStopped() {
         return dsl.fetchCount(EVENT_PUBLICATION_STOPPED);
+    }
+
+    /**
+     * 止めたイベントの表のうち、イベント ID を含む行の数。
+     *
+     * @param eventId イベントを見分ける ID
+     * @return 行の数
+     */
+    int countStopped(UUID eventId) {
+        return dsl.fetchCount(EVENT_PUBLICATION_STOPPED, SERIALIZED_EVENT.contains(eventId.toString()));
     }
 
     /**
@@ -436,6 +503,16 @@ class EventPublications {
      */
     void clearStatus(UUID eventId) {
         dsl.update(EVENT_PUBLICATION).set(STATUS, (String) null)
+                .where(SERIALIZED_EVENT.contains(eventId.toString())).execute();
+    }
+
+    /**
+     * イベント ID を含む記録について、処理の回数の列を空にする（回数の記録がない行にする）。
+     *
+     * @param eventId イベントを見分ける ID
+     */
+    void clearCompletionAttempts(UUID eventId) {
+        dsl.update(EVENT_PUBLICATION).set(COMPLETION_ATTEMPTS, (Integer) null)
                 .where(SERIALIZED_EVENT.contains(eventId.toString())).execute();
     }
 }

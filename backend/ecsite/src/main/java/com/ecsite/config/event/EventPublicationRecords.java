@@ -1,15 +1,19 @@
 package com.ecsite.config.event;
 
 import lombok.RequiredArgsConstructor;
+import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.Table;
 import org.jooq.impl.DSL;
+import org.springframework.beans.factory.BeanClassLoaderAware;
 import org.springframework.stereotype.Component;
+import org.springframework.util.ClassUtils;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -19,7 +23,7 @@ import java.util.UUID;
  */
 @Component
 @RequiredArgsConstructor
-class EventPublicationRecords {
+class EventPublicationRecords implements BeanClassLoaderAware {
 
     /**
      * イベント発行記録のテーブル
@@ -40,6 +44,11 @@ class EventPublicationRecords {
      * イベントの記録を移す共通テーブル式の名前
      */
     private static final String MOVED = "moved";
+
+    /**
+     * 移す行の ID を選ぶ共通テーブル式の名前
+     */
+    private static final String TARGETS = "targets";
 
     /**
      * イベントの記録の ID
@@ -117,22 +126,104 @@ class EventPublicationRecords {
     private final Clock clock;
 
     /**
+     * イベントの種類のクラスを読むクラスローダー
+     *
+     * <p>Spring Modulith が行を読むときに使うものと同じ、Bean のクラスローダー。
+     */
+    // Spring が Bean を作るときに setBeanClassLoader で入れる
+    @SuppressWarnings("NullAway.Init")
+    private ClassLoader classLoader;
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void setBeanClassLoader(ClassLoader classLoader) {
+        this.classLoader = classLoader;
+    }
+
+    /**
      * 処理の回数が上限以上で、最後の処理に失敗した未完了のイベントを、止めたイベントの表に移す。
      *
      * @param maxAttempts 処理の回数の上限
      * @return 移したイベント
      */
     List<StoppedPublication> moveStopped(int maxAttempts) {
-        // 1 文で消して入れ、移した行だけを返す。2 台が同時に動いても、同じイベントを 2 回移さず、2 回ログに出さない。
-        // 削除した文が行をロックし、同時に同じ行を消そうとした別の文は、ロックが解けた後に行が消えているので、
-        // その行を返さないため（PostgreSQL の READ COMMITTED の振る舞い）。
         // 上限を下げたときも止めるので、回数は上限以上を選ぶ。
         // 処理中（RESUBMITTED など）のものは、最後の処理の結果が出ていないので除く
-        var moved = DSL.name(MOVED).as(dsl.deleteFrom(EVENT_PUBLICATION)
-                .where(STATUS.eq(FAILED))
+        return moveToStopped(STATUS.eq(FAILED)
                 .and(COMPLETION_ATTEMPTS.ge(maxAttempts))
                 // Spring Modulith は処理を終えた行を失敗にしないが、未完了の行だけを移すことを、条件でも示す
-                .and(COMPLETION_DATE.isNull())
+                .and(COMPLETION_DATE.isNull()));
+    }
+
+    /**
+     * 未完了で、最後の試行が基準の時刻以前であるイベントの種類のうち、型のクラスを読めないものを返す。
+     *
+     * <p>状態は問わない。最後の試行は、最後の再発行の時刻で、再発行したことがなければ発行の時刻。
+     *
+     * @param lastTriedBy 最後の試行の時刻の上限（最後の試行がこの時刻以前のものだけを調べる）
+     * @return 型のクラスを読めないイベントの種類
+     */
+    List<String> unreadableTypes(Instant lastTriedBy) {
+        // クラスを読めるかは SQL で判定できないので、条件に合う行の種類を先に取得し、クラスを読めない種類を選ぶ
+        return dsl.selectDistinct(EVENT_TYPE)
+                .from(EVENT_PUBLICATION)
+                .where(untriedSince(lastTriedBy))
+                .fetch(EVENT_TYPE)
+                .stream()
+                .filter(eventType -> !isReadable(eventType))
+                .toList();
+    }
+
+    /**
+     * 指定の種類の未完了のイベントのうち、最後の試行が基準の時刻以前のものを、件数の上限まで、止めたイベントの表に移す。
+     *
+     * <p>状態は問わない。最後の試行は、最後の再発行の時刻で、再発行したことがなければ発行の時刻。
+     *
+     * @param eventTypes  移すイベントの種類
+     * @param lastTriedBy 最後の試行の時刻の上限（最後の試行がこの時刻以前のものだけを移す）
+     * @param limit       移す件数の上限
+     * @return 移したイベント
+     */
+    List<StoppedPublication> moveUnreadable(List<String> eventTypes, Instant lastTriedBy, int limit) {
+        // ジョブのロックの時間の上限を超えて 2 台が同時に動いても、待ちとデッドロックを起こさないように、ロックされた行は飛ばす
+        // ※選ぶ行は MATERIALIZED の CTE で 1 回だけ確定させる。IN の副問い合わせに直接書くと、実行計画によっては
+        //   複数回評価され、ロックされた行を飛ばす指定と組み合わさって、件数の上限より多く移しうる
+        var targets = DSL.name(TARGETS).fields(ID.getName()).asMaterialized(DSL.select(ID)
+                .from(EVENT_PUBLICATION)
+                // 種類を読んだ後に変わった行を移さないように、移す文にも同じ条件を入れる
+                .where(EVENT_TYPE.in(eventTypes).and(untriedSince(lastTriedBy)))
+                .orderBy(ID)
+                .limit(limit)
+                .forUpdate()
+                .skipLocked());
+        return moveToStopped(ID.in(DSL.with(targets).select(targets.field(ID)).from(targets)));
+    }
+
+    /**
+     * 未完了で、最後の試行が基準の時刻以前の行の条件を返す。
+     *
+     * @param lastTriedBy 最後の試行の時刻の上限
+     * @return 条件
+     */
+    private static Condition untriedSince(Instant lastTriedBy) {
+        return COMPLETION_DATE.isNull()
+                .and(DSL.coalesce(LAST_RESUBMISSION_DATE, PUBLICATION_DATE).le(lastTriedBy));
+    }
+
+    /**
+     * 条件に合うイベントを、止めたイベントの表に移す。
+     *
+     * @param condition イベント発行記録の表の行の条件
+     * @return 移したイベント
+     */
+    private List<StoppedPublication> moveToStopped(Condition condition) {
+        // 1 文で消して入れ、移した行だけを返す。2 台が同時に動いても、同じイベントを 2 回移さず、2 回ログに出さない。
+        // 削除した文が行をロックし、同時に同じ行を消そうとした別の文は、ロックが解けた後に行が消えているので、
+        // その行を返さないため（PostgreSQL の READ COMMITTED の振る舞い）
+        var moved = DSL.name(MOVED).as(dsl.deleteFrom(EVENT_PUBLICATION)
+                .where(condition)
                 .returning(ID, LISTENER_ID, EVENT_TYPE, SERIALIZED_EVENT, PUBLICATION_DATE,
                         COMPLETION_ATTEMPTS, LAST_RESUBMISSION_DATE));
         return dsl.with(moved)
@@ -154,8 +245,11 @@ class EventPublicationRecords {
                 .set(LAST_RESUBMISSION_DATE, DSL.excluded(LAST_RESUBMISSION_DATE))
                 .set(STOPPED_DATE, DSL.excluded(STOPPED_DATE))
                 .returning(stopped(ID), stopped(EVENT_TYPE), stopped(LISTENER_ID), stopped(COMPLETION_ATTEMPTS))
+                // 回数の列は NULL を許し、NULL のまま int に変換すると、移した後に例外が出てログも再発行も
+                // 行われないので、NULL は 0 として読む
                 .fetch(row -> new StoppedPublication(row.get(stopped(ID)), row.get(stopped(EVENT_TYPE)),
-                        row.get(stopped(LISTENER_ID)), row.get(stopped(COMPLETION_ATTEMPTS))));
+                        row.get(stopped(LISTENER_ID)),
+                        Objects.requireNonNullElse(row.get(stopped(COMPLETION_ATTEMPTS)), 0)));
     }
 
     /**
@@ -241,6 +335,22 @@ class EventPublicationRecords {
     }
 
     /**
+     * イベントの種類のクラスを読めるかを返す。
+     *
+     * @param eventType イベントの種類（クラスの完全修飾名）
+     * @return 読めれば true
+     */
+    private boolean isReadable(String eventType) {
+        // Spring Modulith が行を読むときと同じ方法で判定する（クラスが見つからない行は、警告を出して読み飛ばす）
+        try {
+            ClassUtils.forName(eventType, classLoader);
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
+    }
+
+    /**
      * 止めたイベントのテーブルで修飾した列を返す。
      *
      * @param field 列
@@ -259,7 +369,7 @@ class EventPublicationRecords {
      * @param id                 イベントの記録の ID
      * @param eventType          イベントの種類（クラスの完全修飾名）
      * @param listenerId         リスナーの ID
-     * @param completionAttempts 処理の回数
+     * @param completionAttempts 処理の回数（記録がなければ 0）
      */
     record StoppedPublication(UUID id, String eventType, String listenerId, int completionAttempts) {
     }

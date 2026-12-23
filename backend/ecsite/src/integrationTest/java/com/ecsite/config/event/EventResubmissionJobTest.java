@@ -4,6 +4,7 @@ import com.ecsite.support.LogCapture;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.async.AsyncEvents;
 import com.ecsite.support.config.IntegrationTest;
+import com.ecsite.support.config.TestClockConfig;
 import com.ecsite.support.config.TestcontainersConfig;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.assertj.core.api.ThrowingConsumer;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.event.Level;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -1159,6 +1161,472 @@ class EventResubmissionJobTest {
          */
         private List<LogCapture.LogEntry> logsOf(TargetEventPublication publication) {
             return logs.entries().stream().filter(entry -> entry.text().contains(publication.getIdentifier().toString())).toList();
+        }
+    }
+
+    @Nested
+    @DisplayName("型のクラスを読めないイベント")
+    class Unreadable {
+
+        /**
+         * ジョブに渡す間隔（既定と同じ）
+         */
+        private static final Duration INTERVAL = Duration.ofMinutes(1);
+
+        /**
+         * ジョブに渡す、発行からの時間の下限（既定と同じ）
+         */
+        private static final Duration MIN_AGE = Duration.ofMinutes(5);
+
+        /**
+         * ジョブに渡す、処理の回数の上限（既定と同じ）
+         */
+        private static final int MAX_ATTEMPTS = 60;
+
+        /**
+         * 型を読めない行を移すまでの、最後の試行からの時間
+         */
+        private static final Duration STOP_AFTER = INTERVAL.multipliedBy(MAX_ATTEMPTS);
+
+        /**
+         * 再発行の枠を全て使う行の数
+         *
+         * <p>本番の定数（1 回に再発行する件数の上限）は非公開なので、テストに置く。
+         */
+        private static final int ALL_SLOTS = 500;
+
+        /**
+         * 時刻の境界の「1 つ外」の差（PostgreSQL の timestamp の精度である 1 マイクロ秒）
+         */
+        private static final Duration ONE_MICROSECOND = Duration.ofNanos(1_000);
+
+        /**
+         * 全てのロガーのログ（ログにイベントの中身が出ないことを、どのロガーについても確認するため）
+         */
+        @RegisterExtension
+        final LogCapture logs = LogCapture.all();
+
+        /**
+         * 上の定数を設定したジョブ
+         */
+        private EventResubmissionJob defaultJob;
+
+        @BeforeEach
+        void setUpClockAndJob() {
+            // 時刻の境界を 1 マイクロ秒単位で確認するので、それより細かい端数のない時刻にする
+            clock.setInstant(TestClockConfig.INITIAL_INSTANT);
+            defaultJob = jobWith(INTERVAL, MIN_AGE, MAX_ATTEMPTS);
+        }
+
+        @Test
+        @DisplayName("DC-646-1 型を読めない失敗の行が再発行の枠の数だけあっても、ジョブの 1 回の実行で、新しく失敗したイベントが再発行される")
+        void resubmitsNewFailureAmongManyUnreadableFailedRows() {
+            assertNewFailureResubmitted("FAILED");
+        }
+
+        @Test
+        @DisplayName("DC-646-2 型を読めない再発行中の行が再発行の枠の数だけあっても、ジョブの 1 回の実行で、新しく失敗したイベントが再発行される")
+        void resubmitsNewFailureAmongManyUnreadableResubmittedRows() {
+            assertNewFailureResubmitted("RESUBMITTED");
+        }
+
+        /**
+         * 型を読めない行が再発行の枠の数だけある状態でジョブを 1 回動かし、新しく失敗したイベントが再発行されることを確認する。
+         *
+         * @param status 型を読めない行の処理の状態
+         */
+        private void assertNewFailureResubmitted(String status) {
+            var marker = UUID.randomUUID();
+            var event = failedOnce();
+            try {
+                // 準備：1 回目の処理に失敗した新しいイベントと、型を読めない行（最後の試行がそのイベントより古く、移すまでの時間がたったもの）
+                clock.advance(Duration.ofMinutes(6));
+                var lastTried = clock.instant().minus(STOP_AFTER);
+                publications.insertUnreadableRecords(marker, ALL_SLOTS, status, 1, lastTried, lastTried);
+
+                // 操作：ジョブを 1 回動かす
+                defaultJob.resubmit();
+
+                // 確認：新しいイベントが 2 回目の処理で成功する
+                asyncEvents.awaitHandled(event::equals);
+                assertThat(listener.attempts(event)).isEqualTo(2);
+                assertThat(listener.succeeded(event)).isTrue();
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(marker);
+                publications.deleteAllIncludingStopped(event.id());
+            }
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @ValueSource(strings = {"PUBLISHED", "PROCESSING", "RESUBMITTED", "FAILED"})
+        @DisplayName("DC-646-3 移すまでの時間がたった型を読めない行は、状態によらず、値を保ったまま止めたイベントの表に移る")
+        void movesUnreadableRowInAnyStatus(String status) {
+            var marker = UUID.randomUUID();
+            try {
+                // 準備：最後の再発行から、移すまでの時間がたった、型を読めない行
+                var lastTried = clock.instant().minus(STOP_AFTER);
+                var id = publications.insertRecord(marker, status, 3, lastTried.minus(Duration.ofDays(1)), lastTried, null);
+
+                // 操作：ジョブを 1 回動かす
+                defaultJob.resubmit();
+
+                // 確認：止めたイベントの表に、値を保ったまま移り、イベント発行記録の表にない
+                assertThat(publications.stoppedOf(marker)).contains(new EventPublications.StoppedEvent(id,
+                        EventPublications.UNKNOWN_LISTENER_ID, EventPublications.UNKNOWN_EVENT_TYPE, 3, lastTried,
+                        clock.instant()));
+                assertThat(publications.count(marker)).isZero();
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(marker);
+            }
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @CsvSource({"既定の設定, PT1M, 60", "間隔と回数を変えた設定, PT2M, 3"})
+        @DisplayName("DC-646-4 最後の再発行から、間隔と回数の積の時間がちょうどたった行は移り、経過時間が 1 マイクロ秒足りない行は移らない")
+        void movesAtExactlyStopAfterSinceLastResubmission(String name, Duration interval, int maxAttempts) {
+            var exactly = UUID.randomUUID();
+            var justShort = UUID.randomUUID();
+            try {
+                // 準備：型と発行の時刻が同じで、最後の再発行の時刻だけが境界の前後に分かれる 2 行。発行の時刻は、どちらも境界より前にする
+                var boundary = clock.instant().minus(interval.multipliedBy(maxAttempts));
+                var publishedAt = boundary.minus(Duration.ofDays(1));
+                publications.insertRecord(exactly, "FAILED", 1, publishedAt, boundary, null);
+                publications.insertRecord(justShort, "FAILED", 1, publishedAt, boundary.plus(ONE_MICROSECOND), null);
+
+                // 操作：ジョブを 1 回動かす
+                jobWith(interval, MIN_AGE, maxAttempts).resubmit();
+
+                // 確認：ちょうどの行だけが移る
+                assertMovedOnly(exactly, justShort);
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(exactly);
+                publications.deleteAllIncludingStopped(justShort);
+            }
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @CsvSource({"既定の設定, PT1M, 60", "間隔と回数を変えた設定, PT2M, 3"})
+        @DisplayName("DC-646-4 最後の再発行の時刻がない行は、発行から、間隔と回数の積の時間がちょうどたつと移り、1 マイクロ秒短いと移らない")
+        void movesAtExactlyStopAfterSincePublication(String name, Duration interval, int maxAttempts) {
+            var exactly = UUID.randomUUID();
+            var justShort = UUID.randomUUID();
+            try {
+                // 準備：型が同じで、最後の再発行の時刻がなく、発行の時刻が境界の前後に分かれる 2 行
+                var boundary = clock.instant().minus(interval.multipliedBy(maxAttempts));
+                publications.insertRecord(exactly, "FAILED", 1, boundary, null, null);
+                publications.insertRecord(justShort, "FAILED", 1, boundary.plus(ONE_MICROSECOND), null, null);
+
+                // 操作：ジョブを 1 回動かす
+                jobWith(interval, MIN_AGE, maxAttempts).resubmit();
+
+                // 確認：ちょうどの行だけが移る
+                assertMovedOnly(exactly, justShort);
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(exactly);
+                publications.deleteAllIncludingStopped(justShort);
+            }
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @ValueSource(strings = {"PUBLISHED", "PROCESSING", "RESUBMITTED", "FAILED"})
+        @DisplayName("DC-646-5 型を読める行は、移すまでの時間がたっても移らない")
+        void doesNotMoveReadableRow(String status) {
+            var marker = UUID.randomUUID();
+            var event = publications.failedOnce(failingEvent("readable"));
+            try {
+                // 準備：状態と最後の試行の時刻が同じ、型を読める行と型を読めない行
+                clock.advance(STOP_AFTER);
+                var lastTried = clock.instant().minus(STOP_AFTER);
+                publications.markLastTried(event.id(), lastTried);
+                markStatus(event, status);
+                publications.insertRecord(marker, status, 1, lastTried, lastTried, null);
+
+                // 操作：何も再発行しない（発行からの時間の下限が長い）ジョブを動かす
+                jobWith(INTERVAL, Duration.ofDays(365), MAX_ATTEMPTS).resubmit();
+
+                // 確認：型を読める行は残り、型を読めない行は移る
+                assertMovedOnly(marker, event.id());
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(marker);
+                publications.deleteAllIncludingStopped(event.id());
+            }
+        }
+
+        @Test
+        @DisplayName("DC-646-6 型を読めないイベントを移すと、移した行ごとに、エラーのログに 1 回だけ出す")
+        void logsEachMovedRowOnce() {
+            var marker = UUID.randomUUID();
+            try {
+                // 準備：移すまでの時間がたった、型を読めない行 2 件
+                var lastTried = clock.instant().minus(STOP_AFTER);
+                var first = publications.insertRecord(marker, "FAILED", 1, lastTried, lastTried, null);
+                var second = publications.insertRecord(marker, "PROCESSING", 1, lastTried, lastTried, null);
+
+                // 操作：ジョブを 2 回動かす
+                logs.clear();
+                defaultJob.resubmit();
+                defaultJob.resubmit();
+
+                // 確認：行ごとに、エラーのログが 1 件だけ
+                for (var id : List.of(first, second)) {
+                    assertThat(errorLogsOf(id)).hasSize(1);
+                }
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(marker);
+            }
+        }
+
+        @Test
+        @DisplayName("DC-646-6 型を読めないイベントを移したログに、理由・種類・イベント ID・リスナー・処理の回数を出す")
+        void logsMovedRowDetails() {
+            var marker = UUID.randomUUID();
+            try {
+                // 準備：移すまでの時間がたった、型を読めない行
+                var lastTried = clock.instant().minus(STOP_AFTER);
+                var id = publications.insertRecord(marker, "FAILED", 3, lastTried, lastTried, null);
+
+                // 操作：ジョブを 1 回動かす
+                logs.clear();
+                defaultJob.resubmit();
+
+                // 確認：この行のエラーのログの文
+                assertThat(errorLogsOf(id)).extracting(LogCapture.LogEntry::message).containsExactly(
+                        "型のクラスを読めないイベントを、止めたイベントの表に移した：種類 %s、イベント ID %s、リスナー %s、処理の回数 %d"
+                                .formatted(EventPublications.UNKNOWN_EVENT_TYPE, id,
+                                        EventPublications.UNKNOWN_LISTENER_ID, 3));
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(marker);
+            }
+        }
+
+        @Test
+        @DisplayName("DC-646-6 型を読めないイベントを移すとき、イベントの中身は、どのログにも出さない")
+        void doesNotLogMovedRowContent() {
+            var marker = UUID.randomUUID();
+            try {
+                // 準備：移すまでの時間がたった、型を読めない行（イベントの中身はマーカーの ID）
+                var lastTried = clock.instant().minus(STOP_AFTER);
+                publications.insertRecord(marker, "FAILED", 1, lastTried, lastTried, null);
+
+                // 操作：ジョブを 1 回動かす
+                logs.clear();
+                defaultJob.resubmit();
+
+                // 確認：行は移り、中身はログにない
+                assertThat(publications.stoppedOf(marker)).isPresent();
+                assertThat(logs.text()).doesNotContain(marker.toString());
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(marker);
+            }
+        }
+
+        @Test
+        @DisplayName("DC-646-10 完了日時のある行は、型を読めず、移すまでの時間がたっていても移らない")
+        void doesNotMoveCompletedRow() {
+            var incomplete = UUID.randomUUID();
+            var completed = UUID.randomUUID();
+            try {
+                // 準備：型と最後の試行の時刻が同じで、完了日時の有無だけが違う 2 行
+                var lastTried = clock.instant().minus(STOP_AFTER);
+                publications.insertRecord(incomplete, "FAILED", 1, lastTried, lastTried, null);
+                publications.insertRecord(completed, "COMPLETED", 1, lastTried, lastTried, lastTried);
+
+                // 操作：ジョブを 1 回動かす
+                defaultJob.resubmit();
+
+                // 確認：完了日時のない行だけが移る
+                assertMovedOnly(incomplete, completed);
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(incomplete);
+                publications.deleteAllIncludingStopped(completed);
+            }
+        }
+
+        @Test
+        @DisplayName("DC-646-11 処理の回数が上限に達した、失敗の状態の行は、型を読めなくても、回数の上限で止めたことを示すエラーのログだけを 1 回出す")
+        void stopsUnreadableRowAtMaxAttemptsWithExistingLog() {
+            var marker = UUID.randomUUID();
+            try {
+                // 準備：処理の回数が上限で、移すまでの時間もたった、型を読めない失敗の行
+                var lastTried = clock.instant().minus(STOP_AFTER);
+                var id = publications.insertRecord(marker, "FAILED", MAX_ATTEMPTS, lastTried, lastTried, null);
+
+                // 操作：ジョブを 2 回動かす
+                logs.clear();
+                defaultJob.resubmit();
+                defaultJob.resubmit();
+
+                // 確認：止めたイベントの表に移り、この行のエラーのログは、回数の上限で止めたことを示す 1 件だけ
+                assertThat(publications.stoppedOf(marker)).isPresent();
+                assertThat(errorLogsOf(id)).singleElement().satisfies(entry -> assertThat(entry.message())
+                        .startsWith("処理の回数が上限に達したイベントの再発行を止めた："));
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(marker);
+            }
+        }
+
+        @Test
+        @DisplayName("DC-646-12 移す行が 1 つの SQL 文の件数の上限を超えても、ジョブの 1 回の実行で全て移り、行ごとにエラーのログを 1 回出す")
+        void movesAllRowsOverBatchSizeInOneRun() {
+            var marker = UUID.randomUUID();
+            try {
+                // 準備：移すまでの時間がたった、型を読めない行を、1 つの SQL 文の件数の上限より 1 件多く入れる
+                var count = EventResubmissionJob.UNREADABLE_BATCH_SIZE + 1;
+                var lastTried = clock.instant().minus(STOP_AFTER);
+                publications.insertUnreadableRecords(marker, count, "FAILED", 1, lastTried, lastTried);
+
+                // 操作：ジョブを 1 回動かす
+                logs.clear();
+                defaultJob.resubmit();
+
+                // 確認：全て移り、移した行のエラーのログが、行の数だけあり、重複がない（ログの文はイベント ID を含む）
+                assertThat(publications.count(marker)).isZero();
+                assertThat(logs.entries())
+                        .filteredOn(entry -> entry.level() == Level.ERROR)
+                        .extracting(LogCapture.LogEntry::message)
+                        .hasSize(count)
+                        .doesNotHaveDuplicates()
+                        .allMatch(message -> message.startsWith("型のクラスを読めないイベントを、止めたイベントの表に移した："));
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(marker);
+            }
+        }
+
+        @Test
+        @DisplayName("DC-646-13 型を読めないことを理由に移す SQL 文は、1 文で件数の上限までの行を移す")
+        void movesUpToLimitPerStatement() {
+            var marker = UUID.randomUUID();
+            try {
+                // 準備：移すまでの時間がたった、型を読めない行を、件数の上限より 1 件多く入れる
+                var limit = 2;
+                var lastTried = clock.instant().minus(STOP_AFTER);
+                publications.insertUnreadableRecords(marker, limit + 1, "FAILED", 1, lastTried, lastTried);
+
+                // 操作：件数の上限を指定して、1 回移す
+                var moved = publicationRecords.moveUnreadable(List.of(EventPublications.UNKNOWN_EVENT_TYPE), lastTried, limit);
+
+                // 確認：上限の件数だけが移り、1 件が残る
+                assertThat(moved).hasSize(limit);
+                assertThat(publications.count(marker)).isEqualTo(1);
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(marker);
+            }
+        }
+
+        @Test
+        @DisplayName("DC-646-14 移すまでの時間が極端に長い設定でも、新しく失敗したイベントは再発行され、型を読めない行は移らない")
+        void resubmitsNewFailureWithExtremelyLongStopAfter() {
+            var marker = UUID.randomUUID();
+            var event = failedOnce();
+            try {
+                // 準備：1 回目の処理に失敗した新しいイベントと、最後の試行が 1 日前の、型を読めない行
+                clock.advance(Duration.ofMinutes(6));
+                var lastTried = clock.instant().minus(Duration.ofDays(1));
+                publications.insertRecord(marker, "FAILED", 1, lastTried, lastTried, null);
+
+                // 操作：基準の時刻が DB で扱える日時の範囲より前になる設定で、ジョブを 1 回動かす
+                jobWith(Duration.ofMinutes(2), MIN_AGE, Integer.MAX_VALUE).resubmit();
+
+                // 確認：新しいイベントが 2 回目の処理で成功し、型を読めない行は残る
+                asyncEvents.awaitHandled(event::equals);
+                assertThat(listener.attempts(event)).isEqualTo(2);
+                assertThat(listener.succeeded(event)).isTrue();
+                assertThat(publications.stoppedOf(marker)).isEmpty();
+                assertThat(publications.count(marker)).isEqualTo(1);
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(marker);
+                publications.deleteAllIncludingStopped(event.id());
+            }
+        }
+
+        @Test
+        @DisplayName("DC-646-14 移すまでの時間が日時で表せる範囲を超える設定でも、ジョブは例外を出さず、型を読めない行は移らない")
+        void doesNotFailWithStopAfterBeyondInstantRange() {
+            var marker = UUID.randomUUID();
+            try {
+                // 準備：最後の試行が 1 日前の、型を読めない行
+                var lastTried = clock.instant().minus(Duration.ofDays(1));
+                publications.insertRecord(marker, "FAILED", 1, lastTried, lastTried, null);
+
+                // 操作：ジョブを 1 回動かす（例外が出れば、テストは失敗する）
+                jobWith(Duration.ofDays(3650), MIN_AGE, Integer.MAX_VALUE).resubmit();
+
+                // 確認：型を読めない行は残る
+                assertThat(publications.stoppedOf(marker)).isEmpty();
+                assertThat(publications.count(marker)).isEqualTo(1);
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(marker);
+            }
+        }
+
+        @Test
+        @DisplayName("DC-646-15 処理の回数の記録がない型を読めない行も、止めたイベントの表に移り、処理の回数を 0 として、エラーのログを 1 回だけ出す")
+        void movesUnreadableRowWithoutCompletionAttempts() {
+            var marker = UUID.randomUUID();
+            try {
+                // 準備：移すまでの時間がたった、処理の回数の記録がない、型を読めない行
+                var lastTried = clock.instant().minus(STOP_AFTER);
+                var id = publications.insertRecord(marker, "FAILED", 1, lastTried, lastTried, null);
+                publications.clearCompletionAttempts(marker);
+
+                // 操作：ジョブを 2 回動かす
+                logs.clear();
+                defaultJob.resubmit();
+                defaultJob.resubmit();
+
+                // 確認：止めたイベントの表に 1 件あり、イベント発行記録の表になく、処理の回数を 0 としたエラーのログが 1 件だけ
+                // （回数が空の行は stoppedOf で読めないので、件数で確認する）
+                assertThat(publications.countStopped(marker)).isEqualTo(1);
+                assertThat(publications.count(marker)).isZero();
+                assertThat(errorLogsOf(id)).extracting(LogCapture.LogEntry::message).containsExactly(
+                        "型のクラスを読めないイベントを、止めたイベントの表に移した：種類 %s、イベント ID %s、リスナー %s、処理の回数 %d"
+                                .formatted(EventPublications.UNKNOWN_EVENT_TYPE, id,
+                                        EventPublications.UNKNOWN_LISTENER_ID, 0));
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(marker);
+            }
+        }
+
+        /**
+         * 一方の行は止めたイベントの表に移り、他方の行はイベント発行記録の表に残ることを確認する。
+         *
+         * @param moved 移る行を見分ける ID
+         * @param kept  残る行を見分ける ID
+         */
+        private void assertMovedOnly(UUID moved, UUID kept) {
+            assertThat(publications.stoppedOf(kept)).isEmpty();
+            assertThat(publications.count(kept)).isEqualTo(1);
+            assertThat(publications.stoppedOf(moved)).isPresent();
+            assertThat(publications.count(moved)).isZero();
+        }
+
+        /**
+         * 記録の ID を含むエラーのログを返す。
+         *
+         * <p>Spring Modulith は、型を読めない行を読むと、記録の ID を含む警告のログを出すので、エラーのログだけを返す。
+         *
+         * @param id 記録の ID
+         * @return ログ
+         */
+        private List<LogCapture.LogEntry> errorLogsOf(UUID id) {
+            return logs.entries().stream()
+                    .filter(entry -> entry.level() == Level.ERROR && entry.text().contains(id.toString()))
+                    .toList();
         }
     }
 

@@ -5,6 +5,7 @@ import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.common.paging.PageRequest;
 import com.ecsite.common.paging.PageResult;
+import com.ecsite.common.persistence.EntityIds;
 import com.ecsite.module.order.application.model.view.OrderSummaryView;
 import com.ecsite.module.order.application.port.OrderQueryRepository;
 import com.ecsite.module.order.domain.order.OrderStatus;
@@ -76,7 +77,7 @@ class JooqOrderQueryRepository implements OrderQueryRepository {
             where = where.and(SALES_ORDER.ORDERED_AT.lt(filter.orderedUntil()));
         }
         if (filter.orderIds() != null) {
-            where = where.and(filter.orderIds().isEmpty() ? DSL.falseCondition() : SALES_ORDER.ID.in(filter.orderIds().stream().map(OrderId::value).toList()));
+            where = where.and(filter.orderIds().isEmpty() ? DSL.falseCondition() : SALES_ORDER.ID.in(EntityIds.toUuids(filter.orderIds())));
         }
         return where;
     }

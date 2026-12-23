@@ -6,6 +6,7 @@ import com.ecsite.common.error.exception.BusinessException;
 import com.ecsite.common.model.base.DomainEvents;
 import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.model.value.Money;
+import com.ecsite.common.persistence.EntityIds;
 import com.ecsite.jooq.payment.tables.records.PaymentRecord;
 import com.ecsite.module.payment.domain.payment.Payment;
 import com.ecsite.module.payment.domain.payment.PaymentId;
@@ -160,7 +161,7 @@ class JooqPaymentRepository implements PaymentRepository {
             return List.of();
         }
         return dsl.selectFrom(PAYMENT_)
-                .where(PAYMENT_.ORDER_ID.in(orderIds.stream().map(OrderId::value).toList()))
+                .where(PAYMENT_.ORDER_ID.in(EntityIds.toUuids(orderIds)))
                 .fetch(JooqPaymentRepository::restore);
     }
 

@@ -23,7 +23,7 @@
 | `common/model/value/` | 規則を持つ共通の値（金額、文字の項目、業務の日付、操作した運営者）。業務の日付の時間帯（日本時間）は 1 か所で決める |
 | `common/paging/` | ページ指定と一覧の結果 |
 | `common/event/` | 外部サービスを呼ぶイベントのリスナーのアノテーション |
-| `common/persistence/` | DB の制約の違反を業務のエラーに変えるクラス、DB の競合（デッドロック、ロック取得の失敗）を判定するクラス、用途ごとの名前空間で advisory lock を取る部品 |
+| `common/persistence/` | DB の制約の違反の変換、DB の競合の判定、advisory lock、識別子の一覧の UUID への変換 |
 | `common/presentation/` | API の日時の変換、作成の応答、店舗 API の価格など、Controller と応答への変換の共通のクラス |
 | `common/scheduling/` | 期限切れのデータの片付けの共通の処理。`@Scheduled` と `@SchedulerLock` は各ジョブに残す |
 | `common/security/` | 認証情報から、店舗 API の会員と管理 API の運営者を取り出すクラス。Spring Security の型は application・domain に出さない（[バックエンドのアーキテクチャ](backend-architecture.md)の「業務のコードとの境界」） |

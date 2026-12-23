@@ -10,6 +10,7 @@ import com.ecsite.common.model.id.ProductId;
 import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.persistence.ConstraintViolationTranslator;
+import com.ecsite.common.persistence.EntityIds;
 import com.ecsite.jooq.catalog.Keys;
 import com.ecsite.jooq.catalog.tables.records.ProductRecord;
 import com.ecsite.module.catalog.domain.ProductErrorCode;
@@ -248,7 +249,7 @@ class JooqProductRepository implements ProductRepository {
     private void deleteRemovedParts(Product.Snapshot snapshot) {
         dsl.deleteFrom(PRODUCT_CATEGORY)
                 .where(PRODUCT_CATEGORY.PRODUCT_ID.eq(snapshot.id().value()))
-                .and(PRODUCT_CATEGORY.CATEGORY_ID.notIn(snapshot.categoryIds().stream().map(CategoryId::value).toList()))
+                .and(PRODUCT_CATEGORY.CATEGORY_ID.notIn(EntityIds.toUuids(snapshot.categoryIds())))
                 .execute();
 
         // 削除した画像を指すバリアントの指定は、外部キーで外れる

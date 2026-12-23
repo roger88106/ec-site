@@ -4,6 +4,7 @@ import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.error.exception.BusinessException;
 import com.ecsite.common.model.id.CategoryId;
 import com.ecsite.common.persistence.ConstraintViolationTranslator;
+import com.ecsite.common.persistence.EntityIds;
 import com.ecsite.jooq.catalog.Keys;
 import com.ecsite.jooq.catalog.tables.records.CategoryRecord;
 import com.ecsite.module.catalog.domain.CategoryErrorCode;
@@ -159,7 +160,7 @@ class JooqCategoryRepository implements CategoryRepository {
         // 同じ ID が重複して送られても、件数の比較がずれないようにする
         var distinct = Set.copyOf(ids);
         return distinct.isEmpty()
-                || dsl.fetchCount(CATEGORY, CATEGORY.ID.in(distinct.stream().map(CategoryId::value).toList())) == distinct.size();
+                || dsl.fetchCount(CATEGORY, CATEGORY.ID.in(EntityIds.toUuids(distinct))) == distinct.size();
     }
 
     /**

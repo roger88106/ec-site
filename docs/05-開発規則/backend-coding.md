@@ -135,7 +135,7 @@
 | ドメインの型を持たない DB の行の ID（在庫の引当の行、送信したメールの行） | 識別子の型を作らず、infrastructure の中で UUID のまま扱う |
 
 - 設定の型で UUID のまま持つのは、設定の値が環境変数の文字列から作られ、presentation と同じく外から入る値の境界であるため。文字列から識別子の型に変換する仕組み（Converter）は加えない（使う所が少なく、加える型と設定が増えるため）。
-- DB：jOOQ が生成するコードは UUID のままにし、リポジトリで変換する（`id.value()`、`new XxxId(uuid)`）。
+- DB：jOOQ が生成するコードは UUID のままにし、リポジトリで変換する（`id.value()`、`new XxxId(uuid)`）。識別子の一覧を UUID の一覧にするときは、`EntityIds.toUuids(ids)` を使う。
 - JSON：共通の Jackson のモジュール（`EntityIdModule`）が、識別子の型を UUID の文字列にシリアライズし、そこからデシリアライズする。読むのは 36 文字の UUID の形（16 進数の 8・4・4・4・12 桁をハイフンで区切った形。英字は大文字と小文字の両方）だけである。domain の型に Jackson の注釈を付けない。
 - API：生成した API の型は UUID のままにし、presentation で変換する。
 - 他のモジュールとの間（腐敗防止層、`api/`、`event/`）は、識別子の型のまま渡す。
@@ -149,7 +149,7 @@
 - `toString()`：自動（`EntityIdStringTest`）
 - JSON の書き出しと、読み込みで受け付ける形の制限：自動（`EntityIdModuleTest`）
 - イベントの記録の JSON の形：自動（`EventRecordJsonTest`。Spring Modulith のシリアライザー経由）
-- 置き場所、DB と API の変換の場所、null を取りうる ID の変換：レビュー
+- 置き場所、DB と API の変換の場所、一覧の変換、null を取りうる ID の変換：レビュー
 
 ## API の実装
 

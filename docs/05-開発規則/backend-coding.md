@@ -357,19 +357,32 @@ DB の競合（PostgreSQL のデッドロック、ロック取得の失敗）は
 
 確認方法：自動（ArchUnit）
 
-### 識別子と乱数は注入する
+### 識別子は型のメソッドで作り、乱数は注入する
 
-- 識別子の値（UUID）は、注入した `IdGenerator`（`common.id`）で作り、識別子の型で包んで渡す（`new XxxId(idGenerator.generate())`。「識別子の型」）。`UUID.randomUUID()` を直接呼ばない。domain には識別子を引数で渡す（時刻の `Instant` と同じ）。`UUID.randomUUID()` を呼んでよいのは、`IdGenerator` の実装（`RandomIdGenerator`）と、イベント ID を作る `DomainEvent` の static メソッドだけ。
+- 新しい識別子は、識別子の型の static メソッド `newId()` で作る（`XxxId.newId()`。「識別子の型」）。`newId()` は、本番のコードで新しく作る型だけに置く。
+- domain のクラスは `newId()` を呼ばず、識別子を引数で受け取る（時刻の `Instant` と同じ）。
+- `UUID.randomUUID()` を直接呼んでよいのは、識別子の型の `newId()`、イベント ID を作る `DomainEvent.newEventId()`、識別子の型を持たない値を作る次の表のクラスだけ。
+
+| 値 | クラス |
+|----|--------|
+| トレース ID | `TraceIdResolver` |
+| 在庫の引当の行 | `JooqStockReservationRepository` |
+| 送信したメールの行 | `JooqSentMailRepository` |
+| 画像のファイル名 | `MediaService` |
+| mock の支払画面の ID | `MockPaymentGateway` |
+
 - 乱数は、注入した `RandomGenerator` の Bean（`RandomConfig` が `SecureRandom` で作る）を使い、乱数の生成器を直接作る・得る呼び出しを書かない。書いてよい場所は `RandomConfig` だけである（中のラムダを含み、内部クラス・匿名クラスを含まない）。対象は次の 3 つで、呼び出しだけでなく、メソッド参照とコンストラクター参照も含む。
   - 乱数の型のコンストラクター（`new SecureRandom()`）。乱数の型は、`RandomGenerator` を実装する型で、アプリで定義した型を含む
   - 戻り値が乱数の型である、標準のライブラリのメソッド（`ThreadLocalRandom.current()`）
   - 乱数の値を得ることだけが目的の、標準の static メソッド（`Math.random()`）
 
-理由：テストで識別子と乱数を固定し、乱数に左右される処理（注文番号の衝突など）を、固定した値で確認するため。
+理由：識別子の作り方を 1 つにし、domain のテストで識別子を引数で固定できるようにするため。乱数に左右される処理（注文番号の衝突など）を、固定した値で確認するため。
 
 確認方法：
 
-- 識別子を直接作る呼び出しと、乱数の生成器を直接作る・得る呼び出し：自動（ArchUnit。`IdGenerationTest`）
+- `UUID.randomUUID()` を直接呼ぶ場所、domain のクラスが `newId()` を呼ばないこと、乱数の生成器を直接作る・得る呼び出し：自動（ArchUnit。`IdGenerationTest`）
+- `newId()` を、本番のコードで新しく作る型だけに置くこと：レビュー
+- 表のクラスで `new XxxId(UUID.randomUUID())` と書かないこと（許可はクラスの単位で、検査では見つからないため）：レビュー
 - リフレクションなどで意図して作る回避：レビュー
 
 ### ローカルキャッシュには期限を付ける

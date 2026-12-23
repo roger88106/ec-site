@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * 見積もりのサービス
@@ -72,9 +73,11 @@ class QuoteQueryService {
         var sellable = variantIds.isEmpty() ? Map.<VariantId, Integer>of()
                 : stockDirectory.sellableQuantities(variantIds, holderId);
 
-        // 税区分ごとの率の取得 ※同じ税区分の品目が多くても、税区分を重複なく集めて、税モジュールには 1 回だけ問い合わせる
-        var taxCategoryIds = variants.values().stream().map(VariantInfo::taxCategoryId).collect(Collectors.toSet());
-        var rates = taxCategoryIds.isEmpty() ? Map.<TaxCategoryId, BigDecimal>of() : taxDirectory.ratesAt(taxCategoryIds, at);
+        // 税区分ごとの率の取得 ※品目と送料の税区分を重複なく集めて、税モジュールには 1 回だけ問い合わせる
+        var shippingTaxCategoryId = new TaxCategoryId(properties.shippingTaxCategoryId());
+        var taxCategoryIds = Stream.concat(variants.values().stream().map(VariantInfo::taxCategoryId), Stream.of(shippingTaxCategoryId))
+                .collect(Collectors.toSet());
+        var rates = taxDirectory.ratesAt(taxCategoryIds, at);
 
         // 品目の組み立て
         var items = new ArrayList<QuoteItem>();
@@ -91,16 +94,20 @@ class QuoteQueryService {
         }
 
         // 見積もり
-        return Quote.of(items, missingVariant, shipping(at), taxDirectory);
+        return Quote.of(items, missingVariant, shipping(rates.get(shippingTaxCategoryId)), taxDirectory);
     }
 
     /**
-     * 時点の送料を返す。
+     * 設定の送料に、送料の税区分の率を付けて返す。
+     *
+     * @param rate 送料の税区分の率（%）。有効な税率がなければ null
+     * @return 送料
      */
-    private Shipping shipping(Instant at) {
+    private Shipping shipping(@Nullable BigDecimal rate) {
         // 送料の税区分に有効な税率がなければ、設定の誤りなのでシステムのエラーにする
-        var rate = taxDirectory.rateAt(new TaxCategoryId(properties.shippingTaxCategoryId()), at).orElseThrow(() -> SystemException.of(
-                "送料の税区分に有効な税率がありません: " + properties.shippingTaxCategoryId(), null));
+        if (rate == null) {
+            throw SystemException.of("送料の税区分に有効な税率がありません: " + properties.shippingTaxCategoryId(), null);
+        }
         return new Shipping(Money.of(properties.shippingFee()), rate);
     }
 }

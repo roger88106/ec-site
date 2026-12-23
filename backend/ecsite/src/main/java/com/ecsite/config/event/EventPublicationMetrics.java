@@ -34,7 +34,7 @@ class EventPublicationMetrics {
                 .description("未完了のイベントの件数（止めたイベントを含む）")
                 .register(meterRegistry);
         Gauge.builder("ecsite.events.stopped", stopped, AtomicLong::get)
-                .description("処理の回数が上限に達して、再発行を止めたイベントの件数")
+                .description("再発行を止めたイベントの件数")
                 .register(meterRegistry);
     }
 

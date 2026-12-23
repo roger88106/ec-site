@@ -314,13 +314,13 @@ payment/
 │   └── model/              # API の引数と戻り値の型
 ├── event/                  # 与信の成功、支払の期限切れ
 ├── application/            # 支払の処理、ハンドラー
-│   ├── model/view/         # 表示の型
+│   ├── model/              # 表示の型、決済サービスから取得した与信
 │   ├── port/               # 決済サービス、通知の受信、参照
 │   └── job/                # 支払の期限切れのジョブ
 ├── domain/                 # エラーの定義
-│   └── payment/        # 支払（集約）、識別子、状態、依頼
-│       └── port/       # 支払のリポジトリ
-└── infrastructure/
+│   └── payment/            # 支払（集約）、識別子、状態、依頼
+│       └── port/           # 支払のリポジトリ
+└── infrastructure/         # mock と Stripe を切り替える条件
     ├── persistence/        # リポジトリの実装
     ├── mock/               # mock の決済サービスと支払画面
     └── stripe/             # Stripe の連携、通知のエンドポイント

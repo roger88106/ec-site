@@ -4,6 +4,8 @@ import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.error.exception.BusinessException;
 import com.ecsite.common.error.exception.SystemException;
 import com.ecsite.common.model.id.OrderId;
+import com.ecsite.module.order.application.VariantQuantities;
+import com.ecsite.module.order.application.model.CartSnapshot;
 import com.ecsite.module.order.application.model.command.PlaceOrderCommand;
 import com.ecsite.module.order.application.model.view.PlacementResult;
 import com.ecsite.module.order.application.port.CartDirectory;
@@ -164,8 +166,8 @@ public class OrderPlacementCommandService {
                 BuyerProfile.of(command.birthdate(), command.gender(), now));
 
         // 書き込み：在庫の減算（期限切れなら引き当て直し）→ 注文（支払待ち）→ 支払
-        var shortages = stockDirectory.commit(checkout.id(), CheckoutCommandService.quantities(cart.lines()), order.id(),
-                order.orderNumber().value());
+        var quantities = VariantQuantities.sum(cart.lines(), CartSnapshot.Line::variantId, CartSnapshot.Line::quantity);
+        var shortages = stockDirectory.commit(checkout.id(), quantities, order.id(), order.orderNumber().value());
         if (!shortages.isEmpty()) {
             throw BusinessException.of(OrderErrorCode.OUT_OF_STOCK);
         }

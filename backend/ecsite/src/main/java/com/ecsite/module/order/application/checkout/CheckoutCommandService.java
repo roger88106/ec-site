@@ -5,9 +5,9 @@ import com.ecsite.common.error.exception.BusinessException;
 import com.ecsite.common.model.id.CartId;
 import com.ecsite.common.model.id.MemberId;
 import com.ecsite.common.model.id.OrderId;
-import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.order.application.OrderProperties;
+import com.ecsite.module.order.application.VariantQuantities;
 import com.ecsite.module.order.application.model.CartSnapshot;
 import com.ecsite.module.order.application.model.PaymentAmountRange;
 import com.ecsite.module.order.application.port.CartDirectory;
@@ -25,9 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -127,7 +125,8 @@ public class CheckoutCommandService {
         // 注文手続き登録と引当
         var checkout = Checkout.start(CheckoutId.newId(), memberId, cartId, cart.version(), now, properties.reservationTtl(), pendingOrderIds);
         checkoutRepository.insert(checkout);
-        var shortages = stockDirectory.reserve(checkout.id(), quantities(cart.lines()), checkout.expiresAt());
+        var quantities = VariantQuantities.sum(cart.lines(), CartSnapshot.Line::variantId, CartSnapshot.Line::quantity);
+        var shortages = stockDirectory.reserve(checkout.id(), quantities, checkout.expiresAt());
         if (!shortages.isEmpty()) {
             // 見積もりの後に、ほかの消費者に引き当てられた
             throw BusinessException.of(OrderErrorCode.OUT_OF_STOCK);
@@ -197,17 +196,5 @@ public class CheckoutCommandService {
             return;
         }
         throw BusinessException.of(OrderErrorCode.ORDER_AMOUNT_OUT_OF_RANGE, List.of(range.min().yen(), range.max().yen()));
-    }
-
-    /**
-     * カートの品目を、バリアント ID → 数量にする（カートの並びを保つ）。
-     *
-     * @param lines 品目
-     * @return バリアント ID → 数量
-     */
-    static Map<VariantId, Integer> quantities(List<CartSnapshot.Line> lines) {
-        var quantities = new LinkedHashMap<VariantId, Integer>();
-        lines.forEach(line -> quantities.put(line.variantId(), line.quantity()));
-        return quantities;
     }
 }

@@ -67,7 +67,7 @@ class PaymentExpiryJob {
     // 超えると別のインスタンスで同時に実行されうるが、業務の正しさは行ロックと冪等な状態の遷移で保つ。
     // 30 分は、通常の回が収まり、止まったインスタンスのロックが長く残らない値として選んだ
     @SchedulerLock(name = "payment-expiry", lockAtMostFor = "PT30M")
-    public void expire() {
+    void expire() {
         // 期限切れ ※1 つの支払の失敗（例外の種類を問わない）で、ほかの支払を止めない
         var pastDeadline = search(() -> queryService.findPastDeadline(BATCH_SIZE),
                 "期限切れの支払を検索できないので、次の回で再試行する");

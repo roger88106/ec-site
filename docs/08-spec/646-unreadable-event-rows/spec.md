@@ -110,7 +110,7 @@ issue 担当のセッションが、利用者に代わって承認した（2026-
 
 | まとまり | ファイル |
 |----------|----------|
-| コード | `backend/ecsite/src/main/java/com/ecsite/config/event/EventResubmissionJob.java`、`backend/ecsite/src/main/java/com/ecsite/config/event/EventPublicationRecords.java` |
+| コード | `backend/ecsite/src/main/java/com/ecsite/config/event/EventResubmissionJob.java`、`backend/ecsite/src/main/java/com/ecsite/config/event/EventPublicationRecords.java`、`backend/ecsite/src/main/java/com/ecsite/config/event/EventPublicationMetrics.java`（止めたイベントの件数を示すメトリクスの説明だけ） |
 | テスト | `backend/ecsite/src/integrationTest/java/com/ecsite/config/event/EventResubmissionJobTest.java`、`backend/ecsite/src/integrationTest/java/com/ecsite/config/event/EventPublications.java` |
 | 文書 | `docs/02-設計/backend-architecture.md`（「イベントの再発行」）、`docs/03-機能仕様/glossary.md`（語「止めたイベント」） |
 
@@ -127,7 +127,7 @@ issue 担当のセッションが、利用者に代わって承認した（2026-
 |------|------|
 | #613（再発行の対象を選ぶ SQL と件数を数える SQL） | 先に必要。全体のブランチに入っている |
 | #547（止めたイベントの表と復旧の手順） | 先に必要。全体のブランチに入っている |
-| #544 の全体のブランチから `develop` への pull request #688 | #688 にはこの spec の変更を含めない。この spec の pull request は、#688 のマージの後にマージする |
+| #544 の全体のブランチから `develop` への pull request #688 | #688 にこの spec の変更を含める。この spec の pull request は、#688 のマージの前に、全体のブランチにマージする |
 | 並行する spec | なし |
 
 ## Non-goals
@@ -164,9 +164,9 @@ issue 担当のセッションが、利用者に代わって承認した（2026-
 - [x] **T646-01-04** `./gradlew check` を通す（DC-646-9）。重い検査なので、始める前に issue 担当に知らせ、合図を待つ。
   - 依存：T646-01-03
   - 確認方法：`./gradlew check` が通る
-- [ ] **T646-01-05** spec の最後のレビュー。指摘を修正し、draft の pull request を作る。
+- [ ] **T646-01-05** spec の最後のレビュー。先に、イベントの中身をログに出力するように一時的に変えると、テストが失敗することを確認し（DC-646-6）、メトリクスの説明を修正する。レビューの指摘を修正し、draft の pull request を作る。
   - 依存：T646-01-04
 - [ ] **T646-01-06** pull request の前のレビュー。指摘を修正する。
   - 依存：T646-01-05
-- [ ] **T646-01-07** spec をアーカイブに移す。pull request は draft のまま残す。理由：#688 のマージの後に向き先を修正するため。
+- [ ] **T646-01-07** spec をアーカイブに移し、pull request の draft を外す。マージは issue 担当が行う。
   - 依存：T646-01-06

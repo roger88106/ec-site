@@ -27,7 +27,7 @@ class JooqOrderQueryRepository implements OrderQueryRepository {
     /**
      * 集約の名前
      *
-     * <p>戻すときの失敗のメッセージに書く。
+     * <p>復元に失敗したときのメッセージに書く。
      */
     private static final String AGGREGATE_NAME = "order";
 

@@ -61,7 +61,7 @@ public final class DomainAllowedExamples {
     /**
      * 識別子と乱数の生成の検査の例：record の項目 newId を持つ値に見立てた型
      *
-     * <p>読む例（{@link ReadsNewIdComponent}）が参照する型で、このクラスは検査に渡さない。
+     * <p>このクラスは検査に渡さない。
      *
      * @param newId 識別子
      */
@@ -71,7 +71,7 @@ public final class DomainAllowedExamples {
     /**
      * 識別子と乱数の生成の検査の例：項目 newId を持つ識別子の型
      *
-     * <p>読む例（{@link ReadsNewIdComponentOfIdType}）が参照する型で、このクラスは検査に渡さない。
+     * <p>このクラスは検査に渡さない。
      *
      * @param value 識別子の値
      * @param newId 置き換え先の識別子
@@ -82,7 +82,7 @@ public final class DomainAllowedExamples {
     /**
      * 識別子と乱数の生成の検査の例：識別子の型でない型
      *
-     * <p>呼ぶ例（{@link CallsNewIdOfNonIdType}）が参照する型で、このクラスは検査に渡さない。
+     * <p>このクラスは検査に渡さない。
      */
     public static final class Sequence {
 

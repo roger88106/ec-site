@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 /**
- * 保存した値の復元の失敗の扱いの単体テスト
+ * DB の値を復元する処理の例外の変換の単体テスト
  */
 class RestoreGuardTest {
 
@@ -32,19 +32,19 @@ class RestoreGuardTest {
     // ============================== テスト ==============================
 
     @Nested
-    @DisplayName("戻せたとき")
+    @DisplayName("復元できたとき")
     class Restored {
 
         @Test
-        @DisplayName("戻せれば、戻した集約を返す")
+        @DisplayName("復元できれば、復元した値を返す")
         void returnsRestored() {
-            // 操作と確認：戻した値をそのまま返す
+            // 操作と確認：復元した値をそのまま返す
             assertThat(RestoreGuard.restore(AGGREGATE, () -> "restored")).isEqualTo("restored");
         }
     }
 
     @Nested
-    @DisplayName("戻すときに例外が出たとき")
+    @DisplayName("復元で例外が出たとき")
     class Failed {
 
         @Test
@@ -83,7 +83,7 @@ class RestoreGuardTest {
             var secret = "secret-" + UUID.randomUUID();
             var failure = failureWithChain(secret);
 
-            // 操作：戻すときに投げる
+            // 操作：復元で投げる
             var thrown = restoreThrowing(failure);
 
             // 確認：システムの例外で、連鎖のどのメッセージにも値がない
@@ -98,7 +98,7 @@ class RestoreGuardTest {
             var secret = "secret-" + UUID.randomUUID();
             var failure = failureWithChain(secret);
 
-            // 操作：戻すときに投げた例外のスタックトレースを出力する
+            // 操作：復元で投げた例外のスタックトレースを出力する
             var printed = new StringWriter();
             restoreThrowing(failure).printStackTrace(new PrintWriter(printed));
 
@@ -171,7 +171,7 @@ class RestoreGuardTest {
             // 準備：原因の原因と抑制した例外を持つ例外
             var failure = failureWithChain("secret-" + UUID.randomUUID());
 
-            // 操作：戻すときに投げる
+            // 操作：復元で投げる
             var cause = restoreThrowing(failure).getCause();
 
             // 確認：元の例外そのものでない写しで、種類とスタックトレースが元の例外と同じ
@@ -185,7 +185,7 @@ class RestoreGuardTest {
             // 準備：原因の原因と抑制した例外を持つ例外
             var failure = failureWithChain("secret-" + UUID.randomUUID());
 
-            // 操作：戻すときに投げる
+            // 操作：復元で投げる
             var cause = restoreThrowing(failure).getCause();
 
             // 確認：原因の原因の種類とスタックトレースが、元の原因と同じ
@@ -200,7 +200,7 @@ class RestoreGuardTest {
             var failure = failureWithChain("secret-" + UUID.randomUUID());
             var suppressed = failure.getSuppressed()[0];
 
-            // 操作：戻すときに投げる
+            // 操作：復元で投げる
             var cause = restoreThrowing(failure).getCause();
 
             // 確認：抑制した例外が 1 件で、元の抑制した例外の写し。その原因の種類も元と同じ
@@ -235,7 +235,7 @@ class RestoreGuardTest {
             // 準備：互いを原因にする 2 つの例外
             var first = cyclicFailure();
 
-            // 操作：戻すときに投げる
+            // 操作：復元で投げる
             var thrown = restoreThrowing(first);
 
             // 確認：システムの例外で、原因が 2 段までで終わる
@@ -292,9 +292,9 @@ class RestoreGuardTest {
     // ============================== 準備の補助 ==============================
 
     /**
-     * 戻すときに例外を投げ、復元の失敗の扱いが投げた例外を返す。
+     * DB の値を復元する処理で例外を投げ、例外の変換の後に投げられた例外を返す。
      *
-     * @param failure 戻すときに投げる例外
+     * @param failure 復元する処理で投げる例外
      * @return 投げた例外
      */
     private static Throwable restoreThrowing(RuntimeException failure) {

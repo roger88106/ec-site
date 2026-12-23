@@ -70,7 +70,7 @@ class JooqMemberRepositoryTest {
     @Test
     @DisplayName("上限ちょうどの文字数の IdP のアカウントの ID は、保存して検索できる")
     void savesAndFindsSubjectOfMaxLength() {
-        // 準備：サロゲートペアの文字だけの、上限ちょうどのアカウントの ID の会員（列も文字の数で数える）
+        // 準備：アカウントの ID がサロゲートペアの文字だけで上限ちょうどの長さである会員（列も文字の数で数える）
         var subject = "𠮷".repeat(Member.IDP_SUBJECT_MAX_LENGTH);
         var member = new Member(new MemberId(UUID.randomUUID()), subject, CREATED_AT);
 

@@ -65,10 +65,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>乱数の生成器を直接作る・得る（メソッド参照・コンストラクター参照を含む）のは、乱数の Bean を作る {@code RandomConfig} だけ</li>
  * </ul>
  *
- * <p>許可の一覧と {@code RandomConfig} は、クラスの単位で当てる。中のラムダは含め、入れ子のクラスと匿名クラスは含めない。
+ * <p>許可の一覧と {@code RandomConfig} は、クラスの単位で適用する。中のラムダは含め、入れ子のクラスと匿名クラスは含めない。
  * そのため、許可の一覧のクラスで {@code new XxxId(UUID.randomUUID())} と書く誤りは見つけられないので、レビューで確認する。
  *
- * <p>誤りを防ぐための検査で、リフレクションなどで意図して作る回避は対象にしない。
+ * <p>誤りを防ぐための検査で、リフレクションなどによる意図的な回避は対象にしない。
  */
 class IdGenerationTest {
 
@@ -133,21 +133,21 @@ class IdGenerationTest {
         @Test
         @DisplayName("本番のクラスは、許可した場所の外で UUID.randomUUID() を呼ばない")
         void productionClassesDoNotCallRandomUuid() {
-            // 操作と確認：本番の手書きのクラスに規則を当てる
+            // 操作と確認：本番の手書きのクラスに規則を適用する
             uuidRule(DOMAIN_EVENT, VALUE_CLASSES).check(ProductionClasses.handwritten());
         }
 
         @Test
         @DisplayName("本番の domain のクラスは、識別子の型の newId() を呼ばない")
         void productionDomainClassesDoNotCallNewId() {
-            // 操作と確認：本番の手書きのクラスに規則を当てる
+            // 操作と確認：本番の手書きのクラスに規則を適用する
             domainRule().check(ProductionClasses.handwritten());
         }
 
         @Test
         @DisplayName("本番のクラスには、乱数の Bean の設定の外に、乱数の生成器を直接作る・得る呼び出しがない")
         void productionClassesDoNotCreateOrObtainRandomGenerator() {
-            // 操作と確認：本番の手書きのクラスに規則を当てる
+            // 操作と確認：本番の手書きのクラスに規則を適用する
             randomRule(RANDOM_CONFIG).check(ProductionClasses.handwritten());
         }
 
@@ -157,7 +157,7 @@ class IdGenerationTest {
             // 準備：許可の一覧を空にした規則
             ArchRule withoutList = uuidRule("", Set.of());
 
-            // 操作：本番の手書きのクラスに規則を当てる
+            // 操作：本番の手書きのクラスに規則を適用する
             List<String> details = withoutList.evaluate(ProductionClasses.handwritten()).getFailureReport().getDetails();
 
             // 確認：許可の一覧の全てが違反になる（使われていない許可がない）
@@ -171,7 +171,7 @@ class IdGenerationTest {
             // 準備：例外の一覧を空にした規則
             ArchRule withoutException = randomRule("");
 
-            // 操作：本番の手書きのクラスに規則を当てる
+            // 操作：本番の手書きのクラスに規則を適用する
             List<String> details = withoutException.evaluate(ProductionClasses.handwritten()).getFailureReport().getDetails();
 
             // 確認：乱数の Bean の設定が違反になる（例外の一覧が使われている）
@@ -185,23 +185,23 @@ class IdGenerationTest {
 
         @ParameterizedTest(name = "「{0}」")
         @MethodSource("com.ecsite.architecture.IdGenerationTest#uuidExamples")
-        @DisplayName("規則は、許可のない場所で UUID.randomUUID() を使う例に当たる")
+        @DisplayName("規則は、許可のない場所で UUID.randomUUID() を使う例を違反にする")
         void ruleMatchesRandomUuid(Class<?> example) {
             // 準備：許可のない場所で UUID.randomUUID() を使う例
             JavaClasses examples = new ClassFileImporter().importClasses(example);
 
-            // 操作と確認：見立てのクラスを許可の一覧に入れた規則でも、違反になる
+            // 操作と確認：値を作るクラスに見立てた例のクラスを許可の一覧に入れた規則でも、違反になる
             ArchRule rule = uuidRule(DOMAIN_EVENT, Set.of(ExampleListedIdClass.class.getName()));
             assertThat(rule.evaluate(examples).hasViolation()).isTrue();
         }
 
         @Test
-        @DisplayName("規則は、イベントのクラスの、イベント ID を作るメソッドの外の呼び出しには当たる")
+        @DisplayName("規則は、イベントのクラスの、イベント ID を作るメソッドの外の呼び出しは違反にする")
         void ruleMatchesOtherMethodOfEventClass() {
             // 準備：イベントのクラスに見立てた例。イベント ID を作る静的メソッドのほかに、別のメソッドも呼ぶ
             JavaClasses examples = new ClassFileImporter().importClasses(ExampleEventIdWithOtherMethod.class);
 
-            // 操作：見立てのクラスをイベントのクラスにした規則を当てる
+            // 操作：例のクラス（イベントに見立てたクラス）をイベントのクラスにした規則を適用する
             ArchRule rule = uuidRule(ExampleEventIdWithOtherMethod.class.getName(), Set.of());
             List<String> details = rule.evaluate(examples).getFailureReport().getDetails();
 
@@ -211,7 +211,7 @@ class IdGenerationTest {
 
         @ParameterizedTest(name = "「{0}」")
         @MethodSource("com.ecsite.architecture.IdGenerationTest#allowedIdExamples")
-        @DisplayName("識別子の規則と domain の規則は、許可した使い方の例には当たらない")
+        @DisplayName("識別子の規則と domain の規則は、許可した使い方の例を違反にしない")
         void rulesDoNotMatchAllowedUse(Class<?> example) {
             // 準備：許可した使い方の例
             JavaClasses examples = new ClassFileImporter().importClasses(example);
@@ -228,7 +228,7 @@ class IdGenerationTest {
 
         @ParameterizedTest(name = "「{0}」")
         @MethodSource("com.ecsite.architecture.IdGenerationTest#domainViolationExamples")
-        @DisplayName("規則は、domain で newId() を呼ぶ例に当たる")
+        @DisplayName("規則は、domain で newId() を呼ぶ例を違反にする")
         void ruleMatchesNewIdInDomain(Class<?> example) {
             // 準備：domain で newId() を呼ぶ例
             JavaClasses examples = new ClassFileImporter().importClasses(example);
@@ -244,7 +244,7 @@ class IdGenerationTest {
 
         @ParameterizedTest(name = "「{0}」")
         @MethodSource("com.ecsite.architecture.IdGenerationTest#randomConstructorExamples")
-        @DisplayName("規則は、乱数の型のコンストラクターを呼ぶ例に当たる")
+        @DisplayName("規則は、乱数の型のコンストラクターを呼ぶ例を違反にする")
         void ruleMatchesRandomConstructor(Class<?> example) {
             // 準備：乱数の型のコンストラクターを呼ぶ例
             JavaClasses examples = new ClassFileImporter().importClasses(example);
@@ -255,7 +255,7 @@ class IdGenerationTest {
 
         @ParameterizedTest(name = "「{0}」")
         @MethodSource("com.ecsite.architecture.IdGenerationTest#randomMethodExamples")
-        @DisplayName("規則は、戻り値が乱数の型である標準のメソッドを呼ぶ例に当たる")
+        @DisplayName("規則は、戻り値が乱数の型である標準のメソッドを呼ぶ例を違反にする")
         void ruleMatchesRandomMethod(Class<?> example) {
             // 準備：戻り値が乱数の型である標準のメソッドを呼ぶ例
             JavaClasses examples = new ClassFileImporter().importClasses(example);
@@ -266,7 +266,7 @@ class IdGenerationTest {
 
         @ParameterizedTest(name = "「{0}」")
         @MethodSource("com.ecsite.architecture.IdGenerationTest#randomValueExamples")
-        @DisplayName("規則は、乱数の値を得るだけの標準の static メソッドを呼ぶ例に当たる")
+        @DisplayName("規則は、乱数の値を得るだけの標準の static メソッドを呼ぶ例を違反にする")
         void ruleMatchesRandomValue(Class<?> example) {
             // 準備：乱数の値を得るだけの標準の static メソッドを呼ぶ例
             JavaClasses examples = new ClassFileImporter().importClasses(example);
@@ -277,7 +277,7 @@ class IdGenerationTest {
 
         @ParameterizedTest(name = "「{0}」")
         @MethodSource("com.ecsite.architecture.IdGenerationTest#allowedRandomExamples")
-        @DisplayName("規則は、乱数の生成器を直接作る・得る呼び出しがない例には当たらない")
+        @DisplayName("規則は、乱数の生成器を直接作る・得る呼び出しがない例を違反にしない")
         void ruleDoesNotMatchAllowedRandom(Class<?> example) {
             // 準備：乱数の生成器を直接作る・得る呼び出しがない例
             JavaClasses examples = new ClassFileImporter().importClasses(example);
@@ -288,17 +288,17 @@ class IdGenerationTest {
 
         @ParameterizedTest(name = "「{0}」")
         @MethodSource("com.ecsite.architecture.IdGenerationTest#listedClassInnerExamples")
-        @DisplayName("規則は、例外の一覧のクラスの内部クラスには当たる")
+        @DisplayName("規則は、例外の一覧のクラスの内部クラスは違反にする")
         void ruleMatchesInnerClassOfListedClass(Class<?> example) {
-            // 準備：乱数の Bean の設定に見立てた例の、内部クラスか匿名クラス（そのクラスだけを渡すので、見立てのクラスの中の呼び出しは確認しない）
+            // 準備：乱数の Bean の設定に見立てた例の、内部クラスか匿名クラス（そのクラスだけを渡すので、設定に見立てた例のクラスの中の呼び出しは確認しない）
             JavaClasses examples = new ClassFileImporter().importClasses(example);
 
-            // 操作と確認：見立てのクラスを例外の一覧に入れた規則でも、違反になる
+            // 操作と確認：設定に見立てた例のクラスを例外の一覧に入れた規則でも、違反になる
             assertThat(randomRule(ExampleRandomConfig.class.getName()).evaluate(examples).hasViolation()).isTrue();
         }
 
         @Test
-        @DisplayName("規則は、例外の一覧のクラスには当たらない")
+        @DisplayName("規則は、例外の一覧のクラスを違反にしない")
         void ruleDoesNotMatchListedClass() {
             // 準備：乱数の Bean の設定に見立てた例。クラスとその中のラムダで、乱数の生成器を作る（規則の対象を 0 件にしないため、規則に合う例も加える）
             JavaClasses examples = new ClassFileImporter().importClasses(ExampleRandomConfig.class, InjectsRandom.class);
@@ -308,7 +308,7 @@ class IdGenerationTest {
         }
 
         @Test
-        @DisplayName("規則は、乱数を受け取るクラスには当たらない")
+        @DisplayName("規則は、乱数を受け取るクラスを違反にしない")
         void ruleDoesNotMatchInjectedRandom() {
             // 準備：注入して使う例
             JavaClasses examples = new ClassFileImporter().importClasses(InjectsRandom.class);
@@ -522,7 +522,7 @@ class IdGenerationTest {
     /**
      * 例外の一覧の外で、乱数の生成器を直接作る・得る（メソッド参照・コンストラクター参照を含む）ことを禁じる規則を作る。
      *
-     * <p>例外の一覧は、呼び出しのあるクラスの名前が一致するときだけ当てる。中のラムダは同じクラスのメソッドになるので含まれ、内部クラスと匿名クラスは含まれない。
+     * <p>例外の一覧は、呼び出しのあるクラスの名前が一致するときだけ適用する。中のラムダは同じクラスのメソッドになるので含まれ、内部クラスと匿名クラスは含まれない。
      *
      * @param randomConfig 乱数の生成器を直接作る・得る呼び出しを書いてよいクラスの名前
      * @return 規則
@@ -531,7 +531,7 @@ class IdGenerationTest {
         Predicate<JavaAccess<?>> listed = access -> access.getOriginOwner().getName().equals(randomConfig);
         return noClasses()
                 .should(usesAccess("乱数の生成器を直接作る・得る", IdGenerationTest::isRandomGeneratorAccess, listed))
-                .because("乱数は、注入した RandomGenerator から使い、乱数の生成器を直接作る・得る呼び出しを書かない（バックエンドの書き方の「識別子は型のメソッドで作り、乱数は注入する」）");
+                .because("乱数は、注入した RandomGenerator から取得し、乱数の生成器を直接作る・得る呼び出しを書かない（バックエンドの書き方の「識別子は型のメソッドで作り、乱数は注入する」）");
     }
 
     /**

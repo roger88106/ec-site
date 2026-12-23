@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 class StripeWebhookController {
 
     /**
-     * 通知の受け取り
+     * 通知を受け取る処理
      */
     private final StripeNotificationHandler handler;
 
@@ -38,7 +38,7 @@ class StripeWebhookController {
     @PostMapping("/api/webhooks/stripe")
     ResponseEntity<Void> receive(@RequestBody(required = false) @Nullable String payload,
                                  @RequestHeader(name = "Stripe-Signature", required = false) @Nullable String signature) {
-        // 本文がないと署名を確認できないので、受け取りに渡さない
+        // 本文がないと署名を確認できないので、通知を受け取る処理に渡さない
         if (payload == null) {
             log.warn("本文のない Stripe の通知を拒否した");
             return ResponseEntity.badRequest().build();

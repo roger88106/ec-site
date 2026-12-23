@@ -1,6 +1,5 @@
 package com.ecsite.support.persistence;
 
-import com.ecsite.support.config.IntegrationTest;
 import org.jooq.ExecuteContext;
 import org.jooq.ExecuteListener;
 import org.jooq.ExecuteListenerProvider;
@@ -8,9 +7,9 @@ import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.function.Executable;
 
 /**
- * SQL の回数の計測
+ * SQL の実行回数の計測
  *
- * <p>jOOQ が実行する SQL を、スレッドごとに数える。統合テストの土台（{@link IntegrationTest}）が登録する。
+ * <p>jOOQ が実行する SQL を、スレッドごとに数える。
  */
 public class SqlCounter implements ExecuteListener, ExecuteListenerProvider {
 
@@ -39,7 +38,7 @@ public class SqlCounter implements ExecuteListener, ExecuteListenerProvider {
      * action を実行し、呼んだスレッドで実行された SQL の回数を返す。
      *
      * @param action 数える処理
-     * @return SQL の回数
+     * @return SQL の実行回数
      */
     public int count(Executable action) throws Throwable {
         var before = executed.get();

@@ -10,11 +10,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 注文の状態の単体テスト
  *
- * <p>イベントの状態への変換だけを確認する。状態の遷移は {@code OrderTest} が確認する。
+ * <p>支払待ちかの判定と、イベントの状態への変換を確認する。状態の遷移は {@code OrderTest} が確認する。
  */
 class OrderStatusTest {
 
     // ============================== テスト ==============================
+
+    @ParameterizedTest(name = "「{0}」")
+    @EnumSource(OrderStatus.class)
+    @DisplayName("支払待ちと判定するのは、「支払待ち」の状態だけ")
+    void isAwaitingPaymentOnlyWhenPendingPayment(OrderStatus status) {
+        // 操作と確認：「支払待ち」の値だけが true になる
+        assertThat(status.isAwaitingPayment()).isEqualTo(status == OrderStatus.PENDING_PAYMENT);
+    }
 
     @ParameterizedTest(name = "「{0}」")
     @EnumSource(OrderStatus.class)

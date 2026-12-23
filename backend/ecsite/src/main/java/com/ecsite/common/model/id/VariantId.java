@@ -6,16 +6,16 @@ import lombok.NonNull;
 import java.util.UUID;
 
 /**
- * 商品のバリエーションの識別子
+ * バリアントの識別子
  *
  * @param value 識別子の値
  */
 public record VariantId(@NonNull UUID value) implements EntityId {
 
     /**
-     * 新しい商品のバリエーションの識別子を作る。
+     * 新しいバリアントの識別子を作る。
      *
-     * @return 商品のバリエーションの識別子
+     * @return バリアントの識別子
      */
     public static VariantId newId() {
         return new VariantId(UUID.randomUUID());

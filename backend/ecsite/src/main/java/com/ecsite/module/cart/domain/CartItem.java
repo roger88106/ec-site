@@ -1,6 +1,7 @@
 package com.ecsite.module.cart.domain;
 
 import com.ecsite.common.model.id.VariantId;
+import lombok.NonNull;
 
 import java.time.Instant;
 
@@ -11,7 +12,7 @@ import java.time.Instant;
  * @param quantity  数量
  * @param addedAt   入れた日時
  */
-public record CartItem(VariantId variantId, int quantity, Instant addedAt) {
+public record CartItem(@NonNull VariantId variantId, int quantity, @NonNull Instant addedAt) {
 
     /**
      * 数量を変えた品目を返す。

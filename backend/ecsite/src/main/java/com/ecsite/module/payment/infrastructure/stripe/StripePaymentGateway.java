@@ -186,7 +186,7 @@ class StripePaymentGateway implements PaymentGateway {
      * <p>Stripe の失敗は、次のように結果に変える。
      * <ul>
      *   <li>今の状態ではできない（確定済み、与信の期限切れ）：PaymentIntent を読み直して、確定済みか期限切れかを決める</li>
-     *   <li>Stripe が使えない（接続できない、Stripe の側の故障、回数の制限）：接続できない（読み直しで使えないときは例外）</li>
+     *   <li>Stripe が使えない（接続できない、Stripe 側の障害、呼び出し回数の制限）：接続できない（読み直しで使えないときは例外）</li>
      *   <li>それ以外：例外</li>
      * </ul>
      *
@@ -361,7 +361,7 @@ class StripePaymentGateway implements PaymentGateway {
     /**
      * Stripe の失敗をシステムのエラーにする。
      *
-     * <p>接続できない・Stripe の側の故障・回数の制限は外部サービスのエラーに、
+     * <p>接続できない・Stripe 側の障害・呼び出し回数の制限は外部サービスのエラーに、
      * それ以外は予期しないエラーにする。
      */
     private static SystemException failure(String message, StripeException e) {
@@ -375,7 +375,7 @@ class StripePaymentGateway implements PaymentGateway {
     }
 
     /**
-     * Stripe が使えない（接続できない・Stripe の側の故障・回数の制限）失敗か。
+     * Stripe が使えない（接続できない・Stripe 側の障害・呼び出し回数の制限）失敗か。
      */
     private static boolean isUnavailable(StripeException e) {
         return e instanceof ApiConnectionException || e instanceof ApiException || e instanceof RateLimitException;

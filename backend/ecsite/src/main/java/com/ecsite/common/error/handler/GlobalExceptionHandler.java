@@ -72,7 +72,7 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
-     * システム例外と、個別の入口がない例外を応答にする。
+     * システム例外と、個別のハンドラーがない例外を応答にする。
      *
      * @param ex      例外
      * @param request リクエスト
@@ -80,11 +80,11 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> handleSystemFailure(Exception ex, WebRequest request) {
-        // やり直せるエラー（502、503）：やり直せることを示すため、エラーコードとメッセージを返す
+        // 再試行できるエラー（502、503）：再試行できることを示すため、エラーコードとメッセージを返す
         if (ex instanceof SystemException systemException && isRetryable(systemException)) {
             return handleRetryable(systemException, request);
         }
-        // DB の競合（409、503）：通知のエンドポイントは、送信元に再送させるため除き、500 にする
+        // DB の競合（409、503）：通知のエンドポイントは除き、送信元に再送させるために 500 にする
         if (!isWebhook(request)) {
             var conflict = DbConflict.of(ex);
             if (conflict.isPresent()) {
@@ -188,7 +188,7 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
-     * やり直せるシステムエラーかを返す。
+     * 再試行できるシステムエラーかを返す。
      */
     private static boolean isRetryable(SystemException ex) {
         var type = ex.getErrorDetail().errorCode().type();
@@ -196,7 +196,7 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
-     * やり直せるシステムエラーのログを出し、応答を作る。
+     * 再試行できるシステムエラーのログを出し、応答を作る。
      */
     private ResponseEntity<Object> handleRetryable(SystemException ex, WebRequest request) {
         var traceId = traceIdResolver.resolve();

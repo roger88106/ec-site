@@ -11,7 +11,7 @@ import com.ecsite.module.payment.domain.payment.PaymentPage;
  * 決済サービスの port
  *
  * <p>決済サービスの型とエラーは、この port の実装（infrastructure）の外に出さない。
- * 決済サービスに接続できない（時間内に応えない、決済サービスの側の故障、回数の制限）ことは、
+ * 決済サービスに接続できない（時間内に応えない、決済サービス側の障害、呼び出し回数の制限）ことは、
  * 外部サービスのエラー（{@code PAYMENT_GATEWAY_UNAVAILABLE}）で示す。
  */
 public interface PaymentGateway {
@@ -63,11 +63,11 @@ public interface PaymentGateway {
      *
      * <p>同じ注文で重ねて呼ばれても、決済サービスで売上は 1 回だけ確定するようにする。
      * 与信の期限切れと、決済サービスに接続できないことは、例外にせず結果で返す。
-     * ただし、確定を拒否された後の状態の再取得で接続できないときは、例外にする。
+     * ただし、確定を拒否された後に状態を再取得するときに接続できなければ、例外にする。
      *
      * @param request 売上確定のリクエスト
      * @return 売上確定の結果
-     * @throws SystemException 確定を拒否された後の状態の再取得で、決済サービスに接続できない（{@code PAYMENT_GATEWAY_UNAVAILABLE}）
+     * @throws SystemException 確定を拒否された後に状態を再取得するときに、決済サービスに接続できない（{@code PAYMENT_GATEWAY_UNAVAILABLE}）
      */
     CaptureResult capture(CaptureRequest request);
 

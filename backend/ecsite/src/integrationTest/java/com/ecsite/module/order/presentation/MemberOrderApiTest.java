@@ -524,7 +524,7 @@ class MemberOrderApiTest {
         }
 
         @Test
-        @DisplayName("支払待ちの注文の一覧の SQL の回数は、注文の件数によらない")
+        @DisplayName("支払待ちの注文の一覧の SQL の実行回数は、注文の件数によらない")
         void queryCountDoesNotDependOnOrderCount() throws Throwable {
             // 準備：持ち主の支払待ちの注文を 1 件にする
             var first = placeOrder(owner);
@@ -535,7 +535,7 @@ class MemberOrderApiTest {
             placeOrder(owner, startAcknowledging(owner, first, second));
             var countForThree = sqlCounter.count(() -> assertPendingCount(3));
 
-            // 確認：SQL の回数が同じ
+            // 確認：SQL の実行回数が同じ
             assertThat(countForOne).isPositive();
             assertThat(countForThree).isEqualTo(countForOne);
         }

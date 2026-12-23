@@ -283,13 +283,13 @@ class QuoteQueryServiceTest {
     @Test
     @DisplayName("品目の税区分に有効な税率がなくても、送料の税率があれば、その品目を購入できないものとして見積もる")
     void quotesItemWithoutRateAsUnpurchasable() {
-        // 準備：税の腐敗防止層が、送料の税区分の率だけを返す
+        // 準備：税の腐敗防止層が、送料の税区分の税率だけを返す
         stubRates(Map.of(shippingTaxCategoryId, RATE));
 
         // 操作：見積もる
         var quote = service.quote(List.of(new CartSnapshot.Line(remainingId, 1)), NOW, null);
 
-        // 確認：品目は率がなく、税抜価格のまま、表示されないものとして購入できない
+        // 確認：品目は税率がなく、価格は税抜価格のままで、非表示の扱いになり購入できない
         assertThat(quote.items()).singleElement().satisfies(item -> {
             assertThat(item.ratePercent()).isNull();
             assertThat(item.unitPriceInclTax()).isEqualTo(PRICE_EXCL_TAX);
@@ -331,7 +331,7 @@ class QuoteQueryServiceTest {
     @Test
     @DisplayName("送料の税区分に有効な税率がなければ、設定の誤りとして、システムエラー（API では 500）になる")
     void failsWhenShippingTaxCategoryHasNoRate() {
-        // 準備：税の腐敗防止層が、送料の税区分だけ有効な税率を返さない（他の税区分は率を返す）
+        // 準備：税の腐敗防止層が、送料の税区分だけ有効な税率を返さない（他の税区分は税率を返す）
         stubRates(Map.of(remainingTaxCategoryId, RATE));
         var lines = List.of(new CartSnapshot.Line(remainingId, 1));
 
@@ -398,7 +398,7 @@ class QuoteQueryServiceTest {
     }
 
     /**
-     * 税の腐敗防止層が、問い合わせた税区分のうち、指定した率のあるものだけを返すようにする。
+     * 税の腐敗防止層が、問い合わせた税区分のうち、指定した税率のあるものだけを返すようにする。
      */
     private void stubRates(Map<TaxCategoryId, BigDecimal> rates) {
         doAnswer(invocation -> {
@@ -408,11 +408,11 @@ class QuoteQueryServiceTest {
     }
 
     /**
-     * 税の腐敗防止層が、品目 1 つと送料の消費税額と、送料だけの消費税額を返すようにする。
+     * 税の腐敗防止層が、「品目 1 つと送料を合わせた消費税額」と「送料だけの消費税額」を返すようにする。
      *
-     * <p>送料の率が {@link #RATE} でなければ、消費税額を返さない。
+     * <p>送料の税率が {@link #RATE} でなければ、消費税額を返さない。
      *
-     * @param itemRate     品目の率（%）
+     * @param itemRate     品目の税率（%）
      * @param itemSubtotal 品目の小計（税込）
      * @param taxes        品目と送料を合わせた、税率ごとの消費税額
      */

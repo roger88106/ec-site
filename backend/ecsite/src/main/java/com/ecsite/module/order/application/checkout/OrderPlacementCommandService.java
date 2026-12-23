@@ -13,6 +13,7 @@ import com.ecsite.module.order.application.port.PaymentDirectory;
 import com.ecsite.module.order.application.port.RegionDirectory;
 import com.ecsite.module.order.application.port.StockDirectory;
 import com.ecsite.module.order.domain.OrderErrorCode;
+import com.ecsite.module.order.domain.checkout.Checkout;
 import com.ecsite.module.order.domain.checkout.port.CheckoutRepository;
 import com.ecsite.module.order.domain.order.Order;
 import com.ecsite.module.order.domain.order.port.OrderRepository;
@@ -135,11 +136,35 @@ public class OrderPlacementCommandService {
         if (!command.emailVerified()) {
             throw BusinessException.of(OrderErrorCode.EMAIL_NOT_VERIFIED);
         }
-        var existing = orderRepository.findIdByCheckoutId(checkout.id());
-        if (existing.isPresent()) {
-            return new PlacementResult(existing.get(), false);
-        }
+        return orderRepository.findIdByCheckoutId(checkout.id())
+                .map(orderId -> new PlacementResult(orderId, false))
+                .orElseGet(() -> placeNewOrder(command, checkout, now));
+    }
 
+    /**
+     * 新しい注文を成立させる。
+     *
+     * @param command  注文のコマンド
+     * @param checkout 注文手続き
+     * @param now      注文日時
+     * @return 注文の結果
+     * @throws BusinessException 確認していない支払待ちの注文がある（{@code PENDING_ORDER_CONFIRMATION_REQUIRED}）
+     * @throws BusinessException 支払待ちの注文が上限に達している（{@code PENDING_ORDER_LIMIT_EXCEEDED}）
+     * @throws BusinessException カートがない、またはカートが注文できない（{@code CART_NOT_ORDERABLE}）
+     * @throws BusinessException カートが変わった（{@code CART_CHANGED}）
+     * @throws BusinessException 在庫が足りない（{@code OUT_OF_STOCK}）
+     * @throws BusinessException 総額が変わった（{@code TOTAL_AMOUNT_CHANGED}）
+     * @throws BusinessException 総額が決済の範囲の外（{@code ORDER_AMOUNT_OUT_OF_RANGE}）
+     * @throws BusinessException メールアドレスが正しくない（{@code INVALID_EMAIL}）
+     * @throws BusinessException 氏名が正しくない（{@code INVALID_RECIPIENT_NAME}）
+     * @throws BusinessException 郵便番号が正しくない（{@code INVALID_POSTAL_CODE}）
+     * @throws BusinessException 都道府県が正しくない（{@code INVALID_PREFECTURE}）
+     * @throws BusinessException 市区町村が正しくない（{@code INVALID_MUNICIPALITY}）
+     * @throws BusinessException 住所が正しくない（{@code INVALID_ADDRESS}）
+     * @throws BusinessException 電話番号が正しくない（{@code INVALID_PHONE_NUMBER}）
+     * @throws BusinessException 注文番号が同時に使われた（{@code CONCURRENT_MODIFICATION}）
+     */
+    private PlacementResult placeNewOrder(PlaceOrderCommand command, Checkout checkout, Instant now) {
         // 支払待ちの注文の確認 ※再送は注文の状態と上限によらず作成済みの注文を返すので、作成済みの注文があるかの確認の後に行う（確認の判定、上限の判定の順）。
         // 会員のロックの中で判定するので、同時の注文でも支払待ちの注文は上限を超えない
         pendingOrderGuard.verifyAcknowledged(checkout);

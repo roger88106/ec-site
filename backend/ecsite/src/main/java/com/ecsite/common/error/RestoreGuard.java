@@ -12,7 +12,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * DB の値を戻す処理の例外の変換
+ * DB の値を復元する処理の例外の変換
  *
  * <p>DB の値から集約や列挙などを作れないとき、例外を {@link CommonErrorCode#RESTORE_ERROR} の {@link SystemException} にする。
  * 元の例外のメッセージには DB の値（個人情報を含みうる）が入るので、ログに出ないように、例外の種類とスタックトレースだけを残す。
@@ -25,14 +25,14 @@ import java.util.function.Supplier;
 public final class RestoreGuard {
 
     /**
-     * DB の値を戻す処理を実行し、例外を復元のエラーに変換する。
+     * DB の値を復元する処理を実行し、例外を復元のエラーに変換する。
      *
      * <p>既に復元のエラーになった例外は、そのまま投げる。
      *
      * @param name     集約か読み取りのモデルの名前（デバッグ用のメッセージに書く。例：{@code category}）
-     * @param restorer 集約か DB の値を戻す処理
-     * @param <T>      戻す値の型
-     * @return 戻した値
+     * @param restorer 集約か DB の値を復元する処理
+     * @param <T>      復元する値の型
+     * @return 復元した値
      */
     public static <T> T restore(String name, Supplier<T> restorer) {
         try {
@@ -52,7 +52,7 @@ public final class RestoreGuard {
      * 復元の失敗のシステムの例外にする。
      *
      * @param name 集約か読み取りのモデルの名前
-     * @param e    戻すときに出た例外
+     * @param e    復元で出た例外
      * @return 復元の失敗のシステムの例外
      */
     private static SystemException toRestoreError(String name, Exception e) {

@@ -67,7 +67,7 @@ class JooqOrderRepository implements OrderRepository {
     /**
      * 集約の名前
      *
-     * <p>戻すときの失敗のメッセージに書く。
+     * <p>復元に失敗したときのメッセージに書く。
      */
     private static final String AGGREGATE_NAME = "order";
 
@@ -76,24 +76,6 @@ class JooqOrderRepository implements OrderRepository {
      */
     private static final TypeReference<List<AxisValue>> AXIS_VALUES = new TypeReference<>() {
     };
-
-// ============================== 取得列と変換 ==============================
-
-    /**
-     * 注文の行と一緒に読む、明細の行（行番号の順）
-     */
-    private static final Field<Result<SalesOrderLineRecord>> LINES_OF_ORDER = multiset(
-            selectFrom(SALES_ORDER_LINE)
-                    .where(SALES_ORDER_LINE.ORDER_ID.eq(SALES_ORDER.ID))
-                    .orderBy(SALES_ORDER_LINE.LINE_NO));
-
-    /**
-     * 注文の行と一緒に読む、税率ごとの消費税額の行（税率の高い順）
-     */
-    private static final Field<Result<SalesOrderTaxRecord>> TAXES_OF_ORDER = multiset(
-            selectFrom(SALES_ORDER_TAX)
-                    .where(SALES_ORDER_TAX.ORDER_ID.eq(SALES_ORDER.ID))
-                    .orderBy(SALES_ORDER_TAX.RATE_PERCENT.desc()));
 
     /**
      * jOOQ DSL Context
@@ -114,6 +96,26 @@ class JooqOrderRepository implements OrderRepository {
      * 時計（作成・更新日時）
      */
     private final Clock clock;
+
+// ============================== 取得列と変換 ==============================
+
+    /**
+     * 注文の行と一緒に読む、明細の行（行番号の順）
+     */
+    private static final Field<Result<SalesOrderLineRecord>> LINES_OF_ORDER = multiset(
+            selectFrom(SALES_ORDER_LINE)
+                    .where(SALES_ORDER_LINE.ORDER_ID.eq(SALES_ORDER.ID))
+                    .orderBy(SALES_ORDER_LINE.LINE_NO));
+
+    /**
+     * 注文の行と一緒に読む、税率ごとの消費税額の行（税率の高い順）
+     */
+    private static final Field<Result<SalesOrderTaxRecord>> TAXES_OF_ORDER = multiset(
+            selectFrom(SALES_ORDER_TAX)
+                    .where(SALES_ORDER_TAX.ORDER_ID.eq(SALES_ORDER.ID))
+                    .orderBy(SALES_ORDER_TAX.RATE_PERCENT.desc()));
+
+// ============================== 検索処理 ==============================
 
     /**
      * 注文を保存する。

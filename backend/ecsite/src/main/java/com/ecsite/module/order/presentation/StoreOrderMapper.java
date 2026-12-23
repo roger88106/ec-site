@@ -110,7 +110,7 @@ class StoreOrderMapper {
         if (request == null || request.getAcknowledgedOrderIds() == null) {
             return Set.of();
         }
-        // 契約は一覧の要素の null を許す（nullable）。null はどの注文とも一致しないので、除いてから識別子にする
+        // API の契約では一覧の要素に null を指定できる（nullable）。null はどの注文とも一致しないので、除いてから識別子にする
         var orderIds = new HashSet<OrderId>();
         for (var orderId : request.getAcknowledgedOrderIds()) {
             if (orderId != null) {

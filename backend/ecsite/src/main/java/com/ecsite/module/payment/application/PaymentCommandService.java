@@ -225,7 +225,7 @@ public class PaymentCommandService implements PaymentNotificationReceiver {
     }
 
     /**
-     * 売上確定が与信の期限切れで断られたことを反映する。
+     * 売上確定の拒否か照合で分かった、与信の期限切れを反映する。
      *
      * @param paymentId 支払 ID
      */

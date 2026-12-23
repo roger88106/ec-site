@@ -172,7 +172,8 @@ class StripePaymentGateway implements PaymentGateway {
             client.v1().paymentIntents().cancel(authorizationRef);
             return VoidResult.VOIDED;
         } catch (InvalidRequestException e) {
-            // 取消済みと売上確定済みの与信は取り消せない。状態を再取得して見分ける
+            // 拒否の理由コードでは分けず、Stripe の実際の状態で取消済みか売上確定済みかを決める
+            // （想定と違う理由コードで拒否されても、実際の状態に合わせて先に進めるため）
             return voidResultOf(authorizationRef, e);
         } catch (StripeException e) {
             throw failure("与信を取り消せない: authorizationRef=" + authorizationRef, e);
@@ -185,7 +186,7 @@ class StripePaymentGateway implements PaymentGateway {
      * <p>Stripe の失敗は、次のように結果に変える。
      * <ul>
      *   <li>今の状態ではできない（確定済み、与信の期限切れ）：PaymentIntent を読み直して、確定済みか期限切れかを決める</li>
-     *   <li>Stripe が使えない（接続できない、Stripe の側の故障、回数の制限）：接続できない</li>
+     *   <li>Stripe が使えない（接続できない、Stripe の側の故障、回数の制限）：接続できない（読み直しで使えないときは例外）</li>
      *   <li>それ以外：例外</li>
      * </ul>
      *

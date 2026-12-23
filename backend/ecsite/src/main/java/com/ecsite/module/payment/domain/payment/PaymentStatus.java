@@ -48,7 +48,7 @@ public enum PaymentStatus {
     /**
      * 与信期限切れ
      *
-     * <p>売上確定が、与信の期限切れで決済サービスに断られた。
+     * <p>売上確定の拒否か照合で、決済サービスの与信が切れていると分かった。
      */
     AUTHORIZATION_EXPIRED,
 

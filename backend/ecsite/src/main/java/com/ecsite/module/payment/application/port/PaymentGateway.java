@@ -63,9 +63,11 @@ public interface PaymentGateway {
      *
      * <p>同じ注文で重ねて呼ばれても、決済サービスで売上は 1 回だけ確定するようにする。
      * 与信の期限切れと、決済サービスに接続できないことは、例外にせず結果で返す。
+     * ただし、確定を拒否された後の状態の再取得で接続できないときは、例外にする。
      *
      * @param request 売上確定のリクエスト
      * @return 売上確定の結果
+     * @throws SystemException 確定を拒否された後の状態の再取得で、決済サービスに接続できない（{@code PAYMENT_GATEWAY_UNAVAILABLE}）
      */
     CaptureResult capture(CaptureRequest request);
 
@@ -107,7 +109,7 @@ public interface PaymentGateway {
     /**
      * 売上確定のリクエスト
      *
-     * @param orderId          注文 ID（ログの照合と、テスト用の決済サービスでの重複の判定に使う）
+     * @param orderId          注文 ID（ログの照合に使う）
      * @param authorizationRef 与信の参照
      * @param amount           金額（確定する額）
      */
@@ -117,7 +119,7 @@ public interface PaymentGateway {
     /**
      * 返金のリクエスト
      *
-     * @param orderId          注文 ID（ログの照合と、テスト用の決済サービスでの重複の判定に使う）
+     * @param orderId          注文 ID（ログの照合に使う）
      * @param authorizationRef 与信の参照
      * @param amount           金額（返金する額。売上確定の総額）
      */

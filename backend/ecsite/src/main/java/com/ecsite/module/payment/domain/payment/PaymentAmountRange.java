@@ -16,7 +16,7 @@ import org.jmolecules.ddd.annotation.ValueObject;
 public record PaymentAmountRange(@NonNull Money min, @NonNull Money max) {
 
     /**
-     * 決済で受け付ける支払 1 回の金額の範囲（50 円以上 99,999,999 円以下）
+     * 決済で受け付ける支払 1 回の金額の範囲
      */
     public static final PaymentAmountRange STANDARD = new PaymentAmountRange(Money.of(50), Money.of(99_999_999));
 

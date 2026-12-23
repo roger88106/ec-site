@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * システム例外
  *
- * <p>HTTP の 5xx で返す。
+ * <p>HTTP の 5xx で返す。ただし、原因が DB のデッドロックのときは、409 で返すことがある。
  */
 public class SystemException extends BaseException {
 

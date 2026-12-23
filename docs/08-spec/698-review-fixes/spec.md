@@ -296,7 +296,7 @@ pull request #688 のレビューと、注文・決済・在庫・会員の確�
   - 依存：なし
   - 範囲：`GlobalExceptionHandler`
   - 確認方法：`DbConflictResponseTest` と `ErrorResponseTest` を変えずに通す
-- [ ] **T698-01-02** システムの例外の説明に、409 になる場合を加える（DC-698-3）。
+- [x] **T698-01-02** システムの例外の説明に、409 になる場合を加える（DC-698-3）。
   - 依存：T698-01-01
   - 範囲：`SystemException`
   - 確認方法：例外ハンドラーの分岐と照合して読む

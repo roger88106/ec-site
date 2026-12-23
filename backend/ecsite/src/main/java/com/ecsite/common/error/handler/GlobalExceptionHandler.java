@@ -72,39 +72,27 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
-     * システム例外を応答にする。
+     * システム例外と、個別の入口がない例外を応答にする。
      *
-     * <p>外部のサービスに接続できないエラー（502）と、今は処理できないエラー（503）は、エラーコードとメッセージを返す。
-     * 原因に DB の競合があるときは、DB の競合の応答にする。それ以外は想定外のエラーにする。
-     *
-     * @param ex      システム例外
+     * @param ex      例外
      * @param request リクエスト
      * @return 502、503、409 または 500 + エラー詳細
      */
-    @ExceptionHandler(SystemException.class)
-    public ResponseEntity<Object> handleSystemException(SystemException ex, WebRequest request) {
-        var type = ex.getErrorDetail().errorCode().type();
-        // やり直せることを示すため、この 2 種のエラーだけは、エラーコードとメッセージを返す
-        if (type == ErrorType.EXTERNAL_SERVICE_ERROR || type == ErrorType.SERVICE_UNAVAILABLE_ERROR) {
-            var traceId = traceIdResolver.resolve();
-            log.warn("やり直せるシステムエラー。errorCode={}, traceId={}", ex.getErrorDetail().errorCode().code(), traceId, ex);
-            return responses.of(ex.getErrorDetail(), traceId, request);
-        }
-        return handleDbConflictOrUnexpected(ex, request);
-    }
-
-    /**
-     * 全ての例外を応答にする。
-     *
-     * <p>原因に DB の競合があるときは、DB の競合の応答にする。それ以外は想定外のエラーにする。
-     *
-     * @param ex      その他の例外
-     * @param request リクエスト
-     * @return 409、503 または 500 + エラー詳細
-     */
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Object> handleAllException(Exception ex, WebRequest request) {
-        return handleDbConflictOrUnexpected(ex, request);
+    public ResponseEntity<Object> handleSystemFailure(Exception ex, WebRequest request) {
+        // やり直せるエラー（502、503）：やり直せることを示すため、エラーコードとメッセージを返す
+        if (ex instanceof SystemException systemException && isRetryable(systemException)) {
+            return handleRetryable(systemException, request);
+        }
+        // DB の競合（409、503）：通知のエンドポイントは、送信元に再送させるため除き、500 にする
+        if (!isWebhook(request)) {
+            var conflict = DbConflict.of(ex);
+            if (conflict.isPresent()) {
+                return handleDbConflict(conflict.get(), request);
+            }
+        }
+        // それ以外：想定外のエラー（500）
+        return handleUnexpected(ex, request);
     }
 
     // ============================== 入力検証 ==============================
@@ -200,25 +188,32 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
-     * DB の競合なら、その応答を作る。そうでなければ想定外のエラーにする。
+     * やり直せるシステムエラーかを返す。
+     */
+    private static boolean isRetryable(SystemException ex) {
+        var type = ex.getErrorDetail().errorCode().type();
+        return type == ErrorType.EXTERNAL_SERVICE_ERROR || type == ErrorType.SERVICE_UNAVAILABLE_ERROR;
+    }
+
+    /**
+     * やり直せるシステムエラーのログを出し、応答を作る。
+     */
+    private ResponseEntity<Object> handleRetryable(SystemException ex, WebRequest request) {
+        var traceId = traceIdResolver.resolve();
+        log.warn("やり直せるシステムエラー。errorCode={}, traceId={}", ex.getErrorDetail().errorCode().code(), traceId, ex);
+        return responses.of(ex.getErrorDetail(), traceId, request);
+    }
+
+    /**
+     * DB の競合のログを出し、応答を作る。
      *
      * <p>ログは警告で、エラーコード・トレース ID・SQLState を出す。原因の例外のメッセージ（行の値を含みうる）とスタックトレースは出さない。
-     *
-     * <p>外部のサービスが呼ぶ通知のエンドポイント（{@code /api/webhooks/}）は、DB の競合も想定外のエラー（500）にする。
-     * 通知の約束は「処理に失敗したら 5xx にし、送信元の再送で処理し直す」で、4xx は「再送しても受け付けられない」の合図になるため。
      */
-    private ResponseEntity<Object> handleDbConflictOrUnexpected(Exception ex, WebRequest request) {
-        if (isWebhook(request)) {
-            return handleUnexpected(ex, request);
-        }
-        return DbConflict.of(ex)
-                .map(conflict -> {
-                    var traceId = traceIdResolver.resolve();
-                    var errorCode = conflict.errorCode();
-                    log.warn("DB の競合。errorCode={}, traceId={}, sqlState={}", errorCode.name(), traceId, conflict.sqlState());
-                    return responses.of(ErrorDetail.of(errorCode.getCode()), traceId, request);
-                })
-                .orElseGet(() -> handleUnexpected(ex, request));
+    private ResponseEntity<Object> handleDbConflict(DbConflict conflict, WebRequest request) {
+        var traceId = traceIdResolver.resolve();
+        var errorCode = conflict.errorCode();
+        log.warn("DB の競合。errorCode={}, traceId={}, sqlState={}", errorCode.name(), traceId, conflict.sqlState());
+        return responses.of(ErrorDetail.of(errorCode.getCode()), traceId, request);
     }
 
     /**

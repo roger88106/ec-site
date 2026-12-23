@@ -245,7 +245,8 @@ class EventPublicationRecords implements BeanClassLoaderAware {
                 .set(LAST_RESUBMISSION_DATE, DSL.excluded(LAST_RESUBMISSION_DATE))
                 .set(STOPPED_DATE, DSL.excluded(STOPPED_DATE))
                 .returning(stopped(ID), stopped(EVENT_TYPE), stopped(LISTENER_ID), stopped(COMPLETION_ATTEMPTS))
-                // 回数の列は NULL を許し、int に変換すると移した後に例外でログも再発行も行われないので、0 として読む
+                // 回数の列は NULL を許し、NULL のまま int に変換すると、移した後に例外が出てログも再発行も
+                // 行われないので、NULL は 0 として読む
                 .fetch(row -> new StoppedPublication(row.get(stopped(ID)), row.get(stopped(EVENT_TYPE)),
                         row.get(stopped(LISTENER_ID)),
                         Objects.requireNonNullElse(row.get(stopped(COMPLETION_ATTEMPTS)), 0)));

@@ -1536,7 +1536,7 @@ class EventResubmissionJobTest {
                 var lastTried = clock.instant().minus(Duration.ofDays(1));
                 publications.insertRecord(marker, "FAILED", 1, lastTried, lastTried, null);
 
-                // 操作：基準の時刻が DB の日時の範囲より前になる設定で、ジョブを 1 回動かす
+                // 操作：基準の時刻が DB で扱える日時の範囲より前になる設定で、ジョブを 1 回動かす
                 jobWith(Duration.ofMinutes(2), MIN_AGE, Integer.MAX_VALUE).resubmit();
 
                 // 確認：新しいイベントが 2 回目の処理で成功し、型を読めない行は残る
@@ -1574,7 +1574,7 @@ class EventResubmissionJobTest {
         }
 
         @Test
-        @DisplayName("DC-646-15 処理の回数の記録がない型を読めない行も、止めたイベントの表に移り、処理の回数を 0 としてエラーのログに 1 回だけ出す")
+        @DisplayName("DC-646-15 処理の回数の記録がない型を読めない行も、止めたイベントの表に移り、処理の回数を 0 として、エラーのログを 1 回だけ出す")
         void movesUnreadableRowWithoutCompletionAttempts() {
             var marker = UUID.randomUUID();
             try {

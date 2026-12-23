@@ -110,7 +110,8 @@ class EventResubmissionJob {
         // すぐには移さず、間隔に回数の上限を掛けた時間を待つ。新旧のバージョンが同時に動くデプロイでは、旧バージョンは
         // 新バージョンが加えた型を読めないので、旧バージョンが、新バージョンが再発行している正常なイベントを止めないようにする
         var now = clock.instant();
-        // 極端に長い設定で基準の時刻が DB の範囲を外れると、例外で再発行も止まるので、間隔と回数の積が長すぎるときは EPOCH にする
+        // 極端に長い設定で基準の時刻が DB で扱える範囲を外れると、例外で再発行も止まるので、
+        // 間隔と回数の積が大きすぎるときは、基準の時刻を EPOCH にする
         var longerThanSinceEpoch = properties.interval()
                 .compareTo(Duration.between(Instant.EPOCH, now).dividedBy(properties.maxAttempts())) > 0;
         var lastTriedBy = longerThanSinceEpoch

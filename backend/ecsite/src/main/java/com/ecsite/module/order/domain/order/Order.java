@@ -243,15 +243,6 @@ public class Order extends AggregateRoot {
 // ============================== ドメインの振る舞い ==============================
 
     /**
-     * 支払待ちかを返す。
-     *
-     * @return 「支払待ち」なら true
-     */
-    public boolean isAwaitingPayment() {
-        return status == OrderStatus.PENDING_PAYMENT;
-    }
-
-    /**
      * 出荷できるかを返す。
      *
      * <p>「受付」だけ。

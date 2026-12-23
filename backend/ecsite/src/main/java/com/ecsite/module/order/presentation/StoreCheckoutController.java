@@ -6,7 +6,6 @@ import com.ecsite.api.store.model.CreatedId;
 import com.ecsite.api.store.model.PlaceOrderRequest;
 import com.ecsite.api.store.model.StartCheckoutRequest;
 import com.ecsite.common.model.id.CartId;
-import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.presentation.CreatedResponses;
 import com.ecsite.common.security.CurrentMember;
 import com.ecsite.module.member.api.CurrentMemberIds;
@@ -19,8 +18,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.HashSet;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -71,31 +68,10 @@ class StoreCheckoutController implements CheckoutApi {
      */
     @Override
     public ResponseEntity<CreatedId> startCheckout(UUID cartId, @Nullable StartCheckoutRequest request) {
-        var id = checkoutCommandService.start(new CartId(cartId), currentMemberIds.require(), acknowledgedOrderIds(request));
+        var id = checkoutCommandService.start(new CartId(cartId), currentMemberIds.require(),
+                mapper.toAcknowledgedOrderIds(request));
         // ロケーション：作った注文手続きの URL
         return CreatedResponses.storeAt("/api/store/checkouts/{id}", id.value());
-    }
-
-    /**
-     * 開始のリクエストから、確認した注文の ID を読む。
-     *
-     * <p>本文も一覧もなければ空。
-     *
-     * @param request 開始のリクエスト
-     * @return 確認した注文の ID
-     */
-    private static Set<OrderId> acknowledgedOrderIds(@Nullable StartCheckoutRequest request) {
-        if (request == null || request.getAcknowledgedOrderIds() == null) {
-            return Set.of();
-        }
-        // 契約は一覧の要素の null を許す（nullable）。null はどの注文とも一致しないので、除いてから識別子にする
-        var orderIds = new HashSet<OrderId>();
-        for (var orderId : request.getAcknowledgedOrderIds()) {
-            if (orderId != null) {
-                orderIds.add(new OrderId(orderId));
-            }
-        }
-        return orderIds;
     }
 
     /**

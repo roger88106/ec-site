@@ -208,8 +208,18 @@ public class OrderQueryService {
         return page.map(order -> {
             var payment = payments.get(order.id());
             return new OrderListItemView(order, payment, shipments.get(order.id()),
+                    isAwaitingPaymentWithPayment(order.status(), payment),
                     isAuthorizationExpiring(order.status(), payment));
         });
+    }
+
+    /**
+     * 支払待ちで、支払があるか。
+     *
+     * <p>支払のない注文（決済を入れる前の注文）は、支払の期限がないので含めない。
+     */
+    private static boolean isAwaitingPaymentWithPayment(OrderStatus status, @Nullable OrderPayment payment) {
+        return status.isAwaitingPayment() && payment != null;
     }
 
     /**
@@ -235,7 +245,7 @@ public class OrderQueryService {
      */
     private static OrderDetailView toDetail(Order order, @Nullable OrderPayment payment, @Nullable OrderShipment shipment) {
         // 操作の可否は注文の判定を使う
-        var awaitingPayment = order.isAwaitingPayment() && payment != null;
+        var awaitingPayment = isAwaitingPaymentWithPayment(order.status(), payment);
         var returned = shipment != null && shipment.isReturned();
         var actions = new OrderDetailView.Actions(order.isCancellationRequestable(),
                 payment != null && awaitingPayment && payment.payable(), order.isCancellationPending(),

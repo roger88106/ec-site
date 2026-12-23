@@ -37,6 +37,7 @@ import static com.ecsite.support.data.OrderTestData.startCheckoutRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -78,6 +79,11 @@ class MemberOrderApiTest {
      * 持ち主のメールアドレス
      */
     private static final String OWNER_EMAIL = "owner@example.com";
+
+    /**
+     * 支払の期限（注文日時からの時間）
+     */
+    private static final Duration PAYMENT_WINDOW = Duration.ofMinutes(30);
 
     // ============================== Bean ==============================
 
@@ -404,6 +410,27 @@ class MemberOrderApiTest {
                     .andExpect(jsonPath("$.items[0].orderedAt").isNotEmpty())
                     .andExpect(jsonPath("$.items[0].totalAmount").isNumber())
                     .andExpect(jsonPath("$.items[0].status").value("PENDING_PAYMENT"));
+        }
+
+        @Test
+        @DisplayName("一覧の支払の期限は、支払待ちの注文にだけ返す")
+        void showsPaymentDeadlineOnlyWhilePending() throws Exception {
+            // 準備：持ち主の受付の注文と、後から注文した支払待ちの注文
+            clock.setInstant(NOW.plus(Duration.ofHours(1)));
+            acceptedOrder(owner);
+            clock.setInstant(NOW.plus(Duration.ofHours(2)));
+            placeOrder(owner);
+
+            // 操作：自分の注文の一覧を取得する
+            var list = mockMvc.perform(get(STORE + "/me/orders").with(owner.bearer()));
+
+            // 確認：支払待ちの行だけに、注文日時から支払の期限までの時間を加えた期限がある
+            list.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0].status").value("PENDING_PAYMENT"))
+                    .andExpect(jsonPath("$.items[0].paymentDeadline")
+                            .value(NOW.plus(Duration.ofHours(2)).plus(PAYMENT_WINDOW).toString()))
+                    .andExpect(jsonPath("$.items[1].status").value("ACCEPTED"))
+                    .andExpect(jsonPath("$.items[1].paymentDeadline").value(nullValue()));
         }
 
         @Test

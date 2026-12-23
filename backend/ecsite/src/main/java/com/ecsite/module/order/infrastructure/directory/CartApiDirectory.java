@@ -28,7 +28,7 @@ class CartApiDirectory implements CartDirectory {
     private final CartContentsApi cartContentsApi;
 
     /**
-     * カートの中身を取り、注文モジュールの型に変換する。
+     * {@inheritDoc}
      */
     @Override
     public Optional<CartSnapshot> find(CartId cartId) {
@@ -38,7 +38,7 @@ class CartApiDirectory implements CartDirectory {
     }
 
     /**
-     * 会員のカートの ID を取る。
+     * {@inheritDoc}
      */
     @Override
     public Optional<CartId> findMemberCartId(MemberId memberId) {
@@ -46,7 +46,7 @@ class CartApiDirectory implements CartDirectory {
     }
 
     /**
-     * 注文した品目をカートから除く。
+     * {@inheritDoc}
      */
     @Override
     public void removeItems(CartId cartId, Collection<VariantId> variantIds, Instant addedUntil) {

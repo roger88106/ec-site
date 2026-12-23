@@ -30,7 +30,7 @@ class StockApiDirectory implements StockDirectory {
     private final StockReservationApi stockReservationApi;
 
     /**
-     * バリアントの販売可能数を返す。
+     * {@inheritDoc}
      */
     @Override
     public Map<VariantId, Integer> sellableQuantities(Collection<VariantId> variantIds, @Nullable CheckoutId excludedHolderId) {
@@ -39,7 +39,7 @@ class StockApiDirectory implements StockDirectory {
     }
 
     /**
-     * 在庫を引き当てる。
+     * {@inheritDoc}
      */
     @Override
     public Set<VariantId> reserve(CheckoutId holderId, Map<VariantId, Integer> quantities, Instant expiresAt) {
@@ -47,7 +47,7 @@ class StockApiDirectory implements StockDirectory {
     }
 
     /**
-     * 引当をまとめて解く。
+     * {@inheritDoc}
      */
     @Override
     public void release(Collection<CheckoutId> holderIds) {
@@ -55,7 +55,7 @@ class StockApiDirectory implements StockDirectory {
     }
 
     /**
-     * 引当を確定して出庫する。
+     * {@inheritDoc}
      */
     @Override
     public Set<VariantId> commit(CheckoutId holderId, Map<VariantId, Integer> quantities, OrderId orderId, String orderNumber) {
@@ -63,7 +63,7 @@ class StockApiDirectory implements StockDirectory {
     }
 
     /**
-     * 出庫した在庫を戻す。
+     * {@inheritDoc}
      */
     @Override
     public void restore(Map<VariantId, Integer> quantities, OrderId orderId, String orderNumber) {

@@ -25,6 +25,13 @@ import static com.ecsite.jooq.ordering.Tables.SALES_ORDER;
 class JooqOrderQueryRepository implements OrderQueryRepository {
 
     /**
+     * 集約の名前
+     *
+     * <p>戻すときの失敗のメッセージに書く。
+     */
+    private static final String AGGREGATE_NAME = "order";
+
+    /**
      * jOOQ DSL Context
      */
     private final DSLContext dsl;
@@ -43,14 +50,14 @@ class JooqOrderQueryRepository implements OrderQueryRepository {
                         SALES_ORDER.RECIPIENT_NAME, SALES_ORDER.TOTAL_AMOUNT, SALES_ORDER.STATUS)
                 .from(SALES_ORDER)
                 .where(where)
-                // 同じ日時なら ID の順にし、ページをまたいでも重複・欠落が出ないようにする（API の規約）
+                // 同じ日時なら ID の順にし、ページをまたいでも重複・欠落が出ないようにする
                 .orderBy(SALES_ORDER.ORDERED_AT.desc(), SALES_ORDER.ID)
                 .limit(request.size())
                 .offset(request.offset())
                 .fetch(row -> new OrderSummaryView(new OrderId(row.get(SALES_ORDER.ID)), row.get(SALES_ORDER.ORDER_NUMBER),
                         row.get(SALES_ORDER.ORDERED_AT), row.get(SALES_ORDER.RECIPIENT_NAME),
                         Money.of(row.get(SALES_ORDER.TOTAL_AMOUNT)),
-                        RestoreGuard.restore("order", () -> OrderStatus.valueOf(row.get(SALES_ORDER.STATUS)))));
+                        RestoreGuard.restore(AGGREGATE_NAME, () -> OrderStatus.valueOf(row.get(SALES_ORDER.STATUS)))));
         return PageResult.of(items, request, dsl.fetchCount(SALES_ORDER, where));
     }
 

@@ -38,14 +38,10 @@ class OrderPaymentCommandService {
      */
     public void accept(OrderId orderId) {
         var now = clock.instant();
-        var found = orderRepository.lockById(orderId);
-        if (found.isEmpty()) {
-            return;
-        }
-        var order = found.get();
-        if (!order.acceptPayment(now)) {
-            return;
-        }
-        orderRepository.update(order);
+        orderRepository.lockById(orderId).ifPresent(order -> {
+            if (order.acceptPayment(now)) {
+                orderRepository.update(order);
+            }
+        });
     }
 }

@@ -132,20 +132,43 @@ class PaymentTest {
             assertThat(payment.toSnapshot()).usingRecursiveComparison().isEqualTo(snapshot);
         }
 
+        /**
+         * 整合しない、状態と項目の組
+         *
+         * <p>列は、状態、与信の参照があるか、与信の時刻があるか。
+         */
+        private static final String INCONSISTENT_ITEMS = """
+            # 状態, 与信の参照, 与信の時刻
+            # 与信がない状態は、与信の参照も与信の時刻も持たない
+            UNPAID,                true,  false
+            UNPAID,                false, true
+            UNPAID,                true,  true
+            NOT_PAID,              true,  false
+            NOT_PAID,              false, true
+            NOT_PAID,              true,  true
+            # 未払いから与信済みにした支払と、そこから進んだ支払は、両方を持つ
+            AUTHORIZED,            false, false
+            AUTHORIZED,            true,  false
+            AUTHORIZED,            false, true
+            CAPTURED,              false, false
+            CAPTURED,              true,  false
+            CAPTURED,              false, true
+            AUTHORIZATION_EXPIRED, false, false
+            AUTHORIZATION_EXPIRED, true,  false
+            AUTHORIZATION_EXPIRED, false, true
+            # 与信を取り消す・返金する状態は、与信の参照を持つ
+            VOID_PENDING,          false, false
+            VOID_PENDING,          false, true
+            VOIDED,                false, false
+            VOIDED,                false, true
+            REFUND_PENDING,        false, false
+            REFUND_PENDING,        false, true
+            REFUNDED,              false, false
+            REFUNDED,              false, true
+            """;
+
         @ParameterizedTest(name = "「{0}」与信の参照 {1}、与信の時刻 {2}")
-        @CsvSource({
-                // 与信がない状態は、与信の参照も与信の時刻も持たない
-                "UNPAID, true, false", "UNPAID, false, true", "UNPAID, true, true",
-                "NOT_PAID, true, false", "NOT_PAID, false, true", "NOT_PAID, true, true",
-                // 未払いから与信済みにした支払と、そこから進んだ支払は、両方を持つ
-                "AUTHORIZED, false, false", "AUTHORIZED, true, false", "AUTHORIZED, false, true",
-                "CAPTURED, false, false", "CAPTURED, true, false", "CAPTURED, false, true",
-                "AUTHORIZATION_EXPIRED, false, false", "AUTHORIZATION_EXPIRED, true, false", "AUTHORIZATION_EXPIRED, false, true",
-                // 与信を取り消す・返金する状態は、与信の参照を持つ
-                "VOID_PENDING, false, false", "VOID_PENDING, false, true",
-                "VOIDED, false, false", "VOIDED, false, true",
-                "REFUND_PENDING, false, false", "REFUND_PENDING, false, true",
-                "REFUNDED, false, false", "REFUNDED, false, true"})
+        @CsvSource(textBlock = INCONSISTENT_ITEMS)
         @DisplayName("状態と与信の参照・与信の時刻が整合しなければ、復元できず、メッセージに値が出ない")
         void rejectsInconsistentItems(PaymentStatus status, boolean hasRef, boolean hasAuthorizedAt) {
             // 準備：整合しない支払のスナップショット（支払画面と待ち始めた時刻は持たせる）

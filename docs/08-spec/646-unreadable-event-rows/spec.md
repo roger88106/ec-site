@@ -161,7 +161,7 @@ issue 担当のセッションが、利用者に代わって承認した（2026-
   - 依存：T646-01-02
   - 範囲：`docs/02-設計/backend-architecture.md`、`docs/03-機能仕様/glossary.md`
   - 確認方法：決定と照合し、`doc-refs` と `ja-text` を通す
-- [ ] **T646-01-04** `./gradlew check` を通す（DC-646-9）。重い検査なので、始める前に issue 担当に知らせ、合図を待つ。
+- [x] **T646-01-04** `./gradlew check` を通す（DC-646-9）。重い検査なので、始める前に issue 担当に知らせ、合図を待つ。
   - 依存：T646-01-03
   - 確認方法：`./gradlew check` が通る
 - [ ] **T646-01-05** spec の最後のレビュー。指摘を修正し、draft の pull request を作る。

@@ -16,6 +16,7 @@ import org.springframework.validation.annotation.Validated;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashSet;
 
 /**
@@ -37,7 +38,7 @@ class EventResubmissionJob {
     /**
      * 型のクラスを読めない行を、1 つの SQL 文で移す件数の上限
      *
-     * <p>文の実行のタイムアウトに収まる件数にする。環境で変えない値なので、設定にしない（イベントの片付けの 1 回の件数と同じ）。
+     * <p>文の実行のタイムアウトに収まる件数にする。環境で変えない値なので、設定にしない（値は、イベントの片付けで 1 回に扱う件数と同じ）。
      */
     static final int UNREADABLE_BATCH_SIZE = 1000;
 
@@ -108,12 +109,18 @@ class EventResubmissionJob {
     private void moveUnreadable() {
         // すぐには移さず、間隔に回数の上限を掛けた時間を待つ。新旧のバージョンが同時に動くデプロイでは、旧バージョンは
         // 新バージョンが加えた型を読めないので、旧バージョンが、新バージョンが再発行している正常なイベントを止めないようにする
-        var lastTriedBy = clock.instant().minus(properties.interval().multipliedBy(properties.maxAttempts()));
+        var now = clock.instant();
+        // 極端に長い設定で基準の時刻が DB の範囲を外れると、例外で再発行も止まるので、間隔と回数の積が長すぎるときは EPOCH にする
+        var longerThanSinceEpoch = properties.interval()
+                .compareTo(Duration.between(Instant.EPOCH, now).dividedBy(properties.maxAttempts())) > 0;
+        var lastTriedBy = longerThanSinceEpoch
+                ? Instant.EPOCH
+                : now.minus(properties.interval().multipliedBy(properties.maxAttempts()));
         var eventTypes = publicationRecords.unreadableTypes(lastTriedBy);
         if (eventTypes.isEmpty()) {
             return;
         }
-        // 1 文で移すと、大量に溜まったときに文の実行のタイムアウトで取り消され、正常なイベントの再発行も止まるので、上限ずつ移す
+        // 1 つの SQL 文で全て移すと、大量に溜まったときに文の実行のタイムアウトで取り消され、正常なイベントの再発行も止まるので、上限ずつ移す
         int moved;
         do {
             var stoppedRows = publicationRecords.moveUnreadable(eventTypes, lastTriedBy, UNREADABLE_BATCH_SIZE);

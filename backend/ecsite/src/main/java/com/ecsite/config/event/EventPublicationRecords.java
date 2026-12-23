@@ -13,6 +13,7 @@ import org.springframework.util.ClassUtils;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -157,7 +158,7 @@ class EventPublicationRecords implements BeanClassLoaderAware {
     }
 
     /**
-     * 最後の試行が基準の時刻以前の未完了のイベントの種類のうち、型のクラスを読めないものを返す。
+     * 未完了で、最後の試行が基準の時刻以前であるイベントの種類のうち、型のクラスを読めないものを返す。
      *
      * <p>状態は問わない。最後の試行は、最後の再発行の時刻で、再発行したことがなければ発行の時刻。
      *
@@ -165,7 +166,7 @@ class EventPublicationRecords implements BeanClassLoaderAware {
      * @return 型のクラスを読めないイベントの種類
      */
     List<String> unreadableTypes(Instant lastTriedBy) {
-        // クラスを読めるかは SQL で判定できないので、条件に合う行の種類を先に取得し、クラスを読み込めない種類を選ぶ
+        // クラスを読めるかは SQL で判定できないので、条件に合う行の種類を先に取得し、クラスを読めない種類を選ぶ
         return dsl.selectDistinct(EVENT_TYPE)
                 .from(EVENT_PUBLICATION)
                 .where(untriedSince(lastTriedBy))
@@ -188,7 +189,7 @@ class EventPublicationRecords implements BeanClassLoaderAware {
     List<StoppedPublication> moveUnreadable(List<String> eventTypes, Instant lastTriedBy, int limit) {
         // ジョブのロックの時間の上限を超えて 2 台が同時に動いても、待ちとデッドロックを起こさないように、ロックされた行は飛ばす
         // ※選ぶ行は MATERIALIZED の CTE で 1 回だけ確定させる。IN の副問い合わせに直接書くと、実行計画によっては
-        //   複数回評価され、ロックを飛ばす指定と合わさって、件数の上限より多く移しうる
+        //   複数回評価され、ロックされた行を飛ばす指定と組み合わさって、件数の上限より多く移しうる
         var targets = DSL.name(TARGETS).fields(ID.getName()).asMaterialized(DSL.select(ID)
                 .from(EVENT_PUBLICATION)
                 // 種類を読んだ後に変わった行を移さないように、移す文にも同じ条件を入れる
@@ -244,8 +245,10 @@ class EventPublicationRecords implements BeanClassLoaderAware {
                 .set(LAST_RESUBMISSION_DATE, DSL.excluded(LAST_RESUBMISSION_DATE))
                 .set(STOPPED_DATE, DSL.excluded(STOPPED_DATE))
                 .returning(stopped(ID), stopped(EVENT_TYPE), stopped(LISTENER_ID), stopped(COMPLETION_ATTEMPTS))
+                // 回数の列は NULL を許し、int に変換すると移した後に例外でログも再発行も行われないので、0 として読む
                 .fetch(row -> new StoppedPublication(row.get(stopped(ID)), row.get(stopped(EVENT_TYPE)),
-                        row.get(stopped(LISTENER_ID)), row.get(stopped(COMPLETION_ATTEMPTS))));
+                        row.get(stopped(LISTENER_ID)),
+                        Objects.requireNonNullElse(row.get(stopped(COMPLETION_ATTEMPTS)), 0)));
     }
 
     /**
@@ -365,7 +368,7 @@ class EventPublicationRecords implements BeanClassLoaderAware {
      * @param id                 イベントの記録の ID
      * @param eventType          イベントの種類（クラスの完全修飾名）
      * @param listenerId         リスナーの ID
-     * @param completionAttempts 処理の回数
+     * @param completionAttempts 処理の回数（記録がなければ 0）
      */
     record StoppedPublication(UUID id, String eventType, String listenerId, int completionAttempts) {
     }

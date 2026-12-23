@@ -333,7 +333,7 @@ class EventPublications {
     /**
      * 記録の行を、リスナーを介さずに 1 行直接入れる。
      *
-     * <p>選び方の SQL のテストと、型のクラスを読めない行のテスト（再発行のジョブを動かす前を含む）で使う。
+     * <p>選び方の SQL のテストと、型のクラスを読めない行のテストで使う（再発行のジョブを動かす前の準備を含む）。
      * イベントの JSON はマーカーの ID だけを持つ。マーカーの ID で {@link #deleteAll(UUID)} が使える。
      * 型のクラスを読めない行になるので、再発行のジョブを動かしても、リスナーには届かない。
      *
@@ -449,6 +449,16 @@ class EventPublications {
     }
 
     /**
+     * イベント ID を含む、止めたイベントの表の行の数。
+     *
+     * @param eventId イベントを見分ける ID
+     * @return 行の数
+     */
+    int countStopped(UUID eventId) {
+        return dsl.fetchCount(EVENT_PUBLICATION_STOPPED, SERIALIZED_EVENT.contains(eventId.toString()));
+    }
+
+    /**
      * イベント ID を含む記録の数（記録はイベントを JSON にして持つ）。
      *
      * @param eventId イベントを見分ける ID
@@ -493,6 +503,16 @@ class EventPublications {
      */
     void clearStatus(UUID eventId) {
         dsl.update(EVENT_PUBLICATION).set(STATUS, (String) null)
+                .where(SERIALIZED_EVENT.contains(eventId.toString())).execute();
+    }
+
+    /**
+     * イベント ID を含む記録の処理の回数の列を空にする（回数の記録がない行にする）。
+     *
+     * @param eventId イベントを見分ける ID
+     */
+    void clearCompletionAttempts(UUID eventId) {
+        dsl.update(EVENT_PUBLICATION).set(COMPLETION_ATTEMPTS, (Integer) null)
                 .where(SERIALIZED_EVENT.contains(eventId.toString())).execute();
     }
 }

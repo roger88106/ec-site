@@ -177,6 +177,26 @@ class JooqCheckoutRepositoryTest {
         }
 
         @Test
+        @DisplayName("件数の上限まで消すときは、期限の古い注文手続きから消す")
+        void deletesOldestFirst() {
+            // 準備：期限切れの 3 つを、期限の新しい順に保存する
+            var newest = checkout(new CartId(UUID.randomUUID()), OLD_STARTED_AT.plusSeconds(2));
+            var middle = checkout(new CartId(UUID.randomUUID()), OLD_STARTED_AT.plusSeconds(1));
+            var oldest = checkout(new CartId(UUID.randomUUID()), OLD_STARTED_AT);
+            repository.insert(newest);
+            repository.insert(middle);
+            repository.insert(oldest);
+
+            // 操作：上限 1 件で消す
+            repository.deleteExpiredBefore(OLD_STARTED_AT.plus(TTL).plusSeconds(10), 1);
+
+            // 確認：期限の最も古い 1 つだけが消える
+            assertThat(repository.findById(oldest.id())).isEmpty();
+            assertThat(repository.findById(middle.id())).isPresent();
+            assertThat(repository.findById(newest.id())).isPresent();
+        }
+
+        @Test
         @DisplayName("選ぶ行を再評価する計画でも、期限切れの注文手続きは、件数の上限までしか消さない")
         void deletesUpToLimitEvenIfSubqueryIsRescanned() {
             // 準備：期限切れの 3 つと、選ぶ行を外側の行ごとに再評価する計画

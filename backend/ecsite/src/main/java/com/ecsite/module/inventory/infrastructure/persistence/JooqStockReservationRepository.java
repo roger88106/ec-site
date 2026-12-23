@@ -129,6 +129,7 @@ class JooqStockReservationRepository implements StockReservationRepository {
         var targets = DSL.name("targets").fields("id").asMaterialized(DSL.select(STOCK_RESERVATION.ID)
                 .from(STOCK_RESERVATION)
                 .where(STOCK_RESERVATION.EXPIRES_AT.lt(expiredBefore))
+                .orderBy(STOCK_RESERVATION.EXPIRES_AT, STOCK_RESERVATION.ID)
                 .limit(limit)
                 .forUpdate()
                 .skipLocked());

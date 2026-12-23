@@ -290,6 +290,27 @@ class JooqStockReservationRepositoryTest {
         }
 
         @Test
+        @DisplayName("件数の上限まで消すときは、期限の古い引当から消す")
+        void deletesOldestFirst() {
+            // 準備：期限切れの 3 つを、期限の新しい順に加える
+            var stock = createStock(new VariantId(UUID.randomUUID()), 10);
+            var newest = new ReservationHolderId(UUID.randomUUID());
+            var middle = new ReservationHolderId(UUID.randomUUID());
+            var oldest = new ReservationHolderId(UUID.randomUUID());
+            repository.insert(newest, Map.of(stock, 1), LONG_AGO.minusSeconds(10), LONG_AGO.minusSeconds(100));
+            repository.insert(middle, Map.of(stock, 1), LONG_AGO.minusSeconds(20), LONG_AGO.minusSeconds(100));
+            repository.insert(oldest, Map.of(stock, 1), LONG_AGO.minusSeconds(30), LONG_AGO.minusSeconds(100));
+
+            // 操作：上限 1 件で消す
+            repository.deleteExpiredBefore(LONG_AGO, 1);
+
+            // 確認：期限の最も古い 1 つだけが消える
+            assertThat(dsl.select(STOCK_RESERVATION.HOLDER_ID).from(STOCK_RESERVATION)
+                    .where(STOCK_RESERVATION.STOCK_ITEM_ID.eq(stock.value())).fetch(STOCK_RESERVATION.HOLDER_ID))
+                    .containsExactlyInAnyOrder(middle.value(), newest.value());
+        }
+
+        @Test
         @DisplayName("選ぶ行を再評価する計画でも、1 回に件数の上限までしか消さない")
         void deletesUpToLimitEvenIfSubqueryIsRescanned() {
             // 準備：期限切れ 2 つ、期限ちょうど 1 つ、有効 1 つと、選ぶ行を外側の行ごとに再評価する計画

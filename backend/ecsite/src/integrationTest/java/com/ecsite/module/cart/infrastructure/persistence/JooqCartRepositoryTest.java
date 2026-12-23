@@ -274,6 +274,26 @@ class JooqCartRepositoryTest {
             // 確認：カートは削除されている
             assertThat(repository.findById(cart.id())).isEmpty();
         }
+
+        @Test
+        @DisplayName("件数の上限まで削除するときは、最後の変更の日時の古いカートから削除する")
+        void deletesOldestFirst() {
+            // 準備：ほかのテストが使わない古い時刻に変えた 3 つのカートを、新しい順に保存する
+            var newest = Cart.create(new CartId(UUID.randomUUID()), LONG_AGO.plusSeconds(2));
+            var middle = Cart.create(new CartId(UUID.randomUUID()), LONG_AGO.plusSeconds(1));
+            var oldest = Cart.create(new CartId(UUID.randomUUID()), LONG_AGO);
+            repository.create(newest);
+            repository.create(middle);
+            repository.create(oldest);
+
+            // 操作：上限 1 件で削除する
+            repository.deleteUpdatedBefore(LONG_AGO.plusSeconds(10), 1);
+
+            // 確認：最後の変更の日時の最も古い 1 つだけが削除される
+            assertThat(repository.findById(oldest.id())).isEmpty();
+            assertThat(repository.findById(middle.id())).isPresent();
+            assertThat(repository.findById(newest.id())).isPresent();
+        }
     }
 
     @Nested

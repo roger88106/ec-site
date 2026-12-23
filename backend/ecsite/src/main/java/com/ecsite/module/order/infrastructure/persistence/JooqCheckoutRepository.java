@@ -136,6 +136,7 @@ class JooqCheckoutRepository implements CheckoutRepository {
         var targets = DSL.name("targets").fields("id").asMaterialized(DSL.select(CHECKOUT.ID)
                 .from(CHECKOUT)
                 .where(CHECKOUT.EXPIRES_AT.lt(expiredBefore))
+                .orderBy(CHECKOUT.EXPIRES_AT, CHECKOUT.ID)
                 .limit(limit)
                 .forUpdate()
                 .skipLocked());

@@ -24,6 +24,13 @@ import java.time.Instant;
 public final class Member {
 
     /**
+     * IdP のアカウントの ID の最大の文字数
+     *
+     * <p>DB の列の長さと同じ。
+     */
+    static final int IDP_SUBJECT_MAX_LENGTH = 255;
+
+    /**
      * 会員 ID
      */
     @Identity

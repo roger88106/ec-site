@@ -22,9 +22,8 @@ public class SystemException extends BaseException {
      *
      * @param debugMessage      デバッグ用メッセージ
      * @param cause             原因となった例外
-     * @param errorCodeProvider エラーコードプロバイダー
+     * @param errorCodeProvider システムの区分のエラーコードプロバイダー
      * @return システム例外
-     * @throws IllegalArgumentException 業務の区分のエラーコード（プログラムの誤り）
      */
     public static SystemException of(String debugMessage, @Nullable Throwable cause, ErrorCodeProvider errorCodeProvider) {
         var code = errorCodeProvider.getCode();

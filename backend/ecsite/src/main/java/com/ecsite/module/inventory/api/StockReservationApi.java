@@ -53,10 +53,9 @@ public class StockReservationApi {
      * 呼んだ側のトランザクションに加わる（トランザクションの外から呼ぶと例外）。
      *
      * @param holderId   持ち主 ID（注文手続き）
-     * @param quantities バリアント ID → 数量
+     * @param quantities バリアント ID → 数量（1 以上）
      * @param expiresAt  期限
      * @return 足りないバリアントの ID。引き当てたら空
-     * @throws IllegalArgumentException 数量が 0 以下のバリアントがある
      */
     public Set<VariantId> reserve(ReservationHolderId holderId, Map<VariantId, Integer> quantities,
                                   Instant expiresAt) {
@@ -83,11 +82,10 @@ public class StockReservationApi {
      * 呼んだ側のトランザクションに加わる（トランザクションの外から呼ぶと例外）。
      *
      * @param holderId    持ち主 ID（注文手続き）
-     * @param quantities  バリアント ID → 数量
+     * @param quantities  バリアント ID → 数量（1 以上）
      * @param orderId     注文 ID
      * @param orderNumber 注文番号
      * @return 足りないバリアントの ID。減算したら空
-     * @throws IllegalArgumentException 数量が 0 以下のバリアントがある
      */
     public Set<VariantId> commit(ReservationHolderId holderId, Map<VariantId, Integer> quantities,
                                  OrderId orderId, String orderNumber) {
@@ -99,10 +97,9 @@ public class StockReservationApi {
      *
      * <p>呼んだ側のトランザクションに加わる（トランザクションの外から呼ぶと例外）。
      *
-     * @param quantities  バリアント ID → 数量
+     * @param quantities  バリアント ID → 数量（1 以上）
      * @param orderId     注文 ID
      * @param orderNumber 注文番号
-     * @throws IllegalArgumentException 数量が 0 以下のバリアントがある
      */
     public void restore(Map<VariantId, Integer> quantities, OrderId orderId, String orderNumber) {
         reservationService.restore(quantities, orderId, orderNumber);

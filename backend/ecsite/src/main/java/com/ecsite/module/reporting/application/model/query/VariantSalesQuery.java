@@ -24,7 +24,6 @@ public record VariantSalesQuery(@NonNull ReportPeriod period, @NonNull Basis bas
      * @param period 期間
      * @param basis  売上の数え方
      * @param scope  集計の範囲（商品を選んだ範囲）
-     * @throws NullPointerException 範囲が商品を選んでいないとき
      */
     public VariantSalesQuery {
         Objects.requireNonNull(scope.productId(), "バリアントの売れ行きの範囲は商品を選んだ範囲である");

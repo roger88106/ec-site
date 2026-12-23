@@ -59,7 +59,6 @@ class StripeConfig {
      *
      * @param paymentProperties 決済の設定
      * @param properties        Stripe の設定
-     * @throws IllegalStateException 照合を始めるまでの時間が足りないとき
      */
     static void validateCaptureReconcileDelay(PaymentProperties paymentProperties, StripeProperties properties) {
         var attempts = MAX_NETWORK_RETRIES + 1;

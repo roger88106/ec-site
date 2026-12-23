@@ -16,9 +16,8 @@ public class BusinessException extends BaseException {
     /**
      * ビジネス例外を作る。
      *
-     * @param errorCodeProvider エラーコードプロバイダー
+     * @param errorCodeProvider 業務の区分のエラーコードプロバイダー
      * @return ビジネス例外
-     * @throws IllegalArgumentException システムの区分のエラーコード（プログラムの誤り）
      */
     public static BusinessException of(ErrorCodeProvider errorCodeProvider) {
         return new BusinessException(ErrorDetail.of(businessCode(errorCodeProvider)));
@@ -27,10 +26,9 @@ public class BusinessException extends BaseException {
     /**
      * メッセージに差し込む値を持つビジネス例外を作る。
      *
-     * @param errorCodeProvider エラーコードプロバイダー
+     * @param errorCodeProvider 業務の区分のエラーコードプロバイダー
      * @param messageParams     メッセージパラメータ
      * @return ビジネス例外
-     * @throws IllegalArgumentException システムの区分のエラーコード（プログラムの誤り）
      */
     public static BusinessException of(ErrorCodeProvider errorCodeProvider, List<Object> messageParams) {
         return new BusinessException(ErrorDetail.of(businessCode(errorCodeProvider), messageParams));
@@ -52,7 +50,6 @@ public class BusinessException extends BaseException {
      *
      * @param errorCodeProvider エラーコードプロバイダー
      * @return エラーコード
-     * @throws IllegalArgumentException システムの区分のエラーコード（プログラムの誤り）
      */
     private static ErrorCode businessCode(ErrorCodeProvider errorCodeProvider) {
         var code = errorCodeProvider.getCode();

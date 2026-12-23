@@ -411,7 +411,7 @@ pull request #688 のレビューと、注文・決済・在庫・会員の確�
   - 依存：T698-01-22
   - 範囲：`main/module/payment/`
   - 確認方法：実装と照合して読む
-- [ ] **T698-01-25** Java の標準の例外 3 種を書いた `@throws` を修正する。対象は在庫の 8 か所と、指摘された箇所以外の 11 か所である（DC-698-24）。
+- [x] **T698-01-25** Java の標準の例外 3 種を書いた `@throws` を修正する。対象は在庫の 8 か所と、指摘された箇所以外の 11 か所である（DC-698-24）。
   - 依存：なし
   - 範囲：`main/common/` と、cart・catalog・inventory・notification・payment・reporting のモジュール
   - 確認方法：`main/` の全文検索で、3 つの例外の `@throws` が 0 件になる

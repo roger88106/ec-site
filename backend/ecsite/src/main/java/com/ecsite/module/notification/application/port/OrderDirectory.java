@@ -10,9 +10,8 @@ public interface OrderDirectory {
     /**
      * 注文のメールアドレスを返す。
      *
-     * @param orderId 注文 ID
+     * @param orderId 存在する注文の ID
      * @return 注文のメールアドレス
-     * @throws IllegalStateException 注文が見つからないとき
      */
     String email(OrderId orderId);
 }

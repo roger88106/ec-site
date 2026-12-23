@@ -19,7 +19,6 @@ public interface CartRepository {
      * <p>会員のカートは {@link #createForMemberOrGetId} で作る。
      *
      * @param cart 会員を持たない空のカート
-     * @throws IllegalArgumentException 会員を持つカートを渡したとき
      */
     void create(Cart cart);
 

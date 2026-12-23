@@ -4,6 +4,7 @@ import com.ecsite.common.model.id.ProductId;
 import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.model.value.Money;
+import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.Nullable;
 
@@ -25,7 +26,8 @@ import java.util.List;
  * @param salesSuspended 販売停止か
  */
 @ValueObject
-public record VariantInfo(VariantId variantId, ProductId productId, String productCode, String variantCode, String productName,
-                          List<AxisValue> axisValues, Money priceExclTax, TaxCategoryId taxCategoryId,
+public record VariantInfo(@NonNull VariantId variantId, @NonNull ProductId productId, @NonNull String productCode, @NonNull String variantCode,
+                          @NonNull String productName,
+                          @NonNull List<AxisValue> axisValues, @NonNull Money priceExclTax, @NonNull TaxCategoryId taxCategoryId,
                           @Nullable String imageUrl, boolean visible, boolean salesSuspended) {
 }

@@ -3,6 +3,7 @@ package com.ecsite.module.order.domain.quote.port;
 import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.order.domain.quote.TaxAmount;
+import lombok.NonNull;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -61,6 +62,6 @@ public interface TaxDirectory {
      * @param ratePercent   率（%）
      * @param amountInclTax 税込金額
      */
-    record Taxable(BigDecimal ratePercent, Money amountInclTax) {
+    record Taxable(@NonNull BigDecimal ratePercent, @NonNull Money amountInclTax) {
     }
 }

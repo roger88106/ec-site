@@ -618,10 +618,11 @@ public class Order extends AggregateRoot {
      * @param cancellation        キャンセル
      * @param version             バージョン
      */
-    public record Snapshot(OrderId id, OrderNumber orderNumber, CheckoutId checkoutId, MemberId memberId, Instant orderedAt, OrderStatus status,
-                           List<OrderLine> lines, Amounts amounts, @Nullable Money shippingTax, String email,
-                           ShippingAddress shippingAddress,
-                           BuyerProfile buyerProfile, @Nullable CancellationRequest cancellationRequest, @Nullable Cancellation cancellation,
+    public record Snapshot(@NonNull OrderId id, @NonNull OrderNumber orderNumber, @NonNull CheckoutId checkoutId, @NonNull MemberId memberId,
+                           @NonNull Instant orderedAt, @NonNull OrderStatus status,
+                           @NonNull List<OrderLine> lines, @NonNull Amounts amounts, @Nullable Money shippingTax, String email,
+                           @NonNull ShippingAddress shippingAddress,
+                           @NonNull BuyerProfile buyerProfile, @Nullable CancellationRequest cancellationRequest, @Nullable Cancellation cancellation,
                            long version) {
     }
 

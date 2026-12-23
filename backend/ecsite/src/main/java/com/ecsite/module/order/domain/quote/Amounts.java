@@ -1,6 +1,7 @@
 package com.ecsite.module.order.domain.quote;
 
 import com.ecsite.common.model.value.Money;
+import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 
 import java.util.List;
@@ -14,7 +15,7 @@ import java.util.List;
  * @param taxes       税率ごとの消費税額（税率の高い順）
  */
 @ValueObject
-public record Amounts(Money itemsTotal, Money shippingFee, Money total, List<TaxAmount> taxes) {
+public record Amounts(@NonNull Money itemsTotal, @NonNull Money shippingFee, @NonNull Money total, @NonNull List<TaxAmount> taxes) {
 
     /**
      * コンストラクタ。

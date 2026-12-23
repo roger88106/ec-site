@@ -2,6 +2,7 @@ package com.ecsite.module.order.domain.quote;
 
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.order.domain.quote.port.TaxDirectory;
+import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 
 import java.math.BigDecimal;
@@ -18,7 +19,7 @@ import java.util.Objects;
  * @param orderable   注文できるか（品目が 1 つ以上あり、すべて購入できる）
  */
 @ValueObject
-public record Quote(List<QuoteItem> items, Amounts amounts, Money shippingTax, boolean orderable) {
+public record Quote(@NonNull List<QuoteItem> items, @NonNull Amounts amounts, @NonNull Money shippingTax, boolean orderable) {
 
     /**
      * 品目から金額の内訳を求める。

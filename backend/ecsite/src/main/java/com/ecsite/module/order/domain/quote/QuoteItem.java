@@ -1,6 +1,7 @@
 package com.ecsite.module.order.domain.quote;
 
 import com.ecsite.common.model.value.Money;
+import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.Nullable;
 
@@ -17,8 +18,8 @@ import java.math.BigDecimal;
  * @param unpurchasableReason 購入できない理由。購入できれば null
  */
 @ValueObject
-public record QuoteItem(VariantInfo variant, int quantity, @Nullable BigDecimal ratePercent, Money unitPriceInclTax,
-                        Money subtotal, @Nullable UnpurchasableReason unpurchasableReason) {
+public record QuoteItem(@NonNull VariantInfo variant, int quantity, @Nullable BigDecimal ratePercent, @NonNull Money unitPriceInclTax,
+                        @NonNull Money subtotal, @Nullable UnpurchasableReason unpurchasableReason) {
 
     /**
      * 数量の下限

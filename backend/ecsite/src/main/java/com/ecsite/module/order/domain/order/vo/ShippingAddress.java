@@ -3,6 +3,7 @@ package com.ecsite.module.order.domain.order.vo;
 import com.ecsite.common.error.exception.BusinessException;
 import com.ecsite.common.model.value.BoundedText;
 import com.ecsite.module.order.domain.OrderErrorCode;
+import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 
 import java.util.List;
@@ -20,7 +21,7 @@ import java.util.regex.Pattern;
  * @param phone      電話番号（数字 {@value #PHONE_MIN_DIGITS}〜{@value #PHONE_MAX_DIGITS} 桁）
  */
 @ValueObject
-public record ShippingAddress(String name, String postalCode, AddressArea area, String address, String phone) {
+public record ShippingAddress(String name, @NonNull String postalCode, @NonNull AddressArea area, String address, @NonNull String phone) {
 
     /**
      * 氏名の最大の文字数

@@ -5,6 +5,7 @@ import com.ecsite.common.model.id.MemberId;
 import com.ecsite.common.model.id.OrderId;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
+import lombok.NonNull;
 import lombok.experimental.Accessors;
 import org.jmolecules.ddd.annotation.AggregateRoot;
 import org.jmolecules.ddd.annotation.Identity;
@@ -74,8 +75,9 @@ public final class Checkout {
      * @param createdAt            作成日時
      * @param acknowledgedOrderIds 確認した注文の ID の集合
      */
-    public Checkout(CheckoutId id, MemberId memberId, CartId cartId, long cartVersion, Instant expiresAt, Instant createdAt,
-                    Set<OrderId> acknowledgedOrderIds) {
+    public Checkout(@NonNull CheckoutId id, @NonNull MemberId memberId, @NonNull CartId cartId, long cartVersion,
+                    @NonNull Instant expiresAt, @NonNull Instant createdAt,
+                    @NonNull Set<OrderId> acknowledgedOrderIds) {
         // メッセージに日時を書かない（DB から戻した値が入るため）
         if (!expiresAt.isAfter(createdAt)) {
             throw new IllegalArgumentException("引当の期限が作成日時より後でない");

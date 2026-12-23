@@ -158,7 +158,8 @@ public class OrderQueryService {
             if (orderIds == null) {
                 orderIds = new HashSet<>(returnedIds);
             } else {
-                orderIds.retainAll(returnedIds);
+                // List のままだと要素ごとに全件を探すので、HashSet にして渡す
+                orderIds.retainAll(new HashSet<>(returnedIds));
             }
         }
 

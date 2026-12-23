@@ -406,6 +406,19 @@ class AdminOrderShipmentViewApiTest {
                 assertThat(item.get("status")).isEqualTo("ACCEPTED");
             });
         }
+
+        @Test
+        @DisplayName("AC-187、189 与信期限が近いと返送の両方で絞り込むと、片方だけに当たる注文は出ない")
+        void combinesAuthorizationExpiringWithReturned() throws Exception {
+            // 準備：期限の 1 日前にする（受付の注文は期限が近いだけ、返送の注文は返送だけに当たる）
+            clock.setInstant(AUTHORIZATION_DEADLINE.minus(Duration.ofDays(1)));
+
+            // 操作：期限が近い、かつ返送で絞り込む
+            var items = lists.listAll("authorizationExpiring", "true", "returned", "true");
+
+            // 確認：自分の注文はどれも出ない
+            assertThat(idsOf(items, accepted, shipped, returned)).isEmpty();
+        }
     }
 
     // ============================== 準備の補助 ==============================

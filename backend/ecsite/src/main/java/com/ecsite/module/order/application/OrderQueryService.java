@@ -26,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -118,14 +117,12 @@ public class OrderQueryService {
         var payments = findPayments(orderIds);
         var shipments = findShipments(orderIds);
 
-        // 注文の取得と詳細の組み立て ※ID を読んだ後に受付やキャンセルになった注文は、支払待ちの一覧に含めない
-        var details = new ArrayList<OrderDetailView>();
-        for (var orderId : orderIds) {
-            orderRepository.findById(orderId)
-                    .filter(Order::isAwaitingPayment)
-                    .ifPresent(order -> details.add(toDetail(order, payments.get(order.id()), shipments.get(order.id()))));
-        }
-        return List.copyOf(details);
+        // 注文の取得と詳細の組み立て ※ID を読んだ後に受付やキャンセルになった注文と、作られた注文は、含めない
+        var targetIds = Set.copyOf(orderIds);
+        return orderRepository.findPendingByMemberId(memberId).stream()
+                .filter(order -> targetIds.contains(order.id()))
+                .map(order -> toDetail(order, payments.get(order.id()), shipments.get(order.id())))
+                .toList();
     }
 
     /**

@@ -28,7 +28,7 @@
 
 複数のテストで使うデータは、統合テストの補助（次の表）で作る。テストのクラスで同じ手順を再定義しない。補助の置き場所は次のとおり。`com.ecsite` の直下には、テストだけを置く。
 
-- 複数のモジュールのテストで使う補助：`src/integrationTest` の `com.ecsite.support` の下の、用途のパッケージ（`data`：テストデータ、`config`：コンテキストの設定、`security`：token と署名の鍵、`async`：非同期と並行の待ち、`http`：応答の確認と JSON、Mailpit）。ただし、`async` の `Concurrently` は、単体テストからも使うので、`src/test` の同じパッケージに置く
+- 複数のモジュールのテストで使う補助：`src/integrationTest` の `com.ecsite.support` の下の、用途のパッケージ（`data`：テストデータ、`config`：コンテキストの設定、`security`：token と署名の鍵、`async`：非同期と並行の待ち、`http`：応答の確認と JSON、Mailpit、`persistence`：SQL の回数）。ただし、`async` の `Concurrently` は、単体テストからも使うので、`src/test` の同じパッケージに置く
 - 1 つのモジュールの複数のパッケージのテストで使う補助：そのモジュールの `support`（例：`module.reporting.support`）
 - 1 つのパッケージのテストだけが使う補助：そのパッケージ
 

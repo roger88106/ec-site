@@ -48,6 +48,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -55,6 +56,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import static com.ecsite.jooq.ordering.Tables.SALES_ORDER;
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
@@ -505,6 +507,46 @@ class JooqOrderRepositoryTest {
     }
 
     @Nested
+    @DisplayName("会員の支払待ちの注文")
+    class PendingByMember {
+
+        @Test
+        @DisplayName("会員の支払待ちの注文だけを、注文日時の新しい順に、同じ日時なら ID の順に、明細と消費税額を含めて返す")
+        void findsPendingOrdersOfMember() {
+            // 準備：会員の支払待ち 3 件（うち 2 件は同じ日時）と受付 1 件、ほかの会員の支払待ち 1 件
+            var memberId = new MemberId(UUID.randomUUID());
+            var older = savedOrder(memberId, ORDERED_AT);
+            var newer = savedOrder(memberId, ACCEPTED_AT);
+            var sameTime = savedOrder(memberId, ORDERED_AT);
+            var accepted = repository.findById(savedOrder(memberId, ORDERED_AT)).orElseThrow();
+            accepted.acceptPayment(ACCEPTED_AT);
+            repository.update(accepted);
+            savedOrder(new MemberId(UUID.randomUUID()), ORDERED_AT);
+
+            // 操作：支払待ちの注文を読む
+            var pending = repository.findPendingByMemberId(memberId).stream().map(Order::toSnapshot).toList();
+
+            // 確認：支払待ちの 3 件だけが、順に並ぶ
+            var sameTimeIds = Stream.of(older, sameTime).sorted(Comparator.comparing(id -> id.value().toString())).toList();
+            assertThat(pending).extracting(Order.Snapshot::id)
+                    .containsExactly(newer, sameTimeIds.getFirst(), sameTimeIds.getLast());
+
+            // 確認：各注文が、自分の明細と消費税額を持つ
+            assertThat(pending).allSatisfy(snapshot -> {
+                assertThat(snapshot.lines()).containsExactlyElementsOf(LINES);
+                assertThat(snapshot.amounts()).isEqualTo(AMOUNTS);
+            });
+        }
+
+        @Test
+        @DisplayName("支払待ちの注文がない会員には、空の一覧を返す")
+        void returnsEmptyWithoutPendingOrders() {
+            // 操作と確認：注文のない会員は空
+            assertThat(repository.findPendingByMemberId(new MemberId(UUID.randomUUID()))).isEmpty();
+        }
+    }
+
+    @Nested
     @DisplayName("更新")
     class Update {
 
@@ -887,6 +929,24 @@ class JooqOrderRepositoryTest {
         var accepted = repository.findById(order.id()).orElseThrow();
         accepted.acceptPayment(ACCEPTED_AT);
         repository.update(accepted);
+        return order.id();
+    }
+
+    /**
+     * 会員と注文日時を指定した標準の注文を保存する。
+     *
+     * @param memberId  会員 ID
+     * @param orderedAt 注文日時
+     * @return 注文 ID
+     */
+    private OrderId savedOrder(MemberId memberId, Instant orderedAt) {
+        var order = order(new CheckoutId(UUID.randomUUID()), orderNumber());
+        repository.insert(order);
+        dsl.update(SALES_ORDER)
+                .set(SALES_ORDER.MEMBER_ID, memberId.value())
+                .set(SALES_ORDER.ORDERED_AT, orderedAt)
+                .where(SALES_ORDER.ID.eq(order.id().value()))
+                .execute();
         return order.id();
     }
 

@@ -74,6 +74,16 @@ public interface OrderRepository {
     List<OrderId> findPendingIdsByMemberId(MemberId memberId);
 
     /**
+     * 会員の支払待ちの注文を、注文日時の新しい順にまとめて取得する。
+     *
+     * <p>同じ日時なら ID の順。
+     *
+     * @param memberId 会員 ID
+     * @return 注文。支払待ちの注文がなければ空
+     */
+    List<Order> findPendingByMemberId(MemberId memberId);
+
+    /**
      * 会員ごとのロックを、トランザクションの終わりまで取る。
      *
      * <p>トランザクションの外では、すぐに解放され、ロックとして働かない。

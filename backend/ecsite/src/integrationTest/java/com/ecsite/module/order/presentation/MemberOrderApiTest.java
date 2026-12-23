@@ -9,6 +9,7 @@ import com.ecsite.support.data.InventoryTestData;
 import com.ecsite.support.data.OrderTestData;
 import com.ecsite.support.data.ShippingTaxCategory;
 import com.ecsite.support.http.TestJson;
+import com.ecsite.support.persistence.SqlCounter;
 import com.ecsite.support.security.TestTokens;
 import com.jayway.jsonpath.JsonPath;
 import org.jooq.DSLContext;
@@ -88,6 +89,9 @@ class MemberOrderApiTest {
 
     @Autowired
     MutableClock clock;
+
+    @Autowired
+    SqlCounter sqlCounter;
 
     @Autowired
     StockItemRepository stockItemRepository;
@@ -493,6 +497,23 @@ class MemberOrderApiTest {
         }
 
         @Test
+        @DisplayName("支払待ちの注文の一覧の SQL の回数は、注文の件数によらない")
+        void queryCountDoesNotDependOnOrderCount() throws Throwable {
+            // 準備：持ち主の支払待ちの注文を 1 件にする
+            var first = placeOrder(owner);
+
+            // 操作：1 件のときの一覧を取得し、2 件を加えて 3 件のときの一覧を取得する
+            var countForOne = sqlCounter.count(() -> assertPendingCount(1));
+            var second = placeOrder(owner, startAcknowledging(owner, first));
+            placeOrder(owner, startAcknowledging(owner, first, second));
+            var countForThree = sqlCounter.count(() -> assertPendingCount(3));
+
+            // 確認：SQL の回数が同じ
+            assertThat(countForOne).isPositive();
+            assertThat(countForThree).isEqualTo(countForOne);
+        }
+
+        @Test
         @DisplayName("AC-406-4 支払待ちの注文がない会員は空の一覧")
         void emptyWithoutPendingOrders() throws Exception {
             // 準備：持ち主だけが注文する
@@ -524,6 +545,17 @@ class MemberOrderApiTest {
     private void assertOrderStatus(UUID orderId, String status) throws Exception {
         mockMvc.perform(get(STORE + "/orders/" + orderId).with(owner.bearer()))
                 .andExpect(jsonPath("$.status").value(status));
+    }
+
+    /**
+     * 持ち主の支払待ちの一覧を取得し、件数を確認する。
+     *
+     * @param size 期待する件数
+     */
+    private void assertPendingCount(int size) throws Exception {
+        mockMvc.perform(get(STORE + "/me/orders/pending").with(owner.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(size)));
     }
 
     /**

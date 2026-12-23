@@ -102,6 +102,18 @@ class EventPublications {
             """;
 
     /**
+     * 直接入れる行の、リスナーの ID
+     */
+    static final String UNKNOWN_LISTENER_ID = "test-listener";
+
+    /**
+     * 直接入れる行の、イベントの型
+     *
+     * <p>この名前のクラスはないので、型のクラスを読めない行になる。
+     */
+    static final String UNKNOWN_EVENT_TYPE = "test.UnknownEvent";
+
+    /**
      * イベント発行記録の表を数える DSLContext
      */
     private final DSLContext dsl;
@@ -356,10 +368,54 @@ class EventPublications {
         dsl.insertInto(EVENT_PUBLICATION)
                 .columns(ID, LISTENER_ID, EVENT_TYPE, SERIALIZED_EVENT, PUBLICATION_DATE, COMPLETION_DATE, STATUS,
                         COMPLETION_ATTEMPTS, LAST_RESUBMISSION_DATE)
-                .values(id, "test-listener", "test.UnknownEvent", "{\"marker\":\"" + marker + "\"}", publicationDate,
+                .values(id, UNKNOWN_LISTENER_ID, UNKNOWN_EVENT_TYPE, markerJson(marker), publicationDate,
                         completionDate, status, attempts, lastResubmissionDate)
                 .execute();
         return id;
+    }
+
+    /**
+     * 型のクラスを読めない未完了の行を、指定の数だけ、1 つの SQL で直接入れる。
+     *
+     * <p>ID は行ごとに変え、他の列は同じ値にする。イベントの JSON はマーカーの ID だけを持つ。
+     *
+     * @param marker               記録を見分けるマーカーの ID
+     * @param count                入れる行の数
+     * @param status               処理の状態
+     * @param attempts             処理の回数
+     * @param publicationDate      発行の時刻
+     * @param lastResubmissionDate 最後の再発行の時刻
+     */
+    void insertUnreadableRecords(UUID marker, int count, String status, int attempts, Instant publicationDate,
+                                 Instant lastResubmissionDate) {
+        dsl.insertInto(EVENT_PUBLICATION, ID, LISTENER_ID, EVENT_TYPE, SERIALIZED_EVENT, PUBLICATION_DATE, STATUS,
+                        COMPLETION_ATTEMPTS, LAST_RESUBMISSION_DATE)
+                .select(DSL.select(DSL.function("gen_random_uuid", UUID.class), DSL.val(UNKNOWN_LISTENER_ID),
+                                DSL.val(UNKNOWN_EVENT_TYPE), DSL.val(markerJson(marker)),
+                                DSL.val(publicationDate, PUBLICATION_DATE), DSL.val(status), DSL.val(attempts),
+                                DSL.val(lastResubmissionDate, LAST_RESUBMISSION_DATE))
+                        .from(DSL.generateSeries(1, count)))
+                .execute();
+    }
+
+    /**
+     * マーカーの ID だけを持つイベントの JSON を作る。
+     *
+     * @param marker 記録を見分けるマーカーの ID
+     * @return イベントの JSON
+     */
+    private static String markerJson(UUID marker) {
+        return "{\"marker\":\"" + marker + "\"}";
+    }
+
+    /**
+     * イベント ID を含む行を、イベント発行記録の表と止めたイベントの表の両方から、全て削除する。
+     *
+     * @param eventId イベントを見分ける ID
+     */
+    void deleteAllIncludingStopped(UUID eventId) {
+        deleteAll(eventId);
+        dsl.deleteFrom(EVENT_PUBLICATION_STOPPED).where(SERIALIZED_EVENT.contains(eventId.toString())).execute();
     }
 
     /**

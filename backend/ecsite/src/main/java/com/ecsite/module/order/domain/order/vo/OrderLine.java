@@ -3,6 +3,7 @@ package com.ecsite.module.order.domain.order.vo;
 import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.order.domain.quote.AxisValue;
+import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 
 import java.math.BigDecimal;
@@ -26,9 +27,9 @@ import java.util.List;
  * @param subtotal         小計（税込単価 × 数量）
  */
 @ValueObject
-public record OrderLine(int lineNo, VariantId variantId, String productCode, String variantCode, String productName,
-                        List<AxisValue> axisValues, Money unitPriceExclTax, BigDecimal ratePercent,
-                        Money unitPriceInclTax, int quantity, Money subtotal) {
+public record OrderLine(int lineNo, @NonNull VariantId variantId, @NonNull String productCode, @NonNull String variantCode, @NonNull String productName,
+                        @NonNull List<AxisValue> axisValues, @NonNull Money unitPriceExclTax, @NonNull BigDecimal ratePercent,
+                        @NonNull Money unitPriceInclTax, int quantity, @NonNull Money subtotal) {
 
     /**
      * 行番号の下限

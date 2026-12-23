@@ -1,6 +1,5 @@
 package com.ecsite.common.error.handler;
 
-import com.ecsite.common.id.IdGenerator;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.TraceContext;
 import io.micrometer.tracing.Tracer;
@@ -9,6 +8,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * エラーレスポンスのトレース ID の解決
@@ -26,11 +26,6 @@ class TraceIdResolver {
      * <p>トレーシングが構成されていない場合は無い。
      */
     private final ObjectProvider<Tracer> tracer;
-
-    /**
-     * 識別子の生成
-     */
-    private final IdGenerator idGenerator;
 
     /**
      * トレース ID を返す。
@@ -54,6 +49,6 @@ class TraceIdResolver {
      * @return トレース ID
      */
     private String newTraceId() {
-        return idGenerator.generate().toString().replace("-", "");
+        return UUID.randomUUID().toString().replace("-", "");
     }
 }

@@ -1,6 +1,8 @@
 package com.ecsite.module.order.presentation;
 
 import com.ecsite.module.order.application.OrderProperties;
+import com.ecsite.module.order.support.CheckoutStartFixture;
+import com.ecsite.module.order.support.OrderTotalFixture;
 import com.ecsite.support.config.IntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,8 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
-import static com.ecsite.module.order.presentation.OrderTotalFixture.OUT_OF_RANGE_ERROR_CODE;
-import static com.ecsite.module.order.presentation.OrderTotalFixture.OUT_OF_RANGE_MESSAGE;
+import static com.ecsite.module.order.support.OrderTotalFixture.OUT_OF_RANGE_ERROR_CODE;
+import static com.ecsite.module.order.support.OrderTotalFixture.OUT_OF_RANGE_MESSAGE;
 import static com.ecsite.support.data.OrderTestData.startCheckoutRequest;
 import static com.ecsite.support.http.ProblemAssertions.problem;
 import static org.assertj.core.api.Assertions.assertThat;

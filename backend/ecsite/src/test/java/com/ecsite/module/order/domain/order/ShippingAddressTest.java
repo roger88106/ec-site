@@ -8,8 +8,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import static com.ecsite.module.order.domain.order.TestAreas.CHIYODA;
-import static com.ecsite.module.order.domain.order.TestAreas.SAPPORO_CHUO;
+import static com.ecsite.module.order.support.TestAreas.CHIYODA;
+import static com.ecsite.module.order.support.TestAreas.SAPPORO_CHUO;
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
 

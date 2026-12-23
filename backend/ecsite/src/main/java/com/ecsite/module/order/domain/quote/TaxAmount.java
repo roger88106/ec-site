@@ -1,6 +1,7 @@
 package com.ecsite.module.order.domain.quote;
 
 import com.ecsite.common.model.value.Money;
+import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 
 import java.math.BigDecimal;
@@ -13,5 +14,5 @@ import java.math.BigDecimal;
  * @param taxAmount     消費税額
  */
 @ValueObject
-public record TaxAmount(BigDecimal ratePercent, Money taxableAmount, Money taxAmount) {
+public record TaxAmount(@NonNull BigDecimal ratePercent, @NonNull Money taxableAmount, @NonNull Money taxAmount) {
 }

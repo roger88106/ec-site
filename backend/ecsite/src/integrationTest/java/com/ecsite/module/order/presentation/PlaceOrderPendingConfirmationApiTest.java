@@ -1,6 +1,7 @@
 package com.ecsite.module.order.presentation;
 
 import com.ecsite.module.order.application.payment.OrderPayments;
+import com.ecsite.module.order.support.PlaceOrderFixture;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.data.OrderTestData;
@@ -15,10 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.SHIRT_QUANTITY;
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.SHIRT_STOCK;
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.TOTAL;
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.expectConfirmationRequired;
+import static com.ecsite.module.order.support.PlaceOrderFixture.SHIRT_QUANTITY;
+import static com.ecsite.module.order.support.PlaceOrderFixture.SHIRT_STOCK;
+import static com.ecsite.module.order.support.PlaceOrderFixture.TOTAL;
+import static com.ecsite.module.order.support.PlaceOrderFixture.expectConfirmationRequired;
 import static com.ecsite.support.data.OrderTestData.placeOrderRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;

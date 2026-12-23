@@ -40,6 +40,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -61,8 +62,11 @@ import static org.mockito.Mockito.when;
 /**
  * 注文の成立のサービスの単体テスト
  *
- * <p>注文番号の衝突の扱いと、総額の判定の順を確認する。乱数の 6 桁が重なることは API の統合テストでは起こせないので、乱数を決めた値に固定し、
- * 注文リポジトリを差し替えて使用済みの番号と保存の失敗を起こす。注文の成立の流れは {@code PlaceOrderPlacementApiTest} などの統合テストが確認する。
+ * <p>注文番号の衝突の扱い、総額の判定の順、同じバリアントの品目が 2 つあるカートの在庫の減算を確認する。
+ *
+ * <p>乱数の 6 桁が重なることは API の統合テストでは起こせないので、乱数を決めた値に固定し、
+ * 注文リポジトリを差し替えて使用済みの番号と保存の失敗を起こす。同じバリアントの品目が 2 つあるカートも API では作れないので、
+ * カートの腐敗防止層を差し替える。注文の成立の流れは {@code PlaceOrderPlacementApiTest} などの統合テストが確認する。
  */
 class OrderPlacementCommandServiceTest {
 
@@ -120,12 +124,27 @@ class OrderPlacementCommandServiceTest {
      */
     private static final String SECOND_NUMBER = "20261008-654321";
 
+    /**
+     * 同じバリアントの 1 つ目の品目の数量
+     */
+    private static final int FIRST_QUANTITY = 2;
+
+    /**
+     * 同じバリアントの 2 つ目の品目の数量
+     */
+    private static final int SECOND_QUANTITY = 3;
+
     // ============================== Bean ==============================
 
     /**
      * 注文リポジトリ（使用済みの番号と保存の結果を差し替える）
      */
     private final OrderRepository orderRepository = mock(OrderRepository.class);
+
+    /**
+     * カートの腐敗防止層（カートの品目を差し替える）
+     */
+    private final CartDirectory cartDirectory = mock(CartDirectory.class);
 
     /**
      * 在庫の腐敗防止層（足りない品目はない）
@@ -185,7 +204,6 @@ class OrderPlacementCommandServiceTest {
         when(orderRepository.insert(any())).thenReturn(true);
 
         lines = List.of(new CartSnapshot.Line(variantId, 1));
-        var cartDirectory = mock(CartDirectory.class);
         when(cartDirectory.find(cartId)).thenReturn(Optional.of(new CartSnapshot(cartId, memberId, 1, lines)));
 
         when(quoteQueryService.quote(lines, NOW, checkout.id())).thenReturn(orderableQuote(variantId));
@@ -199,8 +217,7 @@ class OrderPlacementCommandServiceTest {
 
         var properties = new OrderProperties(1000, UUID.randomUUID(), Duration.ofMinutes(15), 3);
         service = new OrderPlacementCommandService(checkoutRepository, orderRepository, new PendingOrderGuard(orderRepository, properties),
-                cartDirectory, stockDirectory, paymentDirectory, regionDirectory, quoteQueryService, Clock.fixed(NOW, ZoneOffset.UTC), UUID::randomUUID,
-                random);
+                cartDirectory, stockDirectory, paymentDirectory, regionDirectory, quoteQueryService, Clock.fixed(NOW, ZoneOffset.UTC), random);
     }
 
     // ============================== テスト ==============================
@@ -272,6 +289,27 @@ class OrderPlacementCommandServiceTest {
 
             // 操作と確認：総額が変わったエラー
             assertBusinessError(() -> service.place(command(TOTAL)), OrderErrorCode.TOTAL_AMOUNT_CHANGED);
+        }
+    }
+
+    @Nested
+    @DisplayName("在庫の減算")
+    class StockCommit {
+
+        @Test
+        @DisplayName("カートに同じバリアントの品目が 2 つあると、数量を合算して在庫を減らす")
+        void commitsSumOfSameVariant() {
+            // 準備：同じバリアントの品目が 2 つあり、注文できるカート
+            var sameVariantLines = List.of(new CartSnapshot.Line(variantId, FIRST_QUANTITY), new CartSnapshot.Line(variantId, SECOND_QUANTITY));
+            when(cartDirectory.find(checkout.cartId()))
+                    .thenReturn(Optional.of(new CartSnapshot(checkout.cartId(), checkout.memberId(), 1, sameVariantLines)));
+            when(quoteQueryService.quote(sameVariantLines, NOW, checkout.id())).thenReturn(orderableQuote(variantId));
+
+            // 操作：注文する
+            service.place(command());
+
+            // 確認：2 つの品目の数量の合計を減らした
+            verify(stockDirectory).commit(eq(checkout.id()), eq(Map.of(variantId, FIRST_QUANTITY + SECOND_QUANTITY)), any(), anyString());
         }
     }
 

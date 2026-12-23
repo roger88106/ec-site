@@ -69,7 +69,7 @@ class ProductLoader {
      * @throws BusinessException 取得から保存までの間に他で更新された（{@code CONCURRENT_MODIFICATION}）
      */
     void changeStatus(ProductId productId, BiPredicate<Product, Instant> operation) {
-        // 状態の切り替えはバージョンを受け取らない（API の規約）。取得から保存までの間の更新は、保存のときに競合として検出する
+        // 状態の切り替えはバージョンを受け取らない。取得から保存までの間の更新は、保存のときに競合として検出する
         var product = get(productId);
 
         // 既にその状態なら保存しないので、バージョンも上がらない

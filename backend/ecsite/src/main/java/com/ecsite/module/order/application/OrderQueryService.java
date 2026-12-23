@@ -26,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -118,14 +117,12 @@ public class OrderQueryService {
         var payments = findPayments(orderIds);
         var shipments = findShipments(orderIds);
 
-        // 注文の取得と詳細の組み立て ※ID を読んだ後に受付やキャンセルになった注文は、支払待ちの一覧に含めない
-        var details = new ArrayList<OrderDetailView>();
-        for (var orderId : orderIds) {
-            orderRepository.findById(orderId)
-                    .filter(Order::isAwaitingPayment)
-                    .ifPresent(order -> details.add(toDetail(order, payments.get(order.id()), shipments.get(order.id()))));
-        }
-        return List.copyOf(details);
+        // 注文の取得と詳細の組み立て ※ID を読んだ後に受付やキャンセルになった注文と、作られた注文は、含めない
+        var targetIds = Set.copyOf(orderIds);
+        return orderRepository.findPendingByMemberId(memberId).stream()
+                .filter(order -> targetIds.contains(order.id()))
+                .map(order -> toDetail(order, payments.get(order.id()), shipments.get(order.id())))
+                .toList();
     }
 
     /**
@@ -161,7 +158,8 @@ public class OrderQueryService {
             if (orderIds == null) {
                 orderIds = new HashSet<>(returnedIds);
             } else {
-                orderIds.retainAll(returnedIds);
+                // List のままだと要素ごとに全件を探すので、HashSet にして渡す
+                orderIds.retainAll(new HashSet<>(returnedIds));
             }
         }
 
@@ -211,8 +209,18 @@ public class OrderQueryService {
         return page.map(order -> {
             var payment = payments.get(order.id());
             return new OrderListItemView(order, payment, shipments.get(order.id()),
+                    isAwaitingPaymentWithPayment(order.status(), payment),
                     isAuthorizationExpiring(order.status(), payment));
         });
+    }
+
+    /**
+     * 支払待ちで、支払の記録があるか。
+     *
+     * <p>支払のない注文（決済を入れる前の注文）は、支払の期限がないので含めない。
+     */
+    private static boolean isAwaitingPaymentWithPayment(OrderStatus status, @Nullable OrderPayment payment) {
+        return status.isAwaitingPayment() && payment != null;
     }
 
     /**
@@ -238,7 +246,7 @@ public class OrderQueryService {
      */
     private static OrderDetailView toDetail(Order order, @Nullable OrderPayment payment, @Nullable OrderShipment shipment) {
         // 操作の可否は注文の判定を使う
-        var awaitingPayment = order.isAwaitingPayment() && payment != null;
+        var awaitingPayment = isAwaitingPaymentWithPayment(order.status(), payment);
         var returned = shipment != null && shipment.isReturned();
         var actions = new OrderDetailView.Actions(order.isCancellationRequestable(),
                 payment != null && awaitingPayment && payment.payable(), order.isCancellationPending(),

@@ -1,5 +1,6 @@
 package com.ecsite.module.order.infrastructure.persistence;
 
+import com.ecsite.module.order.support.MigrationDatabase;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.config.SharedContainers;
 import org.junit.jupiter.api.BeforeEach;

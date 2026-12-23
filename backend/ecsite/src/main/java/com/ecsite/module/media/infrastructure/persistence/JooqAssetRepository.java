@@ -1,9 +1,10 @@
 package com.ecsite.module.media.infrastructure.persistence;
 
-import com.ecsite.common.model.base.RestoreGuard;
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.model.id.AssetId;
 import com.ecsite.common.persistence.AdvisoryLockSpace;
 import com.ecsite.common.persistence.AdvisoryLocks;
+import com.ecsite.common.persistence.EntityIds;
 import com.ecsite.jooq.media.tables.records.AssetRecord;
 import com.ecsite.module.media.application.port.AssetRepository;
 import com.ecsite.module.media.domain.Asset;
@@ -69,7 +70,7 @@ class JooqAssetRepository implements AssetRepository {
      */
     @Override
     public List<Asset> findAllById(Collection<AssetId> ids) {
-        return dsl.selectFrom(ASSET).where(ASSET.ID.in(ids.stream().map(AssetId::value).toList())).fetch(JooqAssetRepository::toAsset);
+        return dsl.selectFrom(ASSET).where(ASSET.ID.in(EntityIds.toUuids(ids))).fetch(JooqAssetRepository::toAsset);
     }
 
     /**
@@ -85,7 +86,7 @@ class JooqAssetRepository implements AssetRepository {
         if (ids.isEmpty()) {
             return List.of();
         }
-        return dsl.deleteFrom(ASSET).where(ASSET.ID.in(ids.stream().map(AssetId::value).toList())).returning().fetch(JooqAssetRepository::toAsset);
+        return dsl.deleteFrom(ASSET).where(ASSET.ID.in(EntityIds.toUuids(ids))).returning().fetch(JooqAssetRepository::toAsset);
     }
 
 // ============================== プライベートメソッド ==============================

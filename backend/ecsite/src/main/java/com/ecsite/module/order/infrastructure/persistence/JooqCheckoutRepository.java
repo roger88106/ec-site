@@ -1,6 +1,6 @@
 package com.ecsite.module.order.infrastructure.persistence;
 
-import com.ecsite.common.model.base.RestoreGuard;
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.model.id.CartId;
 import com.ecsite.common.model.id.MemberId;
 import com.ecsite.common.model.id.OrderId;
@@ -136,6 +136,7 @@ class JooqCheckoutRepository implements CheckoutRepository {
         var targets = DSL.name("targets").fields("id").asMaterialized(DSL.select(CHECKOUT.ID)
                 .from(CHECKOUT)
                 .where(CHECKOUT.EXPIRES_AT.lt(expiredBefore))
+                .orderBy(CHECKOUT.EXPIRES_AT, CHECKOUT.ID)
                 .limit(limit)
                 .forUpdate()
                 .skipLocked());

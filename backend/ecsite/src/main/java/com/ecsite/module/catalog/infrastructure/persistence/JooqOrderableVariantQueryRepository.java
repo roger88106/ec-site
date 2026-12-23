@@ -4,6 +4,7 @@ import com.ecsite.common.model.id.ProductId;
 import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.model.value.Money;
+import com.ecsite.common.persistence.EntityIds;
 import com.ecsite.module.catalog.application.model.view.OrderableVariantView;
 import com.ecsite.module.catalog.application.model.view.OrderableVariantView.AxisValue;
 import com.ecsite.module.catalog.application.port.OrderableVariantQueryRepository;
@@ -52,7 +53,7 @@ class JooqOrderableVariantQueryRepository implements OrderableVariantQueryReposi
      */
     @Override
     public Map<VariantId, OrderableVariantView> findVariants(Collection<VariantId> variantIds, Instant now) {
-        var ids = variantIds.stream().map(VariantId::value).toList();
+        var ids = EntityIds.toUuids(variantIds);
         // 表示条件は、一覧・検索と同じ部品で判定する
         var visible = DSL.field(ProductVisibility.visibleAt(now));
         var rows = dsl.select(VARIANT.ID, VARIANT.PRODUCT_ID, PRODUCT.PRODUCT_CODE, VARIANT.VARIANT_CODE, PRODUCT.NAME,

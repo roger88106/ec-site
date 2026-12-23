@@ -1,5 +1,6 @@
 package com.ecsite.module.catalog.presentation;
 
+import com.ecsite.module.catalog.support.ProductRequests;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.data.CatalogTestData;
@@ -21,9 +22,9 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-import static com.ecsite.module.catalog.presentation.ProductRequests.BASE;
-import static com.ecsite.module.catalog.presentation.ProductRequests.productJson;
-import static com.ecsite.module.catalog.presentation.ProductRequests.updateJson;
+import static com.ecsite.module.catalog.support.ProductRequests.BASE;
+import static com.ecsite.module.catalog.support.ProductRequests.productJson;
+import static com.ecsite.module.catalog.support.ProductRequests.updateJson;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.matchesPattern;

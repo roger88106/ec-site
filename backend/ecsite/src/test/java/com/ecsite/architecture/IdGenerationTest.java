@@ -1,5 +1,6 @@
 package com.ecsite.architecture;
 
+import com.ecsite.architecture.sample.idgeneration.AllowedIdExamples;
 import com.ecsite.architecture.sample.idgeneration.AllowedRandomExamples;
 import com.ecsite.architecture.sample.idgeneration.CallsRandomUuid;
 import com.ecsite.architecture.sample.idgeneration.CallsRandomUuidReference;
@@ -9,20 +10,28 @@ import com.ecsite.architecture.sample.idgeneration.CreatesRandomWithSeed;
 import com.ecsite.architecture.sample.idgeneration.CreatesSecureRandom;
 import com.ecsite.architecture.sample.idgeneration.CreatesSecureRandomReference;
 import com.ecsite.architecture.sample.idgeneration.CreatesSecureRandomWithSeed;
-import com.ecsite.architecture.sample.idgeneration.ExampleEventIdMethod;
+import com.ecsite.architecture.sample.idgeneration.EventIdViolationExamples;
 import com.ecsite.architecture.sample.idgeneration.ExampleEventIdWithOtherMethod;
-import com.ecsite.architecture.sample.idgeneration.ExampleIdGenerator;
+import com.ecsite.architecture.sample.idgeneration.ExampleIdTypes;
+import com.ecsite.architecture.sample.idgeneration.ExampleListedIdClass;
 import com.ecsite.architecture.sample.idgeneration.ExampleRandomConfig;
-import com.ecsite.architecture.sample.idgeneration.InjectsIdGeneration;
+import com.ecsite.architecture.sample.idgeneration.InjectsRandom;
 import com.ecsite.architecture.sample.idgeneration.RandomConstructorExamples;
 import com.ecsite.architecture.sample.idgeneration.RandomMethodExamples;
 import com.ecsite.architecture.sample.idgeneration.RandomValueExamples;
+import com.ecsite.architecture.sample.idgeneration.UuidViolationExamples;
+import com.ecsite.architecture.sample.idgeneration.domain.DomainAllowedExamples;
+import com.ecsite.architecture.sample.idgeneration.domain.DomainViolationExamples;
+import com.ecsite.common.model.base.DomainEvent;
+import com.ecsite.common.model.base.EntityId;
 import com.ecsite.support.ProductionClasses;
 import com.tngtech.archunit.core.domain.AccessTarget.CodeUnitAccessTarget;
 import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaConstructor;
+import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
@@ -38,6 +47,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.random.RandomGenerator;
@@ -49,20 +59,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 識別子と乱数の作り方の検査
  *
- * <p>根拠はバックエンドの書き方の「識別子と乱数は注入する」。次の 2 つを確認する。
+ * <p>根拠はバックエンドの書き方の「識別子は型のメソッドで作り、乱数は注入する」。次の 4 つを確認する。
  * <ul>
- *   <li>{@code UUID.randomUUID()} を呼ぶ（メソッド参照を含む）のは、識別子の生成の実装 {@code RandomIdGenerator} と、イベント ID を作る {@code DomainEvent.newEventId} だけ</li>
- *   <li>乱数の生成器を直接作る・得る（メソッド参照・コンストラクター参照を含む）のは、乱数の Bean を作る {@code RandomConfig} だけ。中のラムダは含め、内部クラスと匿名クラスは含めない</li>
+ *   <li>{@code UUID.randomUUID()} を呼ぶ（メソッド参照を含む）のは、識別子の型の static で引数のない {@code newId()}、{@code DomainEvent.newEventId()}、識別子の型を持たない値を作る許可の一覧のクラスだけ</li>
+ *   <li>{@code DomainEvent.newEventId()} を呼ぶ（メソッド参照を含む）のは、{@code DomainEvent} を実装する型だけ</li>
+ *   <li>domain のクラスは、識別子の型の {@code newId()} を呼ばない（メソッド参照を含む）</li>
+ *   <li>乱数の生成器を直接作る・得る（メソッド参照・コンストラクター参照を含む）のは、乱数の Bean を作る {@code RandomConfig} だけ</li>
  * </ul>
+ *
+ * <p>許可の一覧と {@code RandomConfig} は、クラスの単位で適用する。中のラムダは含め、入れ子のクラスと匿名クラスは含めない。
+ * そのため、許可の一覧のクラスで {@code new XxxId(UUID.randomUUID())} と書く誤りは見つけられないので、レビューで確認する。
+ *
+ * <p>誤りを防ぐための検査で、リフレクションなどによる意図的な回避は対象にしない。
  */
 class IdGenerationTest {
 
     // ============================== 定数 ==============================
 
     /**
-     * 識別子の生成の実装
+     * 識別子の型を持たない値を作る、許可の一覧のクラス
      */
-    private static final String ID_GENERATOR = "com.ecsite.common.id.RandomIdGenerator";
+    private static final Set<String> VALUE_CLASSES = Set.of(
+            "com.ecsite.common.error.handler.TraceIdResolver",
+            "com.ecsite.module.inventory.infrastructure.persistence.JooqStockReservationRepository",
+            "com.ecsite.module.notification.infrastructure.persistence.JooqSentMailRepository",
+            "com.ecsite.module.media.application.MediaService",
+            "com.ecsite.module.payment.infrastructure.mock.MockPaymentGateway");
 
     /**
      * イベント ID を作る静的メソッドを持つクラス
@@ -73,6 +95,16 @@ class IdGenerationTest {
      * イベント ID を作る静的メソッドの名前
      */
     private static final String NEW_EVENT_ID = "newEventId";
+
+    /**
+     * 識別子の型の、新しい識別子を作る静的メソッドの名前
+     */
+    private static final String NEW_ID = "newId";
+
+    /**
+     * domain のパッケージ
+     */
+    private static final String DOMAIN_PACKAGE = "..domain..";
 
     /**
      * 乱数の Bean の設定のクラス
@@ -101,31 +133,45 @@ class IdGenerationTest {
     class ProductionCode {
 
         @Test
-        @DisplayName("本番のクラスは、識別子の生成の実装とイベント ID の作成の外で、UUID.randomUUID() を呼ばない")
+        @DisplayName("本番のクラスは、許可した場所の外で UUID.randomUUID() を呼ばない")
         void productionClassesDoNotCallRandomUuid() {
-            // 操作と確認：本番の手書きのクラスに規則を当てる
-            uuidRule(ID_GENERATOR, DOMAIN_EVENT, NEW_EVENT_ID).check(ProductionClasses.handwritten());
+            // 操作と確認：本番の手書きのクラスに規則を適用する
+            uuidRule(DOMAIN_EVENT, VALUE_CLASSES).check(ProductionClasses.handwritten());
+        }
+
+        @Test
+        @DisplayName("本番のクラスは、イベントのクラスの外で DomainEvent.newEventId() を呼ばない")
+        void productionClassesDoNotCallNewEventIdOutsideEvent() {
+            // 操作と確認：本番の手書きのクラスに規則を適用する
+            eventIdRule().check(ProductionClasses.handwritten());
+        }
+
+        @Test
+        @DisplayName("本番の domain のクラスは、識別子の型の newId() を呼ばない")
+        void productionDomainClassesDoNotCallNewId() {
+            // 操作と確認：本番の手書きのクラスに規則を適用する
+            domainRule().check(ProductionClasses.handwritten());
         }
 
         @Test
         @DisplayName("本番のクラスには、乱数の Bean の設定の外に、乱数の生成器を直接作る・得る呼び出しがない")
         void productionClassesDoNotCreateOrObtainRandomGenerator() {
-            // 操作と確認：本番の手書きのクラスに規則を当てる
+            // 操作と確認：本番の手書きのクラスに規則を適用する
             randomRule(RANDOM_CONFIG).check(ProductionClasses.handwritten());
         }
 
         @Test
-        @DisplayName("例外の一覧のクラスは、本番のクラスで UUID.randomUUID() を呼んでいる")
+        @DisplayName("許可の一覧のクラスとイベント ID を作るメソッドは、本番のクラスで UUID.randomUUID() を呼んでいる")
         void listedClassesCallRandomUuid() {
-            // 準備：例外の一覧を空にした規則
-            ArchRule withoutException = uuidRule("", "", "");
+            // 準備：許可の一覧を空にした規則
+            ArchRule withoutList = uuidRule("", Set.of());
 
-            // 操作：本番の手書きのクラスに規則を当てる
-            List<String> details = withoutException.evaluate(ProductionClasses.handwritten()).getFailureReport().getDetails();
+            // 操作：本番の手書きのクラスに規則を適用する
+            List<String> details = withoutList.evaluate(ProductionClasses.handwritten()).getFailureReport().getDetails();
 
-            // 確認：識別子の生成の実装とイベント ID を作るメソッドが違反になる（例外の一覧が使われている）
-            assertThat(details).anyMatch(detail -> detail.contains(ID_GENERATOR));
+            // 確認：許可の一覧の全てが違反になる（使われていない許可がない）
             assertThat(details).anyMatch(detail -> detail.contains(DOMAIN_EVENT + "." + NEW_EVENT_ID));
+            assertThat(VALUE_CLASSES).allSatisfy(name -> assertThat(details).anyMatch(detail -> detail.contains("<" + name + ".")));
         }
 
         @Test
@@ -134,7 +180,7 @@ class IdGenerationTest {
             // 準備：例外の一覧を空にした規則
             ArchRule withoutException = randomRule("");
 
-            // 操作：本番の手書きのクラスに規則を当てる
+            // 操作：本番の手書きのクラスに規則を適用する
             List<String> details = withoutException.evaluate(ProductionClasses.handwritten()).getFailureReport().getDetails();
 
             // 確認：乱数の Bean の設定が違反になる（例外の一覧が使われている）
@@ -148,57 +194,82 @@ class IdGenerationTest {
 
         @ParameterizedTest(name = "「{0}」")
         @MethodSource("com.ecsite.architecture.IdGenerationTest#uuidExamples")
-        @DisplayName("規則は、UUID.randomUUID() を使う例に当たる")
+        @DisplayName("規則は、許可のない場所で UUID.randomUUID() を使う例を違反にする")
         void ruleMatchesRandomUuid(Class<?> example) {
-            // 準備：UUID.randomUUID() を使う例
+            // 準備：許可のない場所で UUID.randomUUID() を使う例
             JavaClasses examples = new ClassFileImporter().importClasses(example);
 
-            // 操作と確認：例外の一覧にないので違反になる
-            assertThat(uuidRule(ID_GENERATOR, DOMAIN_EVENT, NEW_EVENT_ID).evaluate(examples).hasViolation()).isTrue();
+            // 操作と確認：値を作るクラスに見立てた例のクラスを許可の一覧に入れた規則でも、違反になる
+            ArchRule rule = uuidRule(DOMAIN_EVENT, Set.of(ExampleListedIdClass.class.getName()));
+            assertThat(rule.evaluate(examples).hasViolation()).isTrue();
         }
 
         @Test
-        @DisplayName("規則は、例外の一覧のクラスには当たらない")
-        void ruleDoesNotMatchListedClass() {
-            // 準備：識別子の生成の実装に見立てた例（規則の対象を 0 件にしないため、規則に合う例も加える）
-            JavaClasses examples = new ClassFileImporter().importClasses(ExampleIdGenerator.class, InjectsIdGeneration.class);
-
-            // 操作と確認：例を例外の一覧に入れた規則では、違反にならない
-            assertThat(uuidRule(ExampleIdGenerator.class.getName(), DOMAIN_EVENT, NEW_EVENT_ID).evaluate(examples).hasViolation()).isFalse();
-        }
-
-        @Test
-        @DisplayName("規則は、例外のメソッドには当たらない")
-        void ruleDoesNotMatchListedMethod() {
-            // 準備：イベント ID を作る静的メソッドだけを持つ例（規則の対象を 0 件にしないため、規則に合う例も加える）
-            JavaClasses examples = new ClassFileImporter().importClasses(ExampleEventIdMethod.class, InjectsIdGeneration.class);
-
-            // 操作と確認：例を例外の一覧に入れた規則では、違反にならない
-            assertThat(uuidRule(ID_GENERATOR, ExampleEventIdMethod.class.getName(), NEW_EVENT_ID).evaluate(examples).hasViolation()).isFalse();
-        }
-
-        @Test
-        @DisplayName("規則は、例外のクラスの、例外のメソッドの外の呼び出しには当たる")
-        void ruleMatchesOtherMethodOfListedClass() {
-            // 準備：イベント ID を作る静的メソッドのほかに、別のメソッドも呼ぶ例
+        @DisplayName("規則は、イベントのクラスの、イベント ID を作るメソッドの外の呼び出しは違反にする")
+        void ruleMatchesOtherMethodOfEventClass() {
+            // 準備：イベントのクラスに見立てた例。イベント ID を作る静的メソッドのほかに、別のメソッドも呼ぶ
             JavaClasses examples = new ClassFileImporter().importClasses(ExampleEventIdWithOtherMethod.class);
 
-            // 操作：クラスを例外の一覧に入れた規則を当てる
-            ArchRule rule = uuidRule(ID_GENERATOR, ExampleEventIdWithOtherMethod.class.getName(), NEW_EVENT_ID);
+            // 操作：例のクラス（イベントに見立てたクラス）をイベントのクラスにした規則を適用する
+            ArchRule rule = uuidRule(ExampleEventIdWithOtherMethod.class.getName(), Set.of());
             List<String> details = rule.evaluate(examples).getFailureReport().getDetails();
 
             // 確認：別のメソッドだけが違反になる
             assertThat(details).hasSize(1).allMatch(detail -> detail.contains("other()"));
         }
 
+        @ParameterizedTest(name = "「{0}」")
+        @MethodSource("com.ecsite.architecture.IdGenerationTest#allowedIdExamples")
+        @DisplayName("識別子の規則と domain の規則は、許可した使い方の例を違反にしない")
+        void rulesDoNotMatchAllowedUse(Class<?> example) {
+            // 準備：許可した使い方の例
+            JavaClasses examples = new ClassFileImporter().importClasses(example);
+
+            // 操作と確認：違反にならない（domain の外の例は domain の規則の対象が 0 件になるので、0 件を許す）
+            assertThat(uuidRule(DOMAIN_EVENT, Set.of(ExampleListedIdClass.class.getName())).evaluate(examples).hasViolation()).isFalse();
+            assertThat(domainRule().allowEmptyShould(true).evaluate(examples).hasViolation()).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("イベント ID の規則")
+    class EventIdRule {
+
+        @ParameterizedTest(name = "「{0}」")
+        @MethodSource("com.ecsite.architecture.IdGenerationTest#eventIdViolationExamples")
+        @DisplayName("規則は、イベントでないクラスが newEventId() を呼ぶ例を違反にする")
+        void ruleMatchesNewEventIdOutsideEvent(Class<?> example) {
+            // 準備：イベントでないクラスが newEventId() を呼ぶ例
+            JavaClasses examples = new ClassFileImporter().importClasses(example);
+
+            // 操作と確認：違反になる
+            assertThat(eventIdRule().evaluate(examples).hasViolation()).isTrue();
+        }
+
         @Test
-        @DisplayName("規則は、注入した識別子の生成を使うクラスには当たらない")
-        void ruleDoesNotMatchInjectedIds() {
-            // 準備：注入して使う例
-            JavaClasses examples = new ClassFileImporter().importClasses(InjectsIdGeneration.class);
+        @DisplayName("規則は、イベントのクラスが newEventId() を呼ぶ例を違反にしない")
+        void ruleDoesNotMatchNewEventIdInEvent() {
+            // 準備：イベントの record が newEventId() を呼ぶ例
+            JavaClasses examples = new ClassFileImporter().importClasses(DomainAllowedExamples.ExampleCartCreated.class);
 
             // 操作と確認：違反にならない
-            assertThat(uuidRule(ID_GENERATOR, DOMAIN_EVENT, NEW_EVENT_ID).evaluate(examples).hasViolation()).isFalse();
+            assertThat(eventIdRule().evaluate(examples).hasViolation()).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("domain の規則")
+    class DomainRule {
+
+        @ParameterizedTest(name = "「{0}」")
+        @MethodSource("com.ecsite.architecture.IdGenerationTest#domainViolationExamples")
+        @DisplayName("規則は、domain で newId() を呼ぶ例を違反にする")
+        void ruleMatchesNewIdInDomain(Class<?> example) {
+            // 準備：domain で newId() を呼ぶ例
+            JavaClasses examples = new ClassFileImporter().importClasses(example);
+
+            // 操作と確認：違反になる
+            assertThat(domainRule().evaluate(examples).hasViolation()).isTrue();
         }
     }
 
@@ -208,7 +279,7 @@ class IdGenerationTest {
 
         @ParameterizedTest(name = "「{0}」")
         @MethodSource("com.ecsite.architecture.IdGenerationTest#randomConstructorExamples")
-        @DisplayName("規則は、乱数の型のコンストラクターを呼ぶ例に当たる")
+        @DisplayName("規則は、乱数の型のコンストラクターを呼ぶ例を違反にする")
         void ruleMatchesRandomConstructor(Class<?> example) {
             // 準備：乱数の型のコンストラクターを呼ぶ例
             JavaClasses examples = new ClassFileImporter().importClasses(example);
@@ -219,7 +290,7 @@ class IdGenerationTest {
 
         @ParameterizedTest(name = "「{0}」")
         @MethodSource("com.ecsite.architecture.IdGenerationTest#randomMethodExamples")
-        @DisplayName("規則は、戻り値が乱数の型である標準のメソッドを呼ぶ例に当たる")
+        @DisplayName("規則は、戻り値が乱数の型である標準のメソッドを呼ぶ例を違反にする")
         void ruleMatchesRandomMethod(Class<?> example) {
             // 準備：戻り値が乱数の型である標準のメソッドを呼ぶ例
             JavaClasses examples = new ClassFileImporter().importClasses(example);
@@ -230,7 +301,7 @@ class IdGenerationTest {
 
         @ParameterizedTest(name = "「{0}」")
         @MethodSource("com.ecsite.architecture.IdGenerationTest#randomValueExamples")
-        @DisplayName("規則は、乱数の値を得るだけの標準の static メソッドを呼ぶ例に当たる")
+        @DisplayName("規則は、乱数の値を得るだけの標準の static メソッドを呼ぶ例を違反にする")
         void ruleMatchesRandomValue(Class<?> example) {
             // 準備：乱数の値を得るだけの標準の static メソッドを呼ぶ例
             JavaClasses examples = new ClassFileImporter().importClasses(example);
@@ -241,7 +312,7 @@ class IdGenerationTest {
 
         @ParameterizedTest(name = "「{0}」")
         @MethodSource("com.ecsite.architecture.IdGenerationTest#allowedRandomExamples")
-        @DisplayName("規則は、乱数の生成器を直接作る・得る呼び出しがない例には当たらない")
+        @DisplayName("規則は、乱数の生成器を直接作る・得る呼び出しがない例を違反にしない")
         void ruleDoesNotMatchAllowedRandom(Class<?> example) {
             // 準備：乱数の生成器を直接作る・得る呼び出しがない例
             JavaClasses examples = new ClassFileImporter().importClasses(example);
@@ -252,30 +323,30 @@ class IdGenerationTest {
 
         @ParameterizedTest(name = "「{0}」")
         @MethodSource("com.ecsite.architecture.IdGenerationTest#listedClassInnerExamples")
-        @DisplayName("規則は、例外の一覧のクラスの内部クラスには当たる")
+        @DisplayName("規則は、例外の一覧のクラスの内部クラスは違反にする")
         void ruleMatchesInnerClassOfListedClass(Class<?> example) {
-            // 準備：乱数の Bean の設定に見立てた例の、内部クラスか匿名クラス（そのクラスだけを渡すので、見立てのクラスの中の呼び出しは確認しない）
+            // 準備：乱数の Bean の設定に見立てた例の、内部クラスか匿名クラス（そのクラスだけを渡すので、設定に見立てた例のクラスの中の呼び出しは確認しない）
             JavaClasses examples = new ClassFileImporter().importClasses(example);
 
-            // 操作と確認：見立てのクラスを例外の一覧に入れた規則でも、違反になる
+            // 操作と確認：設定に見立てた例のクラスを例外の一覧に入れた規則でも、違反になる
             assertThat(randomRule(ExampleRandomConfig.class.getName()).evaluate(examples).hasViolation()).isTrue();
         }
 
         @Test
-        @DisplayName("規則は、例外の一覧のクラスには当たらない")
+        @DisplayName("規則は、例外の一覧のクラスを違反にしない")
         void ruleDoesNotMatchListedClass() {
             // 準備：乱数の Bean の設定に見立てた例。クラスとその中のラムダで、乱数の生成器を作る（規則の対象を 0 件にしないため、規則に合う例も加える）
-            JavaClasses examples = new ClassFileImporter().importClasses(ExampleRandomConfig.class, InjectsIdGeneration.class);
+            JavaClasses examples = new ClassFileImporter().importClasses(ExampleRandomConfig.class, InjectsRandom.class);
 
             // 操作と確認：例を例外の一覧に入れた規則では、違反にならない
             assertThat(randomRule(ExampleRandomConfig.class.getName()).evaluate(examples).hasViolation()).isFalse();
         }
 
         @Test
-        @DisplayName("規則は、乱数を受け取るクラスには当たらない")
+        @DisplayName("規則は、乱数を受け取るクラスを違反にしない")
         void ruleDoesNotMatchInjectedRandom() {
             // 準備：注入して使う例
-            JavaClasses examples = new ClassFileImporter().importClasses(InjectsIdGeneration.class);
+            JavaClasses examples = new ClassFileImporter().importClasses(InjectsRandom.class);
 
             // 操作と確認：違反にならない
             assertThat(randomRule(RANDOM_CONFIG).evaluate(examples).hasViolation()).isFalse();
@@ -285,14 +356,76 @@ class IdGenerationTest {
     // ============================== 準備の補助 ==============================
 
     /**
-     * UUID.randomUUID() を使う例を返す。
+     * 許可のない場所で UUID.randomUUID() を使う例を返す。
      *
-     * @return 例のクラス（使い方の名前を付ける）
+     * @return 例のクラス（場所の名前を付ける）
      */
     static Stream<Named<Class<?>>> uuidExamples() {
         return Stream.of(
-                Named.of("UUID.randomUUID()", CallsRandomUuid.class),
-                Named.of("UUID::randomUUID", CallsRandomUuidReference.class));
+                Named.of("service の中の UUID.randomUUID()", CallsRandomUuid.class),
+                Named.of("ラムダの中の UUID.randomUUID()", UuidViolationExamples.CallsInLambda.class),
+                Named.of("UUID::randomUUID", CallsRandomUuidReference.class),
+                Named.of("項目の初期化の式", UuidViolationExamples.InitializesField.class),
+                Named.of("static の初期化", UuidViolationExamples.InitializesStatically.class),
+                Named.of("許可の一覧のクラスの入れ子のクラス", ExampleListedIdClass.Inner.class),
+                Named.of("許可の一覧のクラスの匿名クラス", ExampleListedIdClass.ANONYMOUS.getClass()),
+                Named.of("識別子の型でない型の newId()", UuidViolationExamples.NewIdOfNonIdType.class),
+                Named.of("識別子の型の、newId() でないメソッド", UuidViolationExamples.OtherMethodOfIdType.class),
+                Named.of("識別子の型のコンストラクター", UuidViolationExamples.ConstructorOfIdType.class),
+                Named.of("識別子の型の、static でない newId()", UuidViolationExamples.InstanceNewIdOfIdType.class),
+                Named.of("識別子の型の、引数のある newId", UuidViolationExamples.NewIdWithParameterOfIdType.class),
+                Named.of("DomainEvent を実装する record の独自の newEventId()", UuidViolationExamples.ExampleOwnEventIdEvent.class),
+                Named.of("domain の中の new XxxId(UUID.randomUUID())", DomainViolationExamples.CreatesIdWithRandomUuid.class));
+    }
+
+    /**
+     * イベントでないクラスが newEventId() を呼ぶ例を返す。
+     *
+     * @return 例のクラス（使い方の名前を付ける）
+     */
+    static Stream<Named<Class<?>>> eventIdViolationExamples() {
+        return Stream.of(
+                Named.of("new XxxId(DomainEvent.newEventId())", EventIdViolationExamples.CreatesIdWithNewEventId.class),
+                Named.of("DomainEvent::newEventId", EventIdViolationExamples.ReferencesNewEventId.class),
+                Named.of("ラムダの中の newEventId()", EventIdViolationExamples.CallsNewEventIdInLambda.class));
+    }
+
+    /**
+     * domain で newId() を呼ぶ例を返す。
+     *
+     * @return 例のクラス（場所の名前を付ける）
+     */
+    static Stream<Named<Class<?>>> domainViolationExamples() {
+        return Stream.of(
+                Named.of("集約の中の newId()", DomainViolationExamples.CartCallsNewId.class),
+                Named.of("集約の中の ::newId", DomainViolationExamples.CartReferencesNewId.class),
+                Named.of("ラムダの中の newId()", DomainViolationExamples.CallsNewIdInLambda.class),
+                Named.of("ファクトリーの中の newId()", DomainViolationExamples.FactoryCallsNewId.class));
+    }
+
+    /**
+     * 許可した使い方の例を返す。
+     *
+     * @return 例のクラス（使い方の名前を付ける）
+     */
+    static Stream<Named<Class<?>>> allowedIdExamples() {
+        return Stream.of(
+                Named.of("識別子の型の newId()", ExampleIdTypes.ExampleCartId.class),
+                Named.of("domain の識別子の型の newId()", DomainAllowedExamples.ExampleOrderLineId.class),
+                Named.of("DomainEvent.newEventId() の中", DomainEvent.class),
+                Named.of("domain のイベントの DomainEvent.newEventId() の呼び出し", DomainAllowedExamples.ExampleCartCreated.class),
+                Named.of("許可の一覧のクラス（直接の呼び出しとラムダ）", ExampleListedIdClass.class),
+                Named.of("application の service の newId()", AllowedIdExamples.ServiceCallsNewId.class),
+                Named.of("application の service のラムダの中の newId()", AllowedIdExamples.ServiceCallsNewIdInLambda.class),
+                Named.of("application の service の ::newId", AllowedIdExamples.ServiceReferencesNewId.class),
+                Named.of("infrastructure の newId()", AllowedIdExamples.RepositoryCallsNewId.class),
+                Named.of("domain の record の項目 newId の読み出し", DomainAllowedExamples.ReadsNewIdComponent.class),
+                Named.of("domain の、識別子の型の項目 newId の読み出し", DomainAllowedExamples.ReadsNewIdComponentOfIdType.class),
+                Named.of("domain の、識別子の型でない型の newId()", DomainAllowedExamples.CallsNewIdOfNonIdType.class),
+                Named.of("domain の、識別子の型の引数のある newId", DomainAllowedExamples.CallsNewIdWithParameter.class),
+                Named.of("UUID.fromString(...)", AllowedIdExamples.ParsesUuid.class),
+                Named.of("new XxxId(uuid)", AllowedIdExamples.CreatesFromUuid.class),
+                Named.of("XxxId::new", AllowedIdExamples.ReferencesConstructor.class));
     }
 
     /**
@@ -403,25 +536,52 @@ class IdGenerationTest {
     // ============================== 規則の補助 ==============================
 
     /**
-     * 例外の一覧の外で、UUID.randomUUID() を呼ぶ（メソッド参照を含む）ことを禁じる規則を作る。
+     * 許可した場所の外で、UUID.randomUUID() を呼ぶ（メソッド参照を含む）ことを禁じる規則を作る。
      *
-     * @param generator   呼んでよい、識別子の生成の実装のクラスの名前
-     * @param eventClass  呼んでよい静的メソッドを持つ、イベントのクラスの名前
-     * @param eventMethod 呼んでよい、イベント ID を作る静的メソッドの名前
+     * <p>識別子の型の record の {@code newId()} は、常に許可する。
+     *
+     * @param eventClass   static で引数のない {@code newEventId()} で呼んでよい、イベントのクラスの名前
+     * @param valueClasses クラスの単位で呼んでよい、クラスの名前
      * @return 規則
      */
-    private static ArchRule uuidRule(String generator, String eventClass, String eventMethod) {
-        Predicate<JavaAccess<?>> listed = access -> access.getOriginOwner().getName().equals(generator)
-                || (access.getOriginOwner().getName().equals(eventClass) && access.getOrigin().getName().equals(eventMethod));
+    private static ArchRule uuidRule(String eventClass, Set<String> valueClasses) {
+        Predicate<JavaAccess<?>> listed = access -> valueClasses.contains(access.getOriginOwner().getName())
+                || (access.getOriginOwner().isRecord() && isNewId(access.getOrigin()))
+                || (access.getOriginOwner().getName().equals(eventClass) && access.getOrigin().getName().equals(NEW_EVENT_ID)
+                        && isStaticWithoutParameters(access.getOrigin()));
         return noClasses()
                 .should(usesAccess("UUID.randomUUID() を呼ぶ", IdGenerationTest::isRandomUuid, listed))
-                .because("識別子は注入した IdGenerator で作る（バックエンドの書き方の「識別子と乱数は注入する」）");
+                .because("新しい識別子は識別子の型の newId() で作る（バックエンドの書き方の「識別子は型のメソッドで作り、乱数は注入する」）");
+    }
+
+    /**
+     * イベントのクラスの外で、DomainEvent.newEventId() を呼ぶ（メソッド参照を含む）ことを禁じる規則を作る。
+     *
+     * @return 規則
+     */
+    private static ArchRule eventIdRule() {
+        Predicate<JavaAccess<?>> listed = access -> access.getOriginOwner().isAssignableTo(DomainEvent.class);
+        return noClasses()
+                .should(usesAccess("DomainEvent.newEventId() を呼ぶ", IdGenerationTest::isNewEventIdAccess, listed))
+                .because("イベント ID を、識別子の型の値を作るのに使わない（バックエンドの書き方の「識別子は型のメソッドで作り、乱数は注入する」）");
+    }
+
+    /**
+     * domain のクラスが、識別子の型の newId() を呼ぶ（メソッド参照を含む）ことを禁じる規則を作る。
+     *
+     * @return 規則
+     */
+    private static ArchRule domainRule() {
+        return noClasses()
+                .that().resideInAPackage(DOMAIN_PACKAGE)
+                .should(usesAccess("識別子の型の newId() を呼ぶ", IdGenerationTest::isNewIdAccess, access -> false))
+                .because("domain のクラスは識別子を引数で受け取る（バックエンドの書き方の「識別子は型のメソッドで作り、乱数は注入する」）");
     }
 
     /**
      * 例外の一覧の外で、乱数の生成器を直接作る・得る（メソッド参照・コンストラクター参照を含む）ことを禁じる規則を作る。
      *
-     * <p>例外の一覧は、呼び出しのあるクラスの名前が一致するときだけ当てる。中のラムダは同じクラスのメソッドになるので含まれ、内部クラスと匿名クラスは含まれない。
+     * <p>例外の一覧は、呼び出しのあるクラスの名前が一致するときだけ適用する。中のラムダは同じクラスのメソッドになるので含まれ、内部クラスと匿名クラスは含まれない。
      *
      * @param randomConfig 乱数の生成器を直接作る・得る呼び出しを書いてよいクラスの名前
      * @return 規則
@@ -430,7 +590,7 @@ class IdGenerationTest {
         Predicate<JavaAccess<?>> listed = access -> access.getOriginOwner().getName().equals(randomConfig);
         return noClasses()
                 .should(usesAccess("乱数の生成器を直接作る・得る", IdGenerationTest::isRandomGeneratorAccess, listed))
-                .because("乱数は、注入した RandomGenerator から使い、乱数の生成器を直接作る・得る呼び出しを書かない（バックエンドの書き方の「識別子と乱数は注入する」）");
+                .because("乱数は、注入した RandomGenerator から取得し、乱数の生成器を直接作る・得る呼び出しを書かない（バックエンドの書き方の「識別子は型のメソッドで作り、乱数は注入する」）");
     }
 
     /**
@@ -465,6 +625,49 @@ class IdGenerationTest {
      */
     private static boolean isRandomUuid(JavaAccess<?> access) {
         return access.getTargetOwner().isEquivalentTo(UUID.class) && access.getName().equals("randomUUID");
+    }
+
+    /**
+     * DomainEvent.newEventId() へのアクセスかを返す。
+     *
+     * @param access 呼び出しかメソッド参照
+     * @return 呼ぶ先が {@link DomainEvent#newEventId()} なら true
+     */
+    private static boolean isNewEventIdAccess(JavaAccess<?> access) {
+        return access.getTargetOwner().isEquivalentTo(DomainEvent.class) && access.getName().equals(NEW_EVENT_ID);
+    }
+
+    /**
+     * 識別子の型の newId() へのアクセスかを返す。
+     *
+     * @param access 呼び出しかメソッド参照
+     * @return 呼ぶ先が {@link EntityId} を実装する型の、static で引数のない newId() なら true
+     */
+    private static boolean isNewIdAccess(JavaAccess<?> access) {
+        return access.getTarget() instanceof CodeUnitAccessTarget target
+                && target.resolveMember().map(IdGenerationTest::isNewId).orElse(false);
+    }
+
+    /**
+     * 識別子の型の newId() かを返す。
+     *
+     * @param codeUnit メソッドかコンストラクター
+     * @return {@link EntityId} を実装する型の、static で引数のない newId() なら true
+     */
+    private static boolean isNewId(JavaCodeUnit codeUnit) {
+        return codeUnit.getName().equals(NEW_ID)
+                && isStaticWithoutParameters(codeUnit)
+                && codeUnit.getOwner().isAssignableTo(EntityId.class);
+    }
+
+    /**
+     * static で引数のないメソッドかを返す。
+     *
+     * @param codeUnit メソッドかコンストラクター
+     * @return static で引数がなければ true
+     */
+    private static boolean isStaticWithoutParameters(JavaCodeUnit codeUnit) {
+        return codeUnit.getModifiers().contains(JavaModifier.STATIC) && codeUnit.getRawParameterTypes().isEmpty();
     }
 
     /**

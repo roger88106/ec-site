@@ -1,7 +1,7 @@
 package com.ecsite.module.catalog.domain.category;
 
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.error.exception.BusinessException;
-import com.ecsite.common.model.base.RestoreGuard;
 import com.ecsite.common.model.id.CategoryId;
 import org.jmolecules.ddd.annotation.Factory;
 import org.jspecify.annotations.Nullable;

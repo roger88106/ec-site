@@ -2,7 +2,6 @@ package com.ecsite.module.tax.application;
 
 import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.error.exception.BusinessException;
-import com.ecsite.common.id.IdGenerator;
 import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.module.tax.application.model.command.CreateTaxCategoryCommand;
 import com.ecsite.module.tax.application.model.command.ReplaceTaxRatesCommand;
@@ -42,11 +41,6 @@ public class TaxCategoryCommandService {
     private final Clock clock;
 
     /**
-     * 識別子の生成
-     */
-    private final IdGenerator idGenerator;
-
-    /**
      * 税区分を登録する。
      *
      * @param command 税区分の登録コマンド
@@ -56,7 +50,7 @@ public class TaxCategoryCommandService {
      */
     public TaxCategoryId createTaxCategory(CreateTaxCategoryCommand command) {
         // 税区分作成
-        var taxCategory = taxCategoryFactory.create(new TaxCategoryId(idGenerator.generate()), command.name());
+        var taxCategory = taxCategoryFactory.create(TaxCategoryId.newId(), command.name());
 
         // 税区分登録 ※名称の重複は DB の一意制約で検出する
         taxCategoryRepository.add(taxCategory);
@@ -94,7 +88,7 @@ public class TaxCategoryCommandService {
         var drafts = command.rates().stream()
                 .map(rate -> new TaxRateDraft(
                         rate.id(),
-                        rate.id() == null ? new TaxRateId(idGenerator.generate()) : null,
+                        rate.id() == null ? TaxRateId.newId() : null,
                         RatePercent.of(rate.ratePercent()),
                         EffectivePeriod.of(rate.effectiveFrom(), rate.effectiveTo())))
                 .toList();

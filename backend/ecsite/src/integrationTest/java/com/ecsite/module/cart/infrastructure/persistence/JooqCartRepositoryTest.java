@@ -244,17 +244,17 @@ class JooqCartRepositoryTest {
     }
 
     @Nested
-    @DisplayName("最後の変更の日時による削除")
+    @DisplayName("最終更新日時による削除")
     class DeleteUpdatedBefore {
 
         @Test
-        @DisplayName("最後の変更の日時が基準の日時と同じカートは、削除せずに残す")
+        @DisplayName("最終更新日時が基準の日時と同じカートは、削除せずに残す")
         void keepsCartUpdatedAtBoundary() {
             // 準備：ほかのテストが使わない古い時刻に変えたカート
             var cart = Cart.create(new CartId(UUID.randomUUID()), LONG_AGO);
             repository.create(cart);
 
-            // 操作：最後の変更の日時と同じ時刻を基準に削除する
+            // 操作：最終更新日時と同じ時刻を基準に削除する
             repository.deleteUpdatedBefore(LONG_AGO, DELETE_LIMIT);
 
             // 確認：カートは残る
@@ -268,11 +268,31 @@ class JooqCartRepositoryTest {
             var cart = Cart.create(new CartId(UUID.randomUUID()), LONG_AGO);
             repository.create(cart);
 
-            // 操作：最後の変更の日時の 1 マイクロ秒後を基準に削除する
+            // 操作：最終更新日時の 1 マイクロ秒後を基準に削除する
             repository.deleteUpdatedBefore(LONG_AGO.plus(1, ChronoUnit.MICROS), DELETE_LIMIT);
 
             // 確認：カートは削除されている
             assertThat(repository.findById(cart.id())).isEmpty();
+        }
+
+        @Test
+        @DisplayName("件数の上限まで削除するときは、最終更新日時が古いカートから削除する")
+        void deletesOldestFirst() {
+            // 準備：ほかのテストが使わない古い時刻に変えた 3 つのカートを、新しい順に保存する
+            var newest = Cart.create(new CartId(UUID.randomUUID()), LONG_AGO.plusSeconds(2));
+            var middle = Cart.create(new CartId(UUID.randomUUID()), LONG_AGO.plusSeconds(1));
+            var oldest = Cart.create(new CartId(UUID.randomUUID()), LONG_AGO);
+            repository.create(newest);
+            repository.create(middle);
+            repository.create(oldest);
+
+            // 操作：上限 1 件で削除する
+            repository.deleteUpdatedBefore(LONG_AGO.plusSeconds(10), 1);
+
+            // 確認：最終更新日時が最も古い 1 つだけが削除される
+            assertThat(repository.findById(oldest.id())).isEmpty();
+            assertThat(repository.findById(middle.id())).isPresent();
+            assertThat(repository.findById(newest.id())).isPresent();
         }
     }
 

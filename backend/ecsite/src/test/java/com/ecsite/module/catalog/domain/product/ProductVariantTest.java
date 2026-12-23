@@ -20,8 +20,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-import static com.ecsite.module.catalog.domain.product.ProductTestIds.newProductId;
-import static com.ecsite.module.catalog.domain.product.ProductTestIds.newVariantId;
+import static com.ecsite.module.catalog.support.ProductTestIds.newProductId;
+import static com.ecsite.module.catalog.support.ProductTestIds.newVariantId;
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;

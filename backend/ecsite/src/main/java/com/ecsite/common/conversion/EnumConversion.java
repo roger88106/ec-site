@@ -19,7 +19,6 @@ public final class EnumConversion {
      * @param <S>        変換元の列挙
      * @param <T>        変換先の列挙
      * @return 変換先の定数
-     * @throws IllegalArgumentException 変換先に同名の定数がないとき
      */
     public static <S extends Enum<S>, T extends Enum<T>> T byName(S source, Class<T> targetType) {
         try {

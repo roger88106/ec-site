@@ -1,6 +1,6 @@
 package com.ecsite.module.reporting.infrastructure.persistence;
 
-import com.ecsite.common.model.base.RestoreGuard;
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.reporting.application.model.SegmentTotal;

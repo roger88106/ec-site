@@ -11,6 +11,16 @@ import java.util.UUID;
  * @param value 識別子の値
  */
 public record PaymentId(@NonNull UUID value) implements EntityId {
+
+    /**
+     * 新しい支払の識別子を作る。
+     *
+     * @return 支払の識別子
+     */
+    public static PaymentId newId() {
+        return new PaymentId(UUID.randomUUID());
+    }
+
     /**
      * 識別子の値を UUID の文字列で返す。
      *

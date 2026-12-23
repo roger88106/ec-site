@@ -2,6 +2,7 @@ package com.ecsite.module.order.domain.quote;
 
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.order.domain.quote.port.TaxDirectory;
+import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 
 import java.math.BigDecimal;
@@ -18,13 +19,13 @@ import java.util.Objects;
  * @param orderable   注文できるか（品目が 1 つ以上あり、すべて購入できる）
  */
 @ValueObject
-public record Quote(List<QuoteItem> items, Amounts amounts, Money shippingTax, boolean orderable) {
+public record Quote(@NonNull List<QuoteItem> items, @NonNull Amounts amounts, @NonNull Money shippingTax, boolean orderable) {
 
     /**
      * 品目から金額の内訳を求める。
      *
      * <p>購入できない品目は合計・消費税額に含めない。
-     * 送料は購入できる品目があるときだけかけ、標準税率の対象として消費税額に含める。
+     * 送料は購入できる品目があるときだけかけ、送料の税区分の率で消費税額に含める。
      * 送料の消費税は、それとは別に、送料だけを課税対象として求める。
      *
      * @param items          品目

@@ -1,7 +1,8 @@
 package com.ecsite.module.payment.infrastructure.persistence;
 
-import com.ecsite.common.model.base.RestoreGuard;
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.model.id.OrderId;
+import com.ecsite.common.persistence.EntityIds;
 import com.ecsite.module.payment.application.model.view.AwaitingAuthorizationPaymentView;
 import com.ecsite.module.payment.application.model.view.CaptureReconcileView;
 import com.ecsite.module.payment.application.model.view.PastDeadlinePaymentView;
@@ -44,7 +45,7 @@ class JooqPaymentQueryRepository implements PaymentQueryRepository {
         }
         return dsl.select(PAYMENT_.ORDER_ID, PAYMENT_.STATUS, PAYMENT_.DEADLINE)
                 .from(PAYMENT_)
-                .where(PAYMENT_.ORDER_ID.in(orderIds.stream().map(OrderId::value).toList()))
+                .where(PAYMENT_.ORDER_ID.in(EntityIds.toUuids(orderIds)))
                 .fetch(r -> new PaymentSummaryView(new OrderId(r.get(PAYMENT_.ORDER_ID)),
                         RestoreGuard.restore("payment", () -> PaymentStatus.valueOf(r.get(PAYMENT_.STATUS))),
                         r.get(PAYMENT_.DEADLINE)));

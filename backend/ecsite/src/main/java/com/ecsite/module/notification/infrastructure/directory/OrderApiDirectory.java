@@ -27,7 +27,6 @@ class OrderApiDirectory implements OrderDirectory {
      *
      * @param orderId 注文 ID
      * @return 注文のメールアドレス
-     * @throws IllegalStateException 注文が見つからないとき
      */
     @Override
     public String email(OrderId orderId) {

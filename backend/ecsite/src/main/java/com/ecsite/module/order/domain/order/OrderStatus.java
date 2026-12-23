@@ -41,6 +41,15 @@ public enum OrderStatus {
     ;
 
     /**
+     * 支払待ちかを返す。
+     *
+     * @return 「支払待ち」なら true
+     */
+    public boolean isAwaitingPayment() {
+        return this == PENDING_PAYMENT;
+    }
+
+    /**
      * 注文の状態を、イベントの状態にする。
      *
      * @return イベントの状態

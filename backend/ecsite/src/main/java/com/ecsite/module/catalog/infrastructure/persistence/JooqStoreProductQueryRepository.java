@@ -122,7 +122,7 @@ class JooqStoreProductQueryRepository implements StoreProductQueryRepository {
      * <p>同じ値なら ID の順。
      */
     private static List<OrderField<?>> orderBy(StoreProductListQuery.Sort sort, Field<Long> priceInclTax) {
-        // 同じ値を ID の順にして、ページをまたいでも重複・欠落しないようにする（API の規約）
+        // 値が同じ行は ID の順に並べて、ページをまたいでも重複・欠落しないようにする
         return switch (sort) {
             case NEWEST -> List.of(PRODUCT.FIRST_SHOWN_AT.desc(), PRODUCT.ID);
             case PRICE_ASC -> List.of(priceInclTax.asc(), PRODUCT.ID);

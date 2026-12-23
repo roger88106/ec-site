@@ -31,7 +31,7 @@ class TaxApiDirectory implements TaxDirectory {
     private final TaxRateApi taxRateApi;
 
     /**
-     * 指定した時点の税率を返す。
+     * {@inheritDoc}
      */
     @Override
     public Optional<BigDecimal> rateAt(TaxCategoryId taxCategoryId, Instant instant) {
@@ -39,7 +39,7 @@ class TaxApiDirectory implements TaxDirectory {
     }
 
     /**
-     * 指定した時点の税率を、税区分ごとにまとめて返す。
+     * {@inheritDoc}
      */
     @Override
     public Map<TaxCategoryId, BigDecimal> ratesAt(Collection<TaxCategoryId> taxCategoryIds, Instant instant) {
@@ -47,7 +47,7 @@ class TaxApiDirectory implements TaxDirectory {
     }
 
     /**
-     * 税抜価格から税込価格を求める。
+     * {@inheritDoc}
      */
     @Override
     public Money priceInclTax(Money priceExclTax, BigDecimal ratePercent) {
@@ -55,7 +55,7 @@ class TaxApiDirectory implements TaxDirectory {
     }
 
     /**
-     * 税率ごとの消費税額を求める。
+     * {@inheritDoc}
      */
     @Override
     public List<TaxAmount> consumptionTaxes(List<Taxable> taxables) {

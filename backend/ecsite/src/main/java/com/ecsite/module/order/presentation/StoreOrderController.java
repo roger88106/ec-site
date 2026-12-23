@@ -16,7 +16,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.net.URI;
 import java.util.UUID;
 
 /**
@@ -102,7 +101,7 @@ class StoreOrderController implements OrderApi {
     @Override
     public ResponseEntity<PaymentPage> openOrderPaymentPage(UUID orderId) {
         var url = paymentGatewayService.pageUrl(new OrderId(orderId), currentMemberIds.require());
-        return ResponseEntity.ok(new PaymentPage().url(URI.create(url)));
+        return ResponseEntity.ok(mapper.toPaymentPage(url));
     }
 
     /**

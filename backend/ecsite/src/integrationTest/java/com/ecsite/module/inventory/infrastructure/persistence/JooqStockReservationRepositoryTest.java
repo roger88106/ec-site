@@ -52,9 +52,9 @@ class JooqStockReservationRepositoryTest {
     private static final Instant NOW = Instant.parse("2026-10-07T15:00:00Z");
 
     /**
-     * 期限切れの引当を消すテストの現在時刻
+     * 期限切れの引当を削除するテストの現在時刻
      *
-     * <p>表の全体から期限切れを消すので、ロールバックしない片付けのジョブのテストが残す引当（2000 年）より前の時刻にする。
+     * <p>表の全体から期限切れを削除するので、ロールバックしない片付けのジョブのテストが残す引当（2000 年）より前の時刻にする。
      */
     private static final Instant LONG_AGO = Instant.parse("1980-01-01T00:00:00Z");
 
@@ -142,14 +142,14 @@ class JooqStockReservationRepositoryTest {
     class Insert {
 
         @Test
-        @DisplayName("持ち主の前の引当を消してから加えると、前の引当は消えて新しい内容と数量になり、ほかの持ち主の引当は変わらない")
+        @DisplayName("持ち主の前の引当を削除してから加えると、前の引当は削除されて新しい内容と数量になり、ほかの持ち主の引当は変わらない")
         void insertsAfterDeletingReservationsOfHolder() {
             // 準備：持ち主の引当（A に 2、B に 1）と、ほかの持ち主の引当（A に 4）
             var stockA = createStock(new VariantId(UUID.randomUUID()), 10);
             var stockB = createStock(new VariantId(UUID.randomUUID()), 10);
             var holder = reserveForHolderAndOther(stockA, stockB);
 
-            // 操作：持ち主の引当を消し（呼ぶ側の手順）、B に 5 で加える
+            // 操作：持ち主の引当を削除し（呼ぶ側の手順）、B に 5 で加える
             repository.deleteByHolder(holder);
             repository.insert(holder, Map.of(stockB, 5), NOW.plusSeconds(120), NOW);
 
@@ -159,14 +159,14 @@ class JooqStockReservationRepositoryTest {
         }
 
         @Test
-        @DisplayName("持ち主の前の引当を消してから加えると、新しい期限になる")
+        @DisplayName("持ち主の前の引当を削除してから加えると、新しい期限になる")
         void insertsWithNewExpiresAt() {
             // 準備：持ち主の引当と、ほかの持ち主の引当（どちらも 60 秒後が期限）
             var stockA = createStock(new VariantId(UUID.randomUUID()), 10);
             var stockB = createStock(new VariantId(UUID.randomUUID()), 10);
             var holder = reserveForHolderAndOther(stockA, stockB);
 
-            // 操作：持ち主の引当を消し（呼ぶ側の手順）、120 秒後が期限の内容で加える
+            // 操作：持ち主の引当を削除し（呼ぶ側の手順）、120 秒後が期限の内容で加える
             repository.deleteByHolder(holder);
             repository.insert(holder, Map.of(stockB, 5), NOW.plusSeconds(120), NOW);
 
@@ -176,7 +176,7 @@ class JooqStockReservationRepositoryTest {
         }
 
         @Test
-        @DisplayName("空の内容を加えても、何も加わらず、持ち主の前の引当は消えない")
+        @DisplayName("空の内容を加えても、何も加わらず、持ち主の前の引当は削除されない")
         void insertsNothing() {
             // 準備：持ち主の引当
             var stock = createStock(new VariantId(UUID.randomUUID()), 10);
@@ -186,7 +186,7 @@ class JooqStockReservationRepositoryTest {
             // 操作：空の内容を加える
             repository.insert(holder, Map.of(), NOW.plusSeconds(60), NOW);
 
-            // 確認：持ち主の前の引当は残る（消すのは呼ぶ側）
+            // 確認：持ち主の前の引当は残る（削除するのは呼ぶ側）
             assertThat(repository.sumActiveReservations(List.of(stock), new ReservationHolderId(UUID.randomUUID()), NOW))
                     .containsOnly(Map.entry(stock, 2));
         }
@@ -197,7 +197,7 @@ class JooqStockReservationRepositoryTest {
     class DeleteByHolder {
 
         @Test
-        @DisplayName("持ち主の引当を消すと、その持ち主の引当だけが消える")
+        @DisplayName("持ち主の引当を削除すると、その持ち主の引当だけが削除される")
         void deletesReservationsOfHolder() {
             // 準備：持ち主の引当 2 と、ほかの持ち主の引当 3
             var stock = createStock(new VariantId(UUID.randomUUID()), 10);
@@ -205,7 +205,7 @@ class JooqStockReservationRepositoryTest {
             repository.insert(holder, Map.of(stock, 2), NOW.plusSeconds(60), NOW);
             repository.insert(new ReservationHolderId(UUID.randomUUID()), Map.of(stock, 3), NOW.plusSeconds(60), NOW);
 
-            // 操作：持ち主の引当を消す
+            // 操作：持ち主の引当を削除する
             repository.deleteByHolder(holder);
 
             // 確認：ほかの持ち主の 3 だけが残る
@@ -214,14 +214,14 @@ class JooqStockReservationRepositoryTest {
         }
 
         @Test
-        @DisplayName("引当のない持ち主の引当を消しても、何も起きない")
+        @DisplayName("引当のない持ち主の引当を削除しても、何も起きない")
         void ignoresHolderWithoutReservations() {
             // 準備：持ち主の引当 2 と、ほかの持ち主の引当 3
             var stock = createStock(new VariantId(UUID.randomUUID()), 10);
             repository.insert(new ReservationHolderId(UUID.randomUUID()), Map.of(stock, 2), NOW.plusSeconds(60), NOW);
             repository.insert(new ReservationHolderId(UUID.randomUUID()), Map.of(stock, 3), NOW.plusSeconds(60), NOW);
 
-            // 操作：引当のない持ち主の引当を消す
+            // 操作：引当のない持ち主の引当を削除する
             repository.deleteByHolder(new ReservationHolderId(UUID.randomUUID()));
 
             // 確認：合計が 5 のまま
@@ -235,7 +235,7 @@ class JooqStockReservationRepositoryTest {
     class DeleteByHolders {
 
         @Test
-        @DisplayName("複数の持ち主の引当を消すと、渡した持ち主の引当だけが消える")
+        @DisplayName("複数の持ち主の引当を削除すると、渡した持ち主の引当だけが削除される")
         void deletesReservationsOfHolders() {
             // 準備：2 人の持ち主の引当 2 と 3 と、ほかの持ち主の引当 4
             var stock = createStock(new VariantId(UUID.randomUUID()), 10);
@@ -245,7 +245,7 @@ class JooqStockReservationRepositoryTest {
             repository.insert(second, Map.of(stock, 3), NOW.plusSeconds(60), NOW);
             repository.insert(new ReservationHolderId(UUID.randomUUID()), Map.of(stock, 4), NOW.plusSeconds(60), NOW);
 
-            // 操作：2 人の引当をまとめて消す
+            // 操作：2 人の引当をまとめて削除する
             repository.deleteByHolders(List.of(first, second));
 
             // 確認：ほかの持ち主の 4 だけが残る
@@ -254,7 +254,7 @@ class JooqStockReservationRepositoryTest {
         }
 
         @Test
-        @DisplayName("空のコレクションを渡すと、何も消えない")
+        @DisplayName("空のコレクションを渡すと、何も削除されない")
         void deletesNothingForEmptyHolders() {
             // 準備：持ち主の引当 2
             var stock = createStock(new VariantId(UUID.randomUUID()), 10);
@@ -274,39 +274,60 @@ class JooqStockReservationRepositoryTest {
     class DeleteExpired {
 
         @Test
-        @DisplayName("期限切れの引当を、1 回に件数の上限までしか消さない")
+        @DisplayName("期限切れの引当を、1 回に件数の上限までしか削除しない")
         void deletesExpiredReservationsUpToLimit() {
             // 準備：期限切れ 2 つ、期限ちょうど 1 つ、有効 1 つ
             createExpiringReservations();
 
-            // 操作と確認：上限 1 件なら 1 件だけ消す
+            // 操作と確認：上限 1 件なら 1 件だけ削除する
             assertThat(repository.deleteExpiredBefore(LONG_AGO, 1)).isEqualTo(1);
 
-            // 操作と確認：上限 10 件なら、残りの期限切れの 1 件を消す
+            // 操作と確認：上限 10 件なら、残りの期限切れの 1 件を削除する
             assertThat(repository.deleteExpiredBefore(LONG_AGO, 10)).isEqualTo(1);
 
-            // 操作と確認：期限切れが残っていなければ、何も消さない
+            // 操作と確認：期限切れが残っていなければ、何も削除しない
             assertThat(repository.deleteExpiredBefore(LONG_AGO, 10)).isZero();
         }
 
         @Test
-        @DisplayName("選ぶ行を再評価する計画でも、1 回に件数の上限までしか消さない")
+        @DisplayName("件数の上限まで削除するときは、期限の古い引当から削除する")
+        void deletesOldestFirst() {
+            // 準備：期限切れの 3 つを、期限の新しい順に加える
+            var stock = createStock(new VariantId(UUID.randomUUID()), 10);
+            var newest = new ReservationHolderId(UUID.randomUUID());
+            var middle = new ReservationHolderId(UUID.randomUUID());
+            var oldest = new ReservationHolderId(UUID.randomUUID());
+            repository.insert(newest, Map.of(stock, 1), LONG_AGO.minusSeconds(10), LONG_AGO.minusSeconds(100));
+            repository.insert(middle, Map.of(stock, 1), LONG_AGO.minusSeconds(20), LONG_AGO.minusSeconds(100));
+            repository.insert(oldest, Map.of(stock, 1), LONG_AGO.minusSeconds(30), LONG_AGO.minusSeconds(100));
+
+            // 操作：上限 1 件で削除する
+            repository.deleteExpiredBefore(LONG_AGO, 1);
+
+            // 確認：期限の最も古い 1 つだけが削除される
+            assertThat(dsl.select(STOCK_RESERVATION.HOLDER_ID).from(STOCK_RESERVATION)
+                    .where(STOCK_RESERVATION.STOCK_ITEM_ID.eq(stock.value())).fetch(STOCK_RESERVATION.HOLDER_ID))
+                    .containsExactlyInAnyOrder(middle.value(), newest.value());
+        }
+
+        @Test
+        @DisplayName("選ぶ行を再評価する計画でも、1 回に件数の上限までしか削除しない")
         void deletesUpToLimitEvenIfSubqueryIsRescanned() {
             // 準備：期限切れ 2 つ、期限ちょうど 1 つ、有効 1 つと、選ぶ行を外側の行ごとに再評価する計画
             createExpiringReservations();
             QueryPlans.forceSubqueryRescan(dsl);
 
-            // 操作と確認：上限 1 件なら 1 件だけ消す
+            // 操作と確認：上限 1 件なら 1 件だけ削除する
             assertThat(repository.deleteExpiredBefore(LONG_AGO, 1)).isEqualTo(1);
         }
 
         @Test
-        @DisplayName("期限が指定した時刻ちょうどの引当と、後の引当は消さない")
+        @DisplayName("期限が指定した時刻ちょうどの引当と、後の引当は削除しない")
         void keepsReservationsOnOrAfterBoundary() {
             // 準備：期限切れ 2 つ、期限ちょうど 1 つ、有効 1 つ
             var stock = createExpiringReservations();
 
-            // 操作：期限切れを消す
+            // 操作：期限切れを削除する
             repository.deleteExpiredBefore(LONG_AGO, 10);
 
             // 確認：期限ちょうどと有効の 2 つが残り、どちらも 5 秒前の時点で有効
@@ -344,7 +365,7 @@ class JooqStockReservationRepositoryTest {
                 // 操作：ロックされている間に、別のトランザクションで期限切れの引当を削除する（待たずに返る。後片付けが待たされないよう、コミットする）
                 requiresNew.executeWithoutResult(status -> repository.deleteExpiredBefore(LONG_AGO, 10));
 
-                // 確認：ロックされていない 1 つだけを消し、ロックされた引当は残る
+                // 確認：ロックされていない 1 つだけを削除し、ロックされた引当は残る
                 assertThat(countReservations(stock)).isEqualTo(1L);
                 assertThat(dsl.fetchCount(STOCK_RESERVATION, STOCK_RESERVATION.HOLDER_ID.eq(lockedHolder.value()))).isEqualTo(1);
 

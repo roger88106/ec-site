@@ -11,6 +11,16 @@ import java.util.UUID;
  * @param value 識別子の値
  */
 public record MemberId(@NonNull UUID value) implements EntityId {
+
+    /**
+     * 新しい会員の識別子を作る。
+     *
+     * @return 会員の識別子
+     */
+    public static MemberId newId() {
+        return new MemberId(UUID.randomUUID());
+    }
+
     /**
      * 識別子の値を UUID の文字列で返す。
      *

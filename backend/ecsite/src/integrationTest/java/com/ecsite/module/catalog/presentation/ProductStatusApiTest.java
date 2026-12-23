@@ -1,6 +1,7 @@
 package com.ecsite.module.catalog.presentation;
 
 import com.ecsite.module.catalog.event.ProductDeleted;
+import com.ecsite.module.catalog.support.ProductRequests;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.data.CatalogTestData;

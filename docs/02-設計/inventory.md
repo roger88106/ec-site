@@ -82,6 +82,6 @@ inventory/
 │   └── stock/          # 在庫の調整、行ロックした在庫、引当の判定
 │       ├── vo/         # 識別子の型
 │       └── port/       # 在庫と引当のリポジトリ
-└── infrastructure/     # 片付けの設定
+└── infrastructure/
     └── persistence/    # リポジトリの実装、有効な引当の条件
 ```

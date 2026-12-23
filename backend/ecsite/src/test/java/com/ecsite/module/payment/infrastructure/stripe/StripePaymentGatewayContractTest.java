@@ -5,6 +5,7 @@ import com.ecsite.module.payment.application.port.PaymentGateway.CaptureRequest;
 import com.ecsite.module.payment.application.port.PaymentGateway.CaptureResult;
 import com.ecsite.module.payment.application.port.PaymentGateway.CaptureState;
 import com.ecsite.module.payment.infrastructure.PaymentGatewayContractTest;
+import com.ecsite.module.payment.support.StripeApiStub;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,10 +15,10 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.time.Clock;
 
-import static com.ecsite.module.payment.infrastructure.stripe.StripeApiStub.completedSession;
-import static com.ecsite.module.payment.infrastructure.stripe.StripeApiStub.error;
-import static com.ecsite.module.payment.infrastructure.stripe.StripeApiStub.intent;
-import static com.ecsite.module.payment.infrastructure.stripe.StripeApiStub.session;
+import static com.ecsite.module.payment.support.StripeApiStub.completedSession;
+import static com.ecsite.module.payment.support.StripeApiStub.error;
+import static com.ecsite.module.payment.support.StripeApiStub.intent;
+import static com.ecsite.module.payment.support.StripeApiStub.session;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**

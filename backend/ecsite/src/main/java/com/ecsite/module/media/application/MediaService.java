@@ -1,7 +1,6 @@
 package com.ecsite.module.media.application;
 
 import com.ecsite.common.error.exception.BusinessException;
-import com.ecsite.common.id.IdGenerator;
 import com.ecsite.common.model.id.AssetId;
 import com.ecsite.common.model.id.UploadId;
 import com.ecsite.module.media.application.model.ImageUploadView;
@@ -31,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
@@ -85,11 +85,6 @@ public class MediaService {
     private final Clock clock;
 
     /**
-     * 識別子の生成
-     */
-    private final IdGenerator idGenerator;
-
-    /**
      * 画像のアップロードの受付を始める。
      *
      * <p>形式と大きさを確認し、アップロードのバケットへの署名付き URL を発行する。
@@ -103,7 +98,7 @@ public class MediaService {
      */
     public ImageUploadView requestImageUpload(String scope, String contentType, long contentLength) {
         // 受付のキー作成
-        var uploadId = new UploadId(idGenerator.generate());
+        var uploadId = UploadId.newId();
         var uploadKey = AssetKeys.upload(scope, uploadId);
 
         // 形式と大きさの確認（申告の値）
@@ -390,7 +385,7 @@ public class MediaService {
 
         // 仮のアセットの新しい記録 ※配信のキーは、アセット ID から作らず乱数で作る
         // ※アセット ID のロックの中で、同じアセット ID の記録は他の処理が増やさないので、記録できずに false になることはない
-        var storageKey = AssetKeys.published(idGenerator.generate().toString(), ImageFormat.WEBP);
+        var storageKey = AssetKeys.published(UUID.randomUUID().toString(), ImageFormat.WEBP);
         pendingAssetRepository.insert(new PendingAsset(assetId, storageKey, clock.instant()));
         return storageKey;
     }

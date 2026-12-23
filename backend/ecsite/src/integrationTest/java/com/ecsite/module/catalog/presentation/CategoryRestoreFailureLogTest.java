@@ -1,6 +1,6 @@
 package com.ecsite.module.catalog.presentation;
 
-import com.ecsite.common.model.base.RestoreGuard;
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.module.catalog.domain.category.Category;
 import com.ecsite.module.catalog.domain.category.CategoryFactory;
 import com.ecsite.support.LogCapture;

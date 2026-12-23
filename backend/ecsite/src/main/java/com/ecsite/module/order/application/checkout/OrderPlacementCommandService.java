@@ -3,8 +3,9 @@ package com.ecsite.module.order.application.checkout;
 import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.error.exception.BusinessException;
 import com.ecsite.common.error.exception.SystemException;
-import com.ecsite.common.id.IdGenerator;
 import com.ecsite.common.model.id.OrderId;
+import com.ecsite.module.order.application.VariantQuantities;
+import com.ecsite.module.order.application.model.CartSnapshot;
 import com.ecsite.module.order.application.model.command.PlaceOrderCommand;
 import com.ecsite.module.order.application.model.view.PlacementResult;
 import com.ecsite.module.order.application.port.CartDirectory;
@@ -12,6 +13,7 @@ import com.ecsite.module.order.application.port.PaymentDirectory;
 import com.ecsite.module.order.application.port.RegionDirectory;
 import com.ecsite.module.order.application.port.StockDirectory;
 import com.ecsite.module.order.domain.OrderErrorCode;
+import com.ecsite.module.order.domain.checkout.Checkout;
 import com.ecsite.module.order.domain.checkout.port.CheckoutRepository;
 import com.ecsite.module.order.domain.order.Order;
 import com.ecsite.module.order.domain.order.port.OrderRepository;
@@ -90,11 +92,6 @@ public class OrderPlacementCommandService {
     private final Clock clock;
 
     /**
-     * 識別子の生成
-     */
-    private final IdGenerator idGenerator;
-
-    /**
      * 注文番号の乱数
      */
     private final RandomGenerator random;
@@ -139,11 +136,35 @@ public class OrderPlacementCommandService {
         if (!command.emailVerified()) {
             throw BusinessException.of(OrderErrorCode.EMAIL_NOT_VERIFIED);
         }
-        var existing = orderRepository.findIdByCheckoutId(checkout.id());
-        if (existing.isPresent()) {
-            return new PlacementResult(existing.get(), false);
-        }
+        return orderRepository.findIdByCheckoutId(checkout.id())
+                .map(orderId -> new PlacementResult(orderId, false))
+                .orElseGet(() -> placeNewOrder(command, checkout, now));
+    }
 
+    /**
+     * 新しい注文を成立させる。
+     *
+     * @param command  注文のコマンド
+     * @param checkout 注文手続き
+     * @param now      注文日時
+     * @return 注文の結果
+     * @throws BusinessException 確認していない支払待ちの注文がある（{@code PENDING_ORDER_CONFIRMATION_REQUIRED}）
+     * @throws BusinessException 支払待ちの注文が上限に達している（{@code PENDING_ORDER_LIMIT_EXCEEDED}）
+     * @throws BusinessException カートがない、またはカートが注文できない（{@code CART_NOT_ORDERABLE}）
+     * @throws BusinessException カートが変わった（{@code CART_CHANGED}）
+     * @throws BusinessException 在庫が足りない（{@code OUT_OF_STOCK}）
+     * @throws BusinessException 総額が変わった（{@code TOTAL_AMOUNT_CHANGED}）
+     * @throws BusinessException 総額が決済の範囲の外（{@code ORDER_AMOUNT_OUT_OF_RANGE}）
+     * @throws BusinessException メールアドレスが正しくない（{@code INVALID_EMAIL}）
+     * @throws BusinessException 氏名が正しくない（{@code INVALID_RECIPIENT_NAME}）
+     * @throws BusinessException 郵便番号が正しくない（{@code INVALID_POSTAL_CODE}）
+     * @throws BusinessException 都道府県が正しくない（{@code INVALID_PREFECTURE}）
+     * @throws BusinessException 市区町村が正しくない（{@code INVALID_MUNICIPALITY}）
+     * @throws BusinessException 住所が正しくない（{@code INVALID_ADDRESS}）
+     * @throws BusinessException 電話番号が正しくない（{@code INVALID_PHONE_NUMBER}）
+     * @throws BusinessException 注文番号が同時に使われた（{@code CONCURRENT_MODIFICATION}）
+     */
+    private PlacementResult placeNewOrder(PlaceOrderCommand command, Checkout checkout, Instant now) {
         // 支払待ちの注文の確認 ※再送は注文の状態と上限によらず作成済みの注文を返すので、作成済みの注文があるかの確認の後に行う（確認の判定、上限の判定の順）。
         // 会員のロックの中で判定するので、同時の注文でも支払待ちの注文は上限を超えない
         pendingOrderGuard.verifyAcknowledged(checkout);
@@ -164,14 +185,14 @@ public class OrderPlacementCommandService {
         // 注文作成 ※メールアドレスは、会員の token のもの（確認済み）を写す
         var address = ShippingAddress.of(command.name(), command.postalCode(),
                 addressArea(command.prefectureCode(), command.municipalityCode()), command.address(), command.phone());
-        var order = Order.place(new OrderId(idGenerator.generate()), unusedOrderNumber(now), checkout.id(), checkout.memberId(), now, quote,
+        var order = Order.place(OrderId.newId(), unusedOrderNumber(now), checkout.id(), checkout.memberId(), now, quote,
                 command.email(),
                 address,
                 BuyerProfile.of(command.birthdate(), command.gender(), now));
 
         // 書き込み：在庫の減算（期限切れなら引き当て直し）→ 注文（支払待ち）→ 支払
-        var shortages = stockDirectory.commit(checkout.id(), CheckoutCommandService.quantities(cart.lines()), order.id(),
-                order.orderNumber().value());
+        var quantities = VariantQuantities.sum(cart.lines(), CartSnapshot.Line::variantId, CartSnapshot.Line::quantity);
+        var shortages = stockDirectory.commit(checkout.id(), quantities, order.id(), order.orderNumber().value());
         if (!shortages.isEmpty()) {
             throw BusinessException.of(OrderErrorCode.OUT_OF_STOCK);
         }

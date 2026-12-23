@@ -107,7 +107,7 @@ class TestPaymentGatewayTest {
      * 包まれる本番の mock（呼ばれたかを確認するため spy にする）
      */
     private final MockPaymentGateway inner = spy(new MockPaymentGateway(
-            receiver, new MockPaymentProperties("http://localhost:8080"), clock, UUID::randomUUID));
+            receiver, new MockPaymentProperties("http://localhost:8080"), clock));
 
     /**
      * 確認する対象

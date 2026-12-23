@@ -1,6 +1,6 @@
 package com.ecsite.module.catalog.infrastructure.persistence;
 
-import com.ecsite.common.model.base.RestoreGuard;
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.model.id.AssetId;
 import com.ecsite.common.model.id.CategoryId;
 import com.ecsite.common.model.id.ProductId;

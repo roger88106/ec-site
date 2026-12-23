@@ -7,6 +7,7 @@ import com.ecsite.module.order.domain.order.vo.Cancellation;
 import com.ecsite.module.order.domain.order.vo.CancellationKind;
 import com.ecsite.module.order.domain.order.vo.CancellationRequest;
 import com.ecsite.module.order.event.OrderStatusChanged;
+import com.ecsite.module.order.support.TestOrders;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -15,8 +16,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
-import static com.ecsite.module.order.domain.order.OrderEventAssertions.assertSingleEventWithStatusChange;
-import static com.ecsite.module.order.domain.order.OrderEventAssertions.assertStatusChangedEventOnly;
+import static com.ecsite.module.order.support.OrderEventAssertions.assertSingleEventWithStatusChange;
+import static com.ecsite.module.order.support.OrderEventAssertions.assertStatusChangedEventOnly;
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -70,7 +71,6 @@ class OrderPaymentTest {
 
             // 確認：支払待ち
             assertThat(order.status()).isEqualTo(OrderStatus.PENDING_PAYMENT);
-            assertThat(order.isAwaitingPayment()).isTrue();
         }
     }
 
@@ -87,10 +87,9 @@ class OrderPaymentTest {
             // 操作：与信の成功を受ける
             var changed = order.acceptPayment(LATER);
 
-            // 確認：受付になり、支払を待っていない
+            // 確認：受付になる
             assertThat(changed).isTrue();
             assertThat(order.status()).isEqualTo(OrderStatus.ACCEPTED);
-            assertThat(order.isAwaitingPayment()).isFalse();
 
             // 確認：支払待ちから受付へのイベントだけで、キャンセルの項目を持たない（イベントは取り出すので最後に確認する）
             assertStatusChangedEventOnly(order, LATER, OrderStatusChanged.Status.PENDING_PAYMENT,

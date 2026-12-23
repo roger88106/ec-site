@@ -4,22 +4,20 @@ import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.error.exception.BusinessException;
 import com.ecsite.common.model.id.MemberId;
 import com.ecsite.common.model.id.OrderId;
-import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.model.value.Operator;
 import com.ecsite.module.order.application.port.PaymentDirectory;
 import com.ecsite.module.order.application.port.ShippingDirectory;
 import com.ecsite.module.order.application.port.StockDirectory;
 import com.ecsite.module.order.domain.order.Order;
 import com.ecsite.module.order.domain.order.port.OrderRepository;
+import com.ecsite.module.order.domain.order.vo.OrderLine;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.Predicate;
 
@@ -189,17 +187,9 @@ public class OrderCancellationCommandService {
 
         // 在庫の戻しと支払の取消 ※在庫の戻しに失敗すれば、注文の変更ごと取り消される
         if (Objects.requireNonNull(order.cancellation(), "キャンセルした注文にはキャンセルの記録がある").restocked()) {
-            stockDirectory.restore(quantities(order), order.id(), order.orderNumber().value());
+            var quantities = VariantQuantities.sum(order.lines(), OrderLine::variantId, OrderLine::quantity);
+            stockDirectory.restore(quantities, order.id(), order.orderNumber().value());
         }
         paymentDirectory.cancel(order.id());
-    }
-
-    /**
-     * 明細を、バリアント ID → 数量にする。
-     */
-    private static Map<VariantId, Integer> quantities(Order order) {
-        var quantities = new LinkedHashMap<VariantId, Integer>();
-        order.lines().forEach(line -> quantities.merge(line.variantId(), line.quantity(), Integer::sum));
-        return quantities;
     }
 }

@@ -2,6 +2,7 @@ package com.ecsite.module.order.presentation;
 
 import com.ecsite.module.order.application.OrderProperties;
 import com.ecsite.module.order.application.payment.OrderPayments;
+import com.ecsite.module.order.support.CheckoutStartFixture;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.data.OrderTestData;
@@ -21,8 +22,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import static com.ecsite.module.order.presentation.CheckoutStartFixture.expectConfirmationRequired;
-import static com.ecsite.module.order.presentation.CheckoutStartFixture.expectLimitExceeded;
+import static com.ecsite.module.order.support.CheckoutStartFixture.expectConfirmationRequired;
+import static com.ecsite.module.order.support.CheckoutStartFixture.expectLimitExceeded;
 import static com.ecsite.support.data.OrderTestData.startCheckoutRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doReturn;

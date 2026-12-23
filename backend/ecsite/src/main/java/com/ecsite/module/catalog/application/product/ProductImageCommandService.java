@@ -1,7 +1,6 @@
 package com.ecsite.module.catalog.application.product;
 
 import com.ecsite.common.error.exception.BusinessException;
-import com.ecsite.common.id.IdGenerator;
 import com.ecsite.common.model.id.ProductId;
 import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.catalog.application.model.PreparedImage;
@@ -41,11 +40,6 @@ public class ProductImageCommandService {
     private final ProductLoader productLoader;
 
     /**
-     * 識別子の生成
-     */
-    private final IdGenerator idGenerator;
-
-    /**
      * 用意した画像をアセットとして登録し、商品の画像の最後に加える。
      *
      * <p>商品がそのアセットの画像を既に持つときは、商品を変えずに既存の画像 ID を返す。
@@ -75,7 +69,7 @@ public class ProductImageCommandService {
         }
 
         // 画像の追加と商品保存
-        var imageId = new ProductImageId(idGenerator.generate());
+        var imageId = ProductImageId.newId();
         product.addImage(imageId, prepared.assetId());
         productRepository.save(product);
         return imageId;

@@ -1,9 +1,10 @@
 package com.ecsite.module.shipping.infrastructure.persistence;
 
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.error.exception.BusinessException;
-import com.ecsite.common.model.base.RestoreGuard;
 import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.persistence.ConstraintViolationTranslator;
+import com.ecsite.common.persistence.EntityIds;
 import com.ecsite.jooq.shipping.tables.records.ShipmentRecord;
 import com.ecsite.module.shipping.application.port.ShipmentRepository;
 import com.ecsite.module.shipping.domain.Carrier;
@@ -78,7 +79,7 @@ class JooqShipmentRepository implements ShipmentRepository {
         if (orderIds.isEmpty()) {
             return List.of();
         }
-        return dsl.selectFrom(SHIPMENT).where(SHIPMENT.ORDER_ID.in(orderIds.stream().map(OrderId::value).toList())).fetch(JooqShipmentRepository::toShipment);
+        return dsl.selectFrom(SHIPMENT).where(SHIPMENT.ORDER_ID.in(EntityIds.toUuids(orderIds))).fetch(JooqShipmentRepository::toShipment);
     }
 
     /**

@@ -2,12 +2,12 @@ package com.ecsite.module.inventory.infrastructure.persistence;
 
 import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.error.exception.BusinessException;
-import com.ecsite.common.id.IdGenerator;
 import com.ecsite.common.model.id.ProductId;
 import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.inventory.domain.InventoryErrorCode;
 import com.ecsite.module.inventory.domain.stock.StockAdjustment;
 import com.ecsite.module.inventory.domain.stock.port.StockItemRepository;
+import com.ecsite.module.inventory.domain.stock.vo.StockItemId;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
 import org.jooq.RowN;
@@ -56,11 +56,6 @@ class JooqStockItemRepository implements StockItemRepository {
     private final Clock clock;
 
     /**
-     * 識別子の生成
-     */
-    private final IdGenerator idGenerator;
-
-    /**
      * 在庫数 0 の在庫を作る。
      *
      * <p>バリアントの一意制約で、すでにあれば何もしない。
@@ -72,7 +67,7 @@ class JooqStockItemRepository implements StockItemRepository {
     public void createIfAbsent(VariantId variantId, ProductId productId) {
         var now = clock.instant();
         dsl.insertInto(STOCK_ITEM)
-                .set(STOCK_ITEM.ID, idGenerator.generate())
+                .set(STOCK_ITEM.ID, StockItemId.newId().value())
                 .set(STOCK_ITEM.VARIANT_ID, variantId.value())
                 .set(STOCK_ITEM.PRODUCT_ID, productId.value())
                 .set(STOCK_ITEM.QUANTITY, 0)
@@ -157,14 +152,13 @@ class JooqStockItemRepository implements StockItemRepository {
                 .fetchMap(STOCK_ADJUSTMENT.ID, STOCK_ADJUSTMENT.QUANTITY_AFTER);
 
         // 更新されなかった在庫があれば、増減量と今の在庫数で例外を分ける
-        var notUpdated = adjustments.entrySet().stream()
+        adjustments.entrySet().stream()
                 .filter(entry -> quantityAfterById.get(entry.getValue().id().value()) == null)
-                .findFirst();
-        if (notUpdated.isPresent()) {
-            var variantId = notUpdated.get().getKey();
-            var adjustment = notUpdated.get().getValue();
-            throw failureOf(adjustment.delta(), adjustment.operator() != null, () -> currentQuantity(variantId));
-        }
+                .findFirst()
+                .ifPresent(entry -> {
+                    var adjustment = entry.getValue();
+                    throw failureOf(adjustment.delta(), adjustment.operator() != null, () -> currentQuantity(entry.getKey()));
+                });
 
         var quantityAfterByVariant = new HashMap<VariantId, Integer>();
         adjustments.forEach((variantId, adjustment) ->
@@ -218,13 +212,11 @@ class JooqStockItemRepository implements StockItemRepository {
                     : BusinessException.of(CommonErrorCode.NOT_FOUND);
         }
         // 減らす調整は、在庫があれば、負になるときか、運営者の調整で調整後も上限を超えるときに更新されない
-        var current = quantity.get();
-        if (current.isEmpty()) {
-            return BusinessException.of(CommonErrorCode.NOT_FOUND);
-        }
-        return limited && current.get() + delta > StockAdjustment.MAX_MANUAL_QUANTITY
-                ? BusinessException.of(InventoryErrorCode.STOCK_QUANTITY_EXCEEDED, List.of(StockAdjustment.MAX_MANUAL_QUANTITY))
-                : BusinessException.of(InventoryErrorCode.INSUFFICIENT_STOCK);
+        return quantity.get()
+                .map(current -> limited && current + delta > StockAdjustment.MAX_MANUAL_QUANTITY
+                        ? BusinessException.of(InventoryErrorCode.STOCK_QUANTITY_EXCEEDED, List.of(StockAdjustment.MAX_MANUAL_QUANTITY))
+                        : BusinessException.of(InventoryErrorCode.INSUFFICIENT_STOCK))
+                .orElseGet(() -> BusinessException.of(CommonErrorCode.NOT_FOUND));
     }
 
 // ============================== プライベートメソッド ==============================

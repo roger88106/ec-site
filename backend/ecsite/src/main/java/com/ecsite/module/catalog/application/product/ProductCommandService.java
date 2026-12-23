@@ -1,7 +1,6 @@
 package com.ecsite.module.catalog.application.product;
 
 import com.ecsite.common.error.exception.BusinessException;
-import com.ecsite.common.id.IdGenerator;
 import com.ecsite.common.model.id.CategoryId;
 import com.ecsite.common.model.id.ProductId;
 import com.ecsite.common.model.id.TaxCategoryId;
@@ -68,11 +67,6 @@ public class ProductCommandService {
     private final ProductLoader productLoader;
 
     /**
-     * 識別子の生成
-     */
-    private final IdGenerator idGenerator;
-
-    /**
      * 商品を登録する。
      *
      * @param command 商品の登録コマンド
@@ -95,7 +89,7 @@ public class ProductCommandService {
 
         // 商品作成
         var product = productFactory.create(
-                new ProductId(idGenerator.generate()),
+                ProductId.newId(),
                 ProductCode.of(command.productCode()),
                 command.name(),
                 command.description(),

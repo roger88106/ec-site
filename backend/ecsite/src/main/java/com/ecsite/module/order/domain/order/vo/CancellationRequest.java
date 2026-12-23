@@ -1,6 +1,7 @@
 package com.ecsite.module.order.domain.order.vo;
 
 import com.ecsite.common.model.value.Operator;
+import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.Nullable;
 
@@ -18,7 +19,7 @@ import java.time.Instant;
  * @param decidedBy   承認・却下した運営者。申請中と、記録を始める前の判断は null
  */
 @ValueObject
-public record CancellationRequest(Instant requestedAt, @Nullable String reason, Result result,
+public record CancellationRequest(@NonNull Instant requestedAt, @Nullable String reason, @NonNull Result result,
                                   @Nullable Instant decidedAt, @Nullable Operator decidedBy) {
 
     /**

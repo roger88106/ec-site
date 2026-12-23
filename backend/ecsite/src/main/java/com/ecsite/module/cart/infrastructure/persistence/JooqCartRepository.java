@@ -155,6 +155,7 @@ class JooqCartRepository implements CartRepository {
         var targets = DSL.name("targets").fields("id").asMaterialized(DSL.select(CART_.ID)
                 .from(CART_)
                 .where(CART_.UPDATED_AT.lt(updatedBefore))
+                .orderBy(CART_.UPDATED_AT, CART_.ID)
                 .limit(limit)
                 .forUpdate()
                 .skipLocked());

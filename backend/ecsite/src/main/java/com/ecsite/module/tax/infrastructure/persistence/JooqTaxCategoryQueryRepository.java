@@ -1,7 +1,8 @@
 package com.ecsite.module.tax.infrastructure.persistence;
 
-import com.ecsite.common.model.base.RestoreGuard;
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.model.id.TaxCategoryId;
+import com.ecsite.common.persistence.EntityIds;
 import com.ecsite.jooq.tax.tables.records.TaxCategoryRecord;
 import com.ecsite.jooq.tax.tables.records.TaxRateRecord;
 import com.ecsite.module.tax.application.model.StoredTaxCategory;
@@ -69,7 +70,7 @@ class JooqTaxCategoryQueryRepository implements TaxCategoryQueryRepository {
         if (ids.isEmpty()) {
             return List.of();
         }
-        return find(TAX_CATEGORY.ID.in(ids.stream().map(TaxCategoryId::value).toList()));
+        return find(TAX_CATEGORY.ID.in(EntityIds.toUuids(ids)));
     }
 
 // ============================== プライベートメソッド ==============================

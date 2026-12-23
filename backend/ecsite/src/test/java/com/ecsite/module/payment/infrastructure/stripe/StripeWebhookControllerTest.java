@@ -10,9 +10,11 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -20,8 +22,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Stripe の通知のエンドポイントの単体テスト
  *
- * <p>署名の確認は受け取り（{@link StripeNotificationHandler}）のテストで確認し、
- * ここでは本文と署名を受け取りに渡すことと、確認できないときに 400 を返すことを確認する。
+ * <p>署名の確認は通知を受け取る処理（{@link StripeNotificationHandler}）のテストで確認し、
+ * ここでは通知を受け取る処理に本文と署名を渡すことと、本文がないか署名を確認できないときに 400 を返すことを確認する。
  */
 class StripeWebhookControllerTest {
 
@@ -41,7 +43,7 @@ class StripeWebhookControllerTest {
     // ============================== 対象 ==============================
 
     /**
-     * 通知の受け取り
+     * 通知を受け取る処理
      */
     private final StripeNotificationHandler handler = mock(StripeNotificationHandler.class);
 
@@ -58,7 +60,7 @@ class StripeWebhookControllerTest {
     // ============================== テスト ==============================
 
     @Test
-    @DisplayName("通知の本文と署名を、文字列のまま受け取りに渡し、200 を返す")
+    @DisplayName("通知を受け取る処理に本文と署名を文字列のまま渡し、200 を返す")
     void passesPayloadAndSignature() throws Exception {
         // 操作：署名付きの通知を受ける
         var result = receive(SIGNATURE);
@@ -71,7 +73,7 @@ class StripeWebhookControllerTest {
     @Test
     @DisplayName("署名を確認できなければ、400 を返す")
     void rejectsInvalidSignature() throws Exception {
-        // 準備：受け取りが署名を確認できない
+        // 準備：通知を受け取る処理が署名を確認できない
         doThrow(new InvalidStripeNotificationException("署名が合わない", null)).when(handler).handle(anyString(), anyString());
 
         // 操作：通知を受ける
@@ -82,17 +84,17 @@ class StripeWebhookControllerTest {
     }
 
     @Test
-    @DisplayName("BR-17 受け取りの処理が失敗したら、200 も 400 も返さず、例外のまま返す（5xx になり、Stripe が再送する）")
+    @DisplayName("BR-17 通知を受け取る処理が失敗したら、200 も 400 も返さず、例外のまま返す（5xx になり、Stripe が再送する）")
     void propagatesProcessingFailure() {
-        // 準備：受け取りの処理が失敗する
+        // 準備：通知を受け取る処理が失敗する
         doThrow(SystemException.of("処理の失敗", null)).when(handler).handle(anyString(), anyString());
 
-        // 操作と確認：例外が受け取りの外に出る
+        // 操作と確認：例外がエンドポイントの外に出る
         assertThatThrownBy(() -> receive(SIGNATURE)).hasCauseInstanceOf(SystemException.class);
     }
 
     @Test
-    @DisplayName("署名のヘッダーがなくても受け取りに渡し、受け取りが確認する")
+    @DisplayName("署名のヘッダーがなくても通知を受け取る処理に渡し、その処理が確認する")
     void passesMissingSignature() throws Exception {
         // 操作：署名のヘッダーのない通知を受ける
         var result = mockMvc.perform(post("/api/webhooks/stripe").contentType(MediaType.APPLICATION_JSON).content(PAYLOAD));
@@ -100,6 +102,19 @@ class StripeWebhookControllerTest {
         // 確認：200 で、署名なしとして渡した
         result.andExpect(status().isOk());
         verify(handler).handle(PAYLOAD, null);
+    }
+
+    @Test
+    @DisplayName("本文のない通知は、通知を受け取る処理に渡さず 400 を返す")
+    void rejectsMissingPayload() throws Exception {
+        // 操作：署名のヘッダーだけを付けた、本文のない通知を受ける
+        var result = mockMvc.perform(post("/api/webhooks/stripe")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("Stripe-Signature", SIGNATURE));
+
+        // 確認：400 で、通知を受け取る処理に渡していない
+        result.andExpect(status().isBadRequest());
+        verify(handler, never()).handle(any(), any());
     }
 
     // ============================== 準備の補助 ==============================

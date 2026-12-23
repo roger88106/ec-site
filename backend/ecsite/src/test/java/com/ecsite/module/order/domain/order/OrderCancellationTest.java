@@ -8,6 +8,7 @@ import com.ecsite.module.order.domain.order.vo.CancellationKind;
 import com.ecsite.module.order.domain.order.vo.CancellationRequest;
 import com.ecsite.module.order.domain.order.vo.CancellationRequest.Result;
 import com.ecsite.module.order.event.OrderStatusChanged;
+import com.ecsite.module.order.support.TestOrders;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -19,7 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
-import static com.ecsite.module.order.domain.order.OrderEventAssertions.assertSingleEventWithStatusChange;
+import static com.ecsite.module.order.support.OrderEventAssertions.assertSingleEventWithStatusChange;
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
 

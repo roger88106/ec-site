@@ -60,7 +60,6 @@ class AdminOrderMapper {
      * @return 注文の詳細のレスポンス
      */
     OrderDetail toOrderDetail(OrderDetailView view) {
-        var actions = view.actions();
         var detail = new OrderDetail()
                 .id(view.id().value())
                 .orderNumber(view.orderNumber().value())
@@ -70,12 +69,7 @@ class AdminOrderMapper {
                 .amounts(toAmounts(view.amounts()))
                 .email(view.email())
                 .shippingAddress(toAddress(view.shippingAddress()))
-                .actions(new OrderActions()
-                        .approveCancellation(actions.cancellationPending())
-                        .rejectCancellation(actions.cancellationPending())
-                        .cancel(actions.cancellable())
-                        .ship(actions.shippable())
-                        .cancelAsksRestock(actions.cancelAsksRestock()));
+                .actions(toActions(view.actions()));
         if (view.cancellationRequest() != null) {
             detail.cancellationRequest(toCancellationRequest(view.cancellationRequest()));
         }
@@ -85,12 +79,7 @@ class AdminOrderMapper {
         var payment = view.payment();
         var shipment = view.shipment();
         if (payment != null) {
-            detail.payment(new Payment()
-                    .status(toPaymentStatus(payment.status()))
-                    .deadline(ApiDateTimes.toOffsetDateTime(payment.deadline()))
-                    .authorizationDeadline(payment.authorizationDeadline() == null ? null
-                            : ApiDateTimes.toOffsetDateTime(payment.authorizationDeadline()))
-                    .authorizationExpiring(view.authorizationExpiring()));
+            detail.payment(toPayment(payment, view.authorizationExpiring()));
         }
         if (shipment != null) {
             detail.shipment(toShipment(shipment));
@@ -279,6 +268,30 @@ class AdminOrderMapper {
                 .reason(cancellation.reason())
                 .restocked(cancellation.restocked())
                 .cancelledBy(cancellation.cancelledBy() == null ? null : cancellation.cancelledBy().name());
+    }
+
+    /**
+     * 画面の操作の可否。
+     */
+    private static OrderActions toActions(OrderDetailView.Actions actions) {
+        return new OrderActions()
+                .approveCancellation(actions.cancellationPending())
+                .rejectCancellation(actions.cancellationPending())
+                .cancel(actions.cancellable())
+                .ship(actions.shippable())
+                .cancelAsksRestock(actions.cancelAsksRestock());
+    }
+
+    /**
+     * 支払。
+     */
+    private static Payment toPayment(OrderPayment payment, boolean authorizationExpiring) {
+        return new Payment()
+                .status(toPaymentStatus(payment.status()))
+                .deadline(ApiDateTimes.toOffsetDateTime(payment.deadline()))
+                .authorizationDeadline(payment.authorizationDeadline() == null ? null
+                        : ApiDateTimes.toOffsetDateTime(payment.authorizationDeadline()))
+                .authorizationExpiring(authorizationExpiring);
     }
 
     /**

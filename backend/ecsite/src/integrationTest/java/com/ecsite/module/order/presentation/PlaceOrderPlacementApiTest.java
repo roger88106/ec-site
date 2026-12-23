@@ -4,6 +4,7 @@ import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.inventory.api.StockReservationApi;
 import com.ecsite.module.order.event.OrderStatusChanged;
+import com.ecsite.module.order.support.PlaceOrderFixture;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.http.TestJson;
 import com.jayway.jsonpath.JsonPath;
@@ -20,9 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.UUID;
 
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.SHIRT_QUANTITY;
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.SHIRT_STOCK;
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.TOTAL;
+import static com.ecsite.module.order.support.PlaceOrderFixture.SHIRT_QUANTITY;
+import static com.ecsite.module.order.support.PlaceOrderFixture.SHIRT_STOCK;
+import static com.ecsite.module.order.support.PlaceOrderFixture.TOTAL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -102,6 +103,19 @@ class PlaceOrderPlacementApiTest {
             fixture.mockMvc.perform(get("/api/store/orders/" + orderId))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.status").value("PENDING_PAYMENT"));
+        }
+
+        @Test
+        @DisplayName("成立した後の注文手続きは、作った注文の ID を返す")
+        void returnsOrderIdFromCheckout() throws Exception {
+            // 準備：注文手続きから T シャツ 2 枚を注文する
+            var checkoutId = fixture.orders.startCheckout(fixture.cartId);
+            var orderId = fixture.placed(checkoutId);
+
+            // 操作と確認：同じ注文手続きの取得は 200 で、注文 ID がある
+            fixture.mockMvc.perform(get("/api/store/checkouts/" + checkoutId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.orderId").value(orderId.toString()));
         }
 
         @Test

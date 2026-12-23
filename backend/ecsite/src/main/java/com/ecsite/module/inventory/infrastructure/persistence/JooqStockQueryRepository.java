@@ -1,12 +1,13 @@
 package com.ecsite.module.inventory.infrastructure.persistence;
 
-import com.ecsite.common.model.base.RestoreGuard;
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.model.id.ProductId;
 import com.ecsite.common.model.id.ReservationHolderId;
 import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.paging.PageRequest;
 import com.ecsite.common.paging.PageResult;
+import com.ecsite.common.persistence.EntityIds;
 import com.ecsite.module.inventory.application.model.view.StockAdjustmentView;
 import com.ecsite.module.inventory.application.port.StockQueryRepository;
 import com.ecsite.module.inventory.domain.stock.StockAdjustmentReason;
@@ -81,7 +82,7 @@ class JooqStockQueryRepository implements StockQueryRepository {
         var total = DSL.sum(STOCK_ITEM.QUANTITY).cast(Long.class);
         return dsl.select(STOCK_ITEM.PRODUCT_ID, total)
                 .from(STOCK_ITEM)
-                .where(STOCK_ITEM.PRODUCT_ID.in(productIds.stream().map(ProductId::value).toList()))
+                .where(STOCK_ITEM.PRODUCT_ID.in(EntityIds.toUuids(productIds)))
                 .groupBy(STOCK_ITEM.PRODUCT_ID)
                 .fetchMap(record -> new ProductId(record.get(STOCK_ITEM.PRODUCT_ID)), record -> record.get(total));
     }
@@ -110,7 +111,7 @@ class JooqStockQueryRepository implements StockQueryRepository {
         var sellable = STOCK_ITEM.QUANTITY.minus(reserved);
         return dsl.select(STOCK_ITEM.VARIANT_ID, sellable)
                 .from(STOCK_ITEM)
-                .where(STOCK_ITEM.VARIANT_ID.in(variantIds.stream().map(VariantId::value).toList()))
+                .where(STOCK_ITEM.VARIANT_ID.in(EntityIds.toUuids(variantIds)))
                 .fetchMap(record -> new VariantId(record.get(STOCK_ITEM.VARIANT_ID)), record -> record.get(sellable));
     }
 

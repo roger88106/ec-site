@@ -1,6 +1,5 @@
 package com.ecsite.module.catalog.application.product;
 
-import com.ecsite.common.id.IdGenerator;
 import com.ecsite.common.model.id.AssetId;
 import com.ecsite.common.model.id.ProductId;
 import com.ecsite.module.catalog.application.model.PreparedImage;
@@ -45,15 +44,10 @@ class ProductImageCommandServiceTest {
     private final ProductLoader productLoader = mock(ProductLoader.class);
 
     /**
-     * 識別子の生成（mock）
-     */
-    private final IdGenerator idGenerator = mock(IdGenerator.class);
-
-    /**
      * 商品画像のコマンドサービス
      */
     private final ProductImageCommandService service =
-            new ProductImageCommandService(productRepository, mediaDirectory, productLoader, idGenerator);
+            new ProductImageCommandService(productRepository, mediaDirectory, productLoader);
 
     // ============================== テスト ==============================
 
@@ -67,7 +61,6 @@ class ProductImageCommandServiceTest {
         var product = mock(Product.class);
         when(product.images()).thenReturn(List.of(existing));
         when(productLoader.get(productId, 2L)).thenReturn(product);
-        when(idGenerator.generate()).thenReturn(UUID.randomUUID());
 
         // 操作：同じ画像を追加する
         var imageId = service.saveAddedImage(productId, 2L, prepared);

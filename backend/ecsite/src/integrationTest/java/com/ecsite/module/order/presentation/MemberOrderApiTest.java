@@ -9,6 +9,7 @@ import com.ecsite.support.data.InventoryTestData;
 import com.ecsite.support.data.OrderTestData;
 import com.ecsite.support.data.ShippingTaxCategory;
 import com.ecsite.support.http.TestJson;
+import com.ecsite.support.persistence.SqlCounter;
 import com.ecsite.support.security.TestTokens;
 import com.jayway.jsonpath.JsonPath;
 import org.jooq.DSLContext;
@@ -31,11 +32,13 @@ import java.util.UUID;
 
 import static com.ecsite.jooq.member.Tables.MEMBER_;
 import static com.ecsite.jooq.ordering.Tables.SALES_ORDER;
+import static com.ecsite.jooq.payment.Tables.PAYMENT_;
 import static com.ecsite.support.data.OrderTestData.orderBody;
 import static com.ecsite.support.data.OrderTestData.startCheckoutRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -45,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 会員の注文の受け入れテスト
  *
- * <p>会員だけが自分の注文手続きと注文を扱えること、注文が会員に結び付くこと、自分の注文の一覧と支払待ちの注文の一覧を確認する。
+ * <p>会員だけが自分の注文手続きと注文を扱えること、注文が会員に結び付くこと、自分の注文の一覧と支払待ちの注文の一覧、支払のない注文の表示を確認する。
  * 認証の失敗の種類（期限切れ、署名の誤りなど）は {@code AuthorizationTest} が確認する。
  *
  * <p>会員の token はテストの鍵で作る（TestTokens）。テストごとにロールバックする。
@@ -78,6 +81,11 @@ class MemberOrderApiTest {
      */
     private static final String OWNER_EMAIL = "owner@example.com";
 
+    /**
+     * 支払の期限（注文日時からの時間）
+     */
+    private static final Duration PAYMENT_WINDOW = Duration.ofMinutes(30);
+
     // ============================== Bean ==============================
 
     @Autowired
@@ -88,6 +96,9 @@ class MemberOrderApiTest {
 
     @Autowired
     MutableClock clock;
+
+    @Autowired
+    SqlCounter sqlCounter;
 
     @Autowired
     StockItemRepository stockItemRepository;
@@ -300,6 +311,20 @@ class MemberOrderApiTest {
         }
 
         @Test
+        @DisplayName("支払のない注文の表示には、支払の期限がない")
+        void omitsPaymentDeadlineWhenNoPayment() throws Exception {
+            // 準備：支払のない支払待ちの注文
+            var orderId = placeOrderWithoutPayment(owner);
+
+            // 操作と確認：200 で注文を返し、支払の期限はない
+            mockMvc.perform(get(STORE + "/orders/" + orderId).with(owner.bearer()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.orderNumber").isNotEmpty())
+                    .andExpect(jsonPath("$.status").value("PENDING_PAYMENT"))
+                    .andExpect(jsonPath("$.paymentDeadline").doesNotExist());
+        }
+
+        @Test
         @DisplayName("AC-131 token がなければ、注文を参照できない（401）")
         void requiresToken() throws Exception {
             // 準備：持ち主が注文する
@@ -403,6 +428,42 @@ class MemberOrderApiTest {
         }
 
         @Test
+        @DisplayName("一覧の支払の期限は、支払待ちの注文にだけ返す")
+        void showsPaymentDeadlineOnlyWhilePending() throws Exception {
+            // 準備：持ち主の受付の注文と、後から注文した支払待ちの注文
+            clock.setInstant(NOW.plus(Duration.ofHours(1)));
+            acceptedOrder(owner);
+            clock.setInstant(NOW.plus(Duration.ofHours(2)));
+            placeOrder(owner);
+
+            // 操作：自分の注文の一覧を取得する
+            var list = mockMvc.perform(get(STORE + "/me/orders").with(owner.bearer()));
+
+            // 確認：支払待ちの行だけに、注文日時から支払の期限までの時間を加えた期限がある
+            list.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0].status").value("PENDING_PAYMENT"))
+                    .andExpect(jsonPath("$.items[0].paymentDeadline")
+                            .value(NOW.plus(Duration.ofHours(2)).plus(PAYMENT_WINDOW).toString()))
+                    .andExpect(jsonPath("$.items[1].status").value("ACCEPTED"))
+                    .andExpect(jsonPath("$.items[1].paymentDeadline").value(nullValue()));
+        }
+
+        @Test
+        @DisplayName("支払のない注文の一覧の行には、支払の期限がない")
+        void omitsPaymentDeadlineInListWhenNoPayment() throws Exception {
+            // 準備：支払のない支払待ちの注文
+            var orderId = placeOrderWithoutPayment(owner);
+
+            // 操作と確認：200 で注文の行を返し、支払の期限はない
+            mockMvc.perform(get(STORE + "/me/orders").with(owner.bearer()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0].id").value(orderId.toString()))
+                    .andExpect(jsonPath("$.items[0].orderNumber").isNotEmpty())
+                    .andExpect(jsonPath("$.items[0].status").value("PENDING_PAYMENT"))
+                    .andExpect(jsonPath("$.items[0].paymentDeadline").value(nullValue()));
+        }
+
+        @Test
         @DisplayName("AC-129 注文のない会員は空の一覧")
         void emptyForMemberWithoutOrders() throws Exception {
             // 準備：持ち主だけが注文する
@@ -493,6 +554,23 @@ class MemberOrderApiTest {
         }
 
         @Test
+        @DisplayName("支払待ちの注文の一覧の SQL の実行回数は、注文の件数によらない")
+        void queryCountDoesNotDependOnOrderCount() throws Throwable {
+            // 準備：持ち主の支払待ちの注文を 1 件にする
+            var first = placeOrder(owner);
+
+            // 操作：1 件のときの一覧を取得し、2 件を加えて 3 件のときの一覧を取得する
+            var countForOne = sqlCounter.count(() -> assertPendingCount(1));
+            var second = placeOrder(owner, startAcknowledging(owner, first));
+            placeOrder(owner, startAcknowledging(owner, first, second));
+            var countForThree = sqlCounter.count(() -> assertPendingCount(3));
+
+            // 確認：SQL の実行回数が同じ
+            assertThat(countForOne).isPositive();
+            assertThat(countForThree).isEqualTo(countForOne);
+        }
+
+        @Test
         @DisplayName("AC-406-4 支払待ちの注文がない会員は空の一覧")
         void emptyWithoutPendingOrders() throws Exception {
             // 準備：持ち主だけが注文する
@@ -524,6 +602,17 @@ class MemberOrderApiTest {
     private void assertOrderStatus(UUID orderId, String status) throws Exception {
         mockMvc.perform(get(STORE + "/orders/" + orderId).with(owner.bearer()))
                 .andExpect(jsonPath("$.status").value(status));
+    }
+
+    /**
+     * 持ち主の支払待ちの一覧を取得し、件数を確認する。
+     *
+     * @param size 期待する件数
+     */
+    private void assertPendingCount(int size) throws Exception {
+        mockMvc.perform(get(STORE + "/me/orders/pending").with(owner.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items", hasSize(size)));
     }
 
     /**
@@ -587,6 +676,18 @@ class MemberOrderApiTest {
     private UUID acceptedOrder(TestTokens.Builder member) throws Exception {
         var orderId = placeOrder(member);
         OrderPayments.accept(applicationContext, orderId);
+        return orderId;
+    }
+
+    /**
+     * 会員として注文し、支払の行を消して、決済の機能を入れる前の注文にする。
+     *
+     * @param member 会員
+     * @return 注文 ID
+     */
+    private UUID placeOrderWithoutPayment(TestTokens.Builder member) throws Exception {
+        var orderId = placeOrder(member);
+        assertThat(dsl.deleteFrom(PAYMENT_).where(PAYMENT_.ORDER_ID.eq(orderId)).execute()).isOne();
         return orderId;
     }
 

@@ -85,4 +85,14 @@ class MockFlagOffAccessTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(content().string(""));
     }
+
+    @Test
+    @DisplayName("DC-698-21 本文のない Stripe の通知には、本文のない 400 を返す")
+    void rejectsStripeWebhookWithoutBody() throws Exception {
+        // 操作と確認：署名のヘッダーを付けて本文なしで送ると、本文のない 400 が返る
+        mockMvc.perform(post("/api/webhooks/stripe").contentType(MediaType.APPLICATION_JSON)
+                        .header("Stripe-Signature", "t=1,v1=dummy"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(""));
+    }
 }

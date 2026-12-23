@@ -416,7 +416,7 @@ class PaymentExpiryJobTest {
         @DisplayName("AC-154 期限切れの確認の間隔の既定は 5 分以内")
         void runsWithinFiveMinutes() throws Exception {
             // 準備：ジョブのスケジュールの設定
-            var scheduled = PaymentExpiryJob.class.getMethod("expire").getAnnotation(Scheduled.class);
+            var scheduled = PaymentExpiryJob.class.getDeclaredMethod("expire").getAnnotation(Scheduled.class);
 
             // 操作：設定の値を解決する
             var interval = Duration.parse(String.valueOf(beanFactory.getBeanExpressionResolver().evaluate(

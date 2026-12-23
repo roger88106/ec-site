@@ -84,7 +84,6 @@ record ProductImages(List<ProductImage> list) {
      *
      * @param image 加える画像
      * @return 加えた一覧
-     * @throws IllegalArgumentException 画像の数が上限を超える
      */
     ProductImages add(ProductImage image) {
         var added = new ArrayList<>(list);

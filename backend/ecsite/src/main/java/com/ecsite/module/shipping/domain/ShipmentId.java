@@ -11,6 +11,16 @@ import java.util.UUID;
  * @param value 識別子の値
  */
 public record ShipmentId(@NonNull UUID value) implements EntityId {
+
+    /**
+     * 新しい出荷の識別子を作る。
+     *
+     * @return 出荷の識別子
+     */
+    public static ShipmentId newId() {
+        return new ShipmentId(UUID.randomUUID());
+    }
+
     /**
      * 識別子の値を UUID の文字列で返す。
      *

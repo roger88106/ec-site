@@ -2,10 +2,7 @@ package com.ecsite.module.order.api;
 
 import com.ecsite.common.conversion.EnumConversion;
 import com.ecsite.common.model.id.OrderId;
-import com.ecsite.module.order.api.model.Amounts;
-import com.ecsite.module.order.api.model.AxisValue;
 import com.ecsite.module.order.api.model.OrderSnapshot;
-import com.ecsite.module.order.api.model.TaxAmount;
 import com.ecsite.module.order.application.OrderReportQueryService;
 import com.ecsite.module.order.application.model.view.OrderReportView;
 import com.ecsite.module.order.domain.order.Order;
@@ -74,22 +71,9 @@ public class OrderApi {
                 view.shippingAddress().area().prefectureCode(),
                 buyer.age(),
                 buyer.gender() == null ? null : toGender(buyer.gender()),
-                toAmounts(view.amounts()),
+                OrderApiConversions.toAmounts(view.amounts()),
                 view.shippingTax(),
                 view.lines().stream().map(OrderApi::toLine).toList());
-    }
-
-    /**
-     * 金額の内訳を公開の型にする。
-     */
-    private static Amounts toAmounts(com.ecsite.module.order.domain.quote.Amounts amounts) {
-        return new Amounts(
-                amounts.itemsTotal(),
-                amounts.shippingFee(),
-                amounts.total(),
-                amounts.taxes().stream()
-                        .map(tax -> new TaxAmount(tax.ratePercent(), tax.taxableAmount(), tax.taxAmount()))
-                        .toList());
     }
 
     /**
@@ -102,7 +86,7 @@ public class OrderApi {
                 line.productCode(),
                 line.variantCode(),
                 line.productName(),
-                line.axisValues().stream().map(axis -> new AxisValue(axis.name(), axis.value())).toList(),
+                line.axisValues().stream().map(OrderApiConversions::toAxisValue).toList(),
                 line.quantity(),
                 line.ratePercent(),
                 line.unitPriceExclTax(),

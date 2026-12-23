@@ -1,8 +1,8 @@
 package com.ecsite.module.inventory.infrastructure.persistence;
 
-import com.ecsite.common.id.IdGenerator;
 import com.ecsite.common.model.id.ReservationHolderId;
 import com.ecsite.common.model.id.VariantId;
+import com.ecsite.common.persistence.EntityIds;
 import com.ecsite.module.inventory.domain.stock.LockedStock;
 import com.ecsite.module.inventory.domain.stock.port.StockReservationRepository;
 import com.ecsite.module.inventory.domain.stock.vo.StockItemId;
@@ -33,11 +33,6 @@ class JooqStockReservationRepository implements StockReservationRepository {
     private final DSLContext dsl;
 
     /**
-     * 識別子の生成
-     */
-    private final IdGenerator idGenerator;
-
-    /**
      * バリアントの在庫を、バリアント ID の順に行ロックして読み込む。
      *
      * @param variantIds バリアント ID
@@ -47,7 +42,7 @@ class JooqStockReservationRepository implements StockReservationRepository {
     public List<LockedStock> lockStocks(Collection<VariantId> variantIds) {
         return dsl.select(STOCK_ITEM.ID, STOCK_ITEM.VARIANT_ID, STOCK_ITEM.QUANTITY)
                 .from(STOCK_ITEM)
-                .where(STOCK_ITEM.VARIANT_ID.in(variantIds.stream().map(VariantId::value).toList()))
+                .where(STOCK_ITEM.VARIANT_ID.in(EntityIds.toUuids(variantIds)))
                 .orderBy(STOCK_ITEM.VARIANT_ID)
                 .forUpdate()
                 .fetch(record -> new LockedStock(new StockItemId(record.get(STOCK_ITEM.ID)),
@@ -68,7 +63,7 @@ class JooqStockReservationRepository implements StockReservationRepository {
         var total = DSL.sum(STOCK_RESERVATION.QUANTITY).cast(Integer.class);
         return dsl.select(STOCK_RESERVATION.STOCK_ITEM_ID, total)
                 .from(STOCK_RESERVATION)
-                .where(STOCK_RESERVATION.STOCK_ITEM_ID.in(stockItemIds.stream().map(StockItemId::value).toList()))
+                .where(STOCK_RESERVATION.STOCK_ITEM_ID.in(EntityIds.toUuids(stockItemIds)))
                 .and(ActiveReservations.condition(excludedHolderId, now))
                 .groupBy(STOCK_RESERVATION.STOCK_ITEM_ID)
                 .fetchMap(record -> new StockItemId(record.get(STOCK_RESERVATION.STOCK_ITEM_ID)), record -> record.get(total));
@@ -88,7 +83,7 @@ class JooqStockReservationRepository implements StockReservationRepository {
                 STOCK_RESERVATION.ID, STOCK_RESERVATION.HOLDER_ID, STOCK_RESERVATION.STOCK_ITEM_ID,
                 STOCK_RESERVATION.QUANTITY, STOCK_RESERVATION.EXPIRES_AT, STOCK_RESERVATION.CREATED_AT);
         for (var entry : quantitiesByStockItem.entrySet()) {
-            insert = insert.values(idGenerator.generate(), holderId.value(), entry.getKey().value(), entry.getValue(), expiresAt, now);
+            insert = insert.values(UUID.randomUUID(), holderId.value(), entry.getKey().value(), entry.getValue(), expiresAt, now);
         }
         if (!quantitiesByStockItem.isEmpty()) {
             insert.execute();
@@ -115,7 +110,7 @@ class JooqStockReservationRepository implements StockReservationRepository {
         if (holderIds.isEmpty()) {
             return;
         }
-        var ids = holderIds.stream().map(ReservationHolderId::value).toList();
+        var ids = EntityIds.toUuids(holderIds);
         dsl.deleteFrom(STOCK_RESERVATION).where(STOCK_RESERVATION.HOLDER_ID.in(ids)).execute();
     }
 
@@ -134,6 +129,7 @@ class JooqStockReservationRepository implements StockReservationRepository {
         var targets = DSL.name("targets").fields("id").asMaterialized(DSL.select(STOCK_RESERVATION.ID)
                 .from(STOCK_RESERVATION)
                 .where(STOCK_RESERVATION.EXPIRES_AT.lt(expiredBefore))
+                .orderBy(STOCK_RESERVATION.EXPIRES_AT, STOCK_RESERVATION.ID)
                 .limit(limit)
                 .forUpdate()
                 .skipLocked());

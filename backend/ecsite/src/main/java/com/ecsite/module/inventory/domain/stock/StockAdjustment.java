@@ -170,7 +170,6 @@ public final class StockAdjustment {
      * @param now         現在時刻
      * @return 在庫調整
      * @throws BusinessException        増減量が 0（{@code INVALID_STOCK_DELTA}）
-     * @throws IllegalArgumentException 理由が注文に由来しない。理由が注文で増減量が正、または注文のキャンセルで増減量が負
      */
     public static StockAdjustment forOrder(StockAdjustmentId id, int delta, StockAdjustmentReason reason, OrderId orderId,
                                            String orderNumber, Instant now) {

@@ -28,7 +28,7 @@ class CatalogApiDirectory implements CatalogDirectory {
     private final CatalogApi catalogApi;
 
     /**
-     * バリアントの情報を、商品カタログの API から取って変換する。
+     * {@inheritDoc}
      */
     @Override
     public Map<VariantId, VariantInfo> findVariants(Collection<VariantId> variantIds) {

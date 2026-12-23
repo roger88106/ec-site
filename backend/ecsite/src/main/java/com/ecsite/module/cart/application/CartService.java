@@ -2,7 +2,6 @@ package com.ecsite.module.cart.application;
 
 import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.error.exception.BusinessException;
-import com.ecsite.common.id.IdGenerator;
 import com.ecsite.common.model.id.CartId;
 import com.ecsite.common.model.id.MemberId;
 import com.ecsite.common.model.id.VariantId;
@@ -61,11 +60,6 @@ public class CartService {
     private final Clock clock;
 
     /**
-     * 識別子の生成
-     */
-    private final IdGenerator idGenerator;
-
-    /**
      * 期限が指定した時刻より前に切れたカートを、品目と共に、件数の上限まで消す。
      *
      * @param expiredBefore この時刻より前に期限が切れたカートを消す
@@ -84,7 +78,7 @@ public class CartService {
      */
     @Transactional
     public CartId createCart() {
-        var cart = Cart.create(new CartId(idGenerator.generate()), clock.instant());
+        var cart = Cart.create(CartId.newId(), clock.instant());
         cartRepository.create(cart);
         return cart.id();
     }
@@ -224,7 +218,7 @@ public class CartService {
             return existing.get();
         }
         // カートの作成 ※同じ会員の初回のリクエストが同時に来ても、会員ごとの一意制約で 1 つだけ作られ、全てがそのカートの ID を受け取る
-        return cartRepository.createForMemberOrGetId(Cart.createForMember(new CartId(idGenerator.generate()), memberId, clock.instant()));
+        return cartRepository.createForMemberOrGetId(Cart.createForMember(CartId.newId(), memberId, clock.instant()));
     }
 
     /**

@@ -1,6 +1,5 @@
 package com.ecsite.module.payment.application;
 
-import com.ecsite.common.id.IdGenerator;
 import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.payment.application.model.Authorization;
@@ -51,11 +50,6 @@ public class PaymentCommandService implements PaymentNotificationReceiver {
     private final Clock clock;
 
     /**
-     * 識別子の生成
-     */
-    private final IdGenerator idGenerator;
-
-    /**
      * 注文の支払を未払いで作る。
      *
      * <p>同じ注文の支払がすでにあれば何もしない。呼んだ側のトランザクションに加わる（トランザクションの外から呼ぶと例外）。
@@ -66,7 +60,7 @@ public class PaymentCommandService implements PaymentNotificationReceiver {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void create(OrderId orderId, Money amount, Instant orderedAt) {
-        var payment = Payment.create(new PaymentId(idGenerator.generate()), orderId, amount, orderedAt.plus(properties.deadline()));
+        var payment = Payment.create(PaymentId.newId(), orderId, amount, orderedAt.plus(properties.deadline()));
         paymentRepository.insertIfAbsent(payment);
     }
 
@@ -231,7 +225,7 @@ public class PaymentCommandService implements PaymentNotificationReceiver {
     }
 
     /**
-     * 売上確定が与信の期限切れで断られたことを反映する。
+     * 売上確定の拒否か照合で分かった、与信の期限切れを反映する。
      *
      * @param paymentId 支払 ID
      */

@@ -1,9 +1,9 @@
 package com.ecsite.module.order.infrastructure.persistence;
 
 import com.ecsite.common.error.CommonErrorCode;
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.error.exception.BusinessException;
 import com.ecsite.common.model.base.DomainEvents;
-import com.ecsite.common.model.base.RestoreGuard;
 import com.ecsite.common.model.id.MemberId;
 import com.ecsite.common.model.id.OperatorId;
 import com.ecsite.common.model.id.OrderId;
@@ -33,7 +33,10 @@ import com.ecsite.module.order.domain.quote.AxisValue;
 import com.ecsite.module.order.domain.quote.TaxAmount;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
+import org.jooq.Field;
 import org.jooq.JSONB;
+import org.jooq.Records;
+import org.jooq.Result;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Repository;
@@ -49,6 +52,8 @@ import java.util.UUID;
 import static com.ecsite.jooq.ordering.Tables.SALES_ORDER;
 import static com.ecsite.jooq.ordering.Tables.SALES_ORDER_LINE;
 import static com.ecsite.jooq.ordering.Tables.SALES_ORDER_TAX;
+import static org.jooq.impl.DSL.multiset;
+import static org.jooq.impl.DSL.selectFrom;
 
 /**
  * 注文のリポジトリ
@@ -62,7 +67,7 @@ class JooqOrderRepository implements OrderRepository {
     /**
      * 集約の名前
      *
-     * <p>戻すときの失敗のメッセージに書く。
+     * <p>復元に失敗したときのメッセージに書く。
      */
     private static final String AGGREGATE_NAME = "order";
 
@@ -91,6 +96,26 @@ class JooqOrderRepository implements OrderRepository {
      * 時計（作成・更新日時）
      */
     private final Clock clock;
+
+// ============================== 取得列と変換 ==============================
+
+    /**
+     * 注文の行と一緒に読む、明細の行（行番号の順）
+     */
+    private static final Field<Result<SalesOrderLineRecord>> LINES_OF_ORDER = multiset(
+            selectFrom(SALES_ORDER_LINE)
+                    .where(SALES_ORDER_LINE.ORDER_ID.eq(SALES_ORDER.ID))
+                    .orderBy(SALES_ORDER_LINE.LINE_NO));
+
+    /**
+     * 注文の行と一緒に読む、税率ごとの消費税額の行（税率の高い順）
+     */
+    private static final Field<Result<SalesOrderTaxRecord>> TAXES_OF_ORDER = multiset(
+            selectFrom(SALES_ORDER_TAX)
+                    .where(SALES_ORDER_TAX.ORDER_ID.eq(SALES_ORDER.ID))
+                    .orderBy(SALES_ORDER_TAX.RATE_PERCENT.desc()));
+
+// ============================== 保存処理 ==============================
 
     /**
      * 注文を保存する。
@@ -176,6 +201,8 @@ class JooqOrderRepository implements OrderRepository {
         DomainEvents.publish(eventPublisher, order);
     }
 
+// ============================== 検索処理 ==============================
+
     /**
      * 注文を行ロックして取得する。
      *
@@ -233,6 +260,19 @@ class JooqOrderRepository implements OrderRepository {
                 .where(SALES_ORDER.MEMBER_ID.eq(memberId.value()), SALES_ORDER.STATUS.eq(OrderStatus.PENDING_PAYMENT.name()))
                 .orderBy(SALES_ORDER.ORDERED_AT.desc(), SALES_ORDER.ID)
                 .fetch(SALES_ORDER.ID).stream().map(OrderId::new).toList();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<Order> findPendingByMemberId(MemberId memberId) {
+        // 注文ごとに SQL を実行しないように、明細と税額の行も一緒に読む
+        return dsl.select(SALES_ORDER, LINES_OF_ORDER, TAXES_OF_ORDER)
+                .from(SALES_ORDER)
+                .where(SALES_ORDER.MEMBER_ID.eq(memberId.value()), SALES_ORDER.STATUS.eq(OrderStatus.PENDING_PAYMENT.name()))
+                .orderBy(SALES_ORDER.ORDERED_AT.desc(), SALES_ORDER.ID)
+                .fetch(Records.mapping(this::restoreWith));
     }
 
     /**
@@ -340,6 +380,14 @@ class JooqOrderRepository implements OrderRepository {
                 .where(SALES_ORDER_TAX.ORDER_ID.eq(record.getId()))
                 .orderBy(SALES_ORDER_TAX.RATE_PERCENT.desc())
                 .fetch();
+        return restoreWith(record, lineRecords, taxRecords);
+    }
+
+    /**
+     * 読み終えた注文・明細・税率ごとの消費税額の行から、注文を再構築する。
+     */
+    private Order restoreWith(SalesOrderRecord record, Result<SalesOrderLineRecord> lineRecords,
+                              Result<SalesOrderTaxRecord> taxRecords) {
         // 集約の全体を、集約を戻す共通の補助の中で作る（不変条件の違反と、例外のメッセージに DB の値が入る変換を、復元の失敗にする）
         return RestoreGuard.restore(AGGREGATE_NAME, () -> {
             var area = new AddressArea(record.getPrefectureCode(), record.getPrefectureName(), record.getMunicipalityCode(),

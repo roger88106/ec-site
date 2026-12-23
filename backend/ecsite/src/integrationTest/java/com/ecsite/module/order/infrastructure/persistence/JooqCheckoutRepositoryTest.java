@@ -141,7 +141,7 @@ class JooqCheckoutRepositoryTest {
     class DeleteExpired {
 
         @Test
-        @DisplayName("期限が指定した時刻より前の注文手続きだけを消す。ちょうどの時刻のものは残る")
+        @DisplayName("期限が指定した時刻より前の注文手続きだけを削除する。ちょうどの時刻のものは残る")
         void deletesOnlyCheckoutsExpiredBefore() {
             // 準備：期限が、指定する時刻の前、ちょうど、後の 3 つ
             var expired = checkout(new CartId(UUID.randomUUID()), OLD_STARTED_AT);
@@ -151,10 +151,10 @@ class JooqCheckoutRepositoryTest {
             repository.insert(onBoundary);
             repository.insert(alive);
 
-            // 操作：ちょうどの注文手続きの期限を指定して消す
+            // 操作：ちょうどの注文手続きの期限を指定して削除する
             var deleted = repository.deleteExpiredBefore(onBoundary.expiresAt(), 10);
 
-            // 確認：前の 1 つだけが消え、ちょうどと後は残る
+            // 確認：前の 1 つだけが削除され、ちょうどと後は残る
             assertThat(deleted).isEqualTo(1);
             assertThat(repository.findById(expired.id())).isEmpty();
             assertThat(repository.findById(onBoundary.id())).isPresent();
@@ -162,7 +162,7 @@ class JooqCheckoutRepositoryTest {
         }
 
         @Test
-        @DisplayName("期限切れの注文手続きは、件数の上限までしか消さない")
+        @DisplayName("期限切れの注文手続きは、件数の上限までしか削除しない")
         void deletesUpToLimit() {
             // 準備：期限切れの 3 つ
             for (int i = 0; i < 3; i++) {
@@ -170,14 +170,34 @@ class JooqCheckoutRepositoryTest {
             }
             var cutoff = OLD_STARTED_AT.plus(TTL).plusSeconds(10);
 
-            // 操作と確認：上限 2 件で消すと、2 件、1 件、0 件の順に消える
+            // 操作と確認：上限 2 件で削除すると、2 件、1 件、0 件の順に削除される
             assertThat(repository.deleteExpiredBefore(cutoff, 2)).isEqualTo(2);
             assertThat(repository.deleteExpiredBefore(cutoff, 2)).isEqualTo(1);
             assertThat(repository.deleteExpiredBefore(cutoff, 2)).isZero();
         }
 
         @Test
-        @DisplayName("選ぶ行を再評価する計画でも、期限切れの注文手続きは、件数の上限までしか消さない")
+        @DisplayName("件数の上限まで削除するときは、期限の古い注文手続きから削除する")
+        void deletesOldestFirst() {
+            // 準備：期限切れの 3 つを、期限の新しい順に保存する
+            var newest = checkout(new CartId(UUID.randomUUID()), OLD_STARTED_AT.plusSeconds(2));
+            var middle = checkout(new CartId(UUID.randomUUID()), OLD_STARTED_AT.plusSeconds(1));
+            var oldest = checkout(new CartId(UUID.randomUUID()), OLD_STARTED_AT);
+            repository.insert(newest);
+            repository.insert(middle);
+            repository.insert(oldest);
+
+            // 操作：上限 1 件で削除する
+            repository.deleteExpiredBefore(OLD_STARTED_AT.plus(TTL).plusSeconds(10), 1);
+
+            // 確認：期限の最も古い 1 つだけが削除される
+            assertThat(repository.findById(oldest.id())).isEmpty();
+            assertThat(repository.findById(middle.id())).isPresent();
+            assertThat(repository.findById(newest.id())).isPresent();
+        }
+
+        @Test
+        @DisplayName("選ぶ行を再評価する計画でも、期限切れの注文手続きは、件数の上限までしか削除しない")
         void deletesUpToLimitEvenIfSubqueryIsRescanned() {
             // 準備：期限切れの 3 つと、選ぶ行を外側の行ごとに再評価する計画
             for (int i = 0; i < 3; i++) {
@@ -186,7 +206,7 @@ class JooqCheckoutRepositoryTest {
             var cutoff = OLD_STARTED_AT.plus(TTL).plusSeconds(10);
             QueryPlans.forceSubqueryRescan(dsl);
 
-            // 操作と確認：上限 2 件で消すと、2 件だけ消える
+            // 操作と確認：上限 2 件で削除すると、2 件だけ削除される
             assertThat(repository.deleteExpiredBefore(cutoff, 2)).isEqualTo(2);
         }
     }

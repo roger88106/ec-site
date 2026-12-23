@@ -1,7 +1,7 @@
 package com.ecsite.module.catalog.domain.product;
 
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.error.exception.BusinessException;
-import com.ecsite.common.model.base.RestoreGuard;
 import com.ecsite.common.model.id.CategoryId;
 import com.ecsite.common.model.id.ProductId;
 import com.ecsite.common.model.id.TaxCategoryId;

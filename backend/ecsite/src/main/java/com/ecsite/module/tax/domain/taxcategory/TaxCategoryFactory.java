@@ -1,7 +1,7 @@
 package com.ecsite.module.tax.domain.taxcategory;
 
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.error.exception.BusinessException;
-import com.ecsite.common.model.base.RestoreGuard;
 import com.ecsite.common.model.id.TaxCategoryId;
 import org.jmolecules.ddd.annotation.Factory;
 

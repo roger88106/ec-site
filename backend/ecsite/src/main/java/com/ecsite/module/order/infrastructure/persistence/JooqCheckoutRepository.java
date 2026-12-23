@@ -1,6 +1,6 @@
 package com.ecsite.module.order.infrastructure.persistence;
 
-import com.ecsite.common.model.base.RestoreGuard;
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.model.id.CartId;
 import com.ecsite.common.model.id.MemberId;
 import com.ecsite.common.model.id.OrderId;

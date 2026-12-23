@@ -1,7 +1,7 @@
 package com.ecsite.module.shipping.infrastructure.persistence;
 
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.error.exception.BusinessException;
-import com.ecsite.common.model.base.RestoreGuard;
 import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.persistence.ConstraintViolationTranslator;
 import com.ecsite.jooq.shipping.tables.records.ShipmentRecord;

@@ -1,6 +1,5 @@
-package com.ecsite.common.model.base;
+package com.ecsite.common.error;
 
-import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.error.exception.SystemException;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;

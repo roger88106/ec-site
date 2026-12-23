@@ -1,8 +1,8 @@
 package com.ecsite.module.tax.infrastructure.persistence;
 
 import com.ecsite.common.error.CommonErrorCode;
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.error.exception.BusinessException;
-import com.ecsite.common.model.base.RestoreGuard;
 import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.common.persistence.ConstraintViolationTranslator;
 import com.ecsite.jooq.tax.Keys;

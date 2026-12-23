@@ -1,6 +1,5 @@
-package com.ecsite.common.model.base;
+package com.ecsite.common.error;
 
-import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.error.exception.SystemException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;

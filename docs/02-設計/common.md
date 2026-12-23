@@ -18,7 +18,6 @@
 |------------|----------|
 | `common/error/` | エラーの定義の基底、Problem Details への変換（`exception/`、`handler/`）、DB の値を復元できないときの例外の変換 |
 | `common/message/` | メッセージのコードとパラメータから日本語の文を作るクラス |
-| `common/id/` | 識別子の値（UUID）を作る interface（`IdGenerator`）とその実装 |
 | `common/model/base/` | 集約とドメインイベントの基底、識別子の型の interface（`EntityId`）と、集約が登録したイベントを発行するクラス |
 | `common/model/id/` | 2 つ以上のモジュールが使う識別子の型（会員、商品、注文など） |
 | `common/model/value/` | 規則を持つ共通の値（金額、文字の項目、業務の日付、操作した運営者）。業務の日付の時間帯（日本時間）は 1 か所で決める |

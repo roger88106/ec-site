@@ -11,6 +11,16 @@ import java.util.UUID;
  * @param value 識別子の値
  */
 public record TaxRateId(@NonNull UUID value) implements EntityId {
+
+    /**
+     * 新しい税率の識別子を作る。
+     *
+     * @return 税率の識別子
+     */
+    public static TaxRateId newId() {
+        return new TaxRateId(UUID.randomUUID());
+    }
+
     /**
      * 識別子の値を UUID の文字列で返す。
      *

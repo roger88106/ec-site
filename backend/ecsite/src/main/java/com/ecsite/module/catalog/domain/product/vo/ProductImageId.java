@@ -11,6 +11,16 @@ import java.util.UUID;
  * @param value 識別子の値
  */
 public record ProductImageId(@NonNull UUID value) implements EntityId {
+
+    /**
+     * 新しい商品の画像の識別子を作る。
+     *
+     * @return 商品の画像の識別子
+     */
+    public static ProductImageId newId() {
+        return new ProductImageId(UUID.randomUUID());
+    }
+
     /**
      * 識別子の値を UUID の文字列で返す。
      *

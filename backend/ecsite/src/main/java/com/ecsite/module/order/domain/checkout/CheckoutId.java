@@ -11,6 +11,16 @@ import java.util.UUID;
  * @param value 識別子の値
  */
 public record CheckoutId(@NonNull UUID value) implements EntityId {
+
+    /**
+     * 新しい注文手続きの識別子を作る。
+     *
+     * @return 注文手続きの識別子
+     */
+    public static CheckoutId newId() {
+        return new CheckoutId(UUID.randomUUID());
+    }
+
     /**
      * 識別子の値を UUID の文字列で返す。
      *

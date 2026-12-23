@@ -11,6 +11,16 @@ import java.util.UUID;
  * @param value 識別子の値
  */
 public record CategoryId(@NonNull UUID value) implements EntityId {
+
+    /**
+     * 新しいカテゴリーの識別子を作る。
+     *
+     * @return カテゴリーの識別子
+     */
+    public static CategoryId newId() {
+        return new CategoryId(UUID.randomUUID());
+    }
+
     /**
      * 識別子の値を UUID の文字列で返す。
      *

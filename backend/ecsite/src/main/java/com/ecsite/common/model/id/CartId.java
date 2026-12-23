@@ -11,6 +11,16 @@ import java.util.UUID;
  * @param value 識別子の値
  */
 public record CartId(@NonNull UUID value) implements EntityId {
+
+    /**
+     * 新しいカートの識別子を作る。
+     *
+     * @return カートの識別子
+     */
+    public static CartId newId() {
+        return new CartId(UUID.randomUUID());
+    }
+
     /**
      * 識別子の値を UUID の文字列で返す。
      *

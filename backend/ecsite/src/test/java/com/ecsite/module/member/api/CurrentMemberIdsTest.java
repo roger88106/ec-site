@@ -24,7 +24,6 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
 
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -72,7 +71,7 @@ class CurrentMemberIdsTest {
      */
     private final CurrentMemberIds currentMemberIds = new CurrentMemberIds(new CurrentMember(),
             new MemberIdResolver(new MemberQueryService(repository),
-                    new MemberCommandService(repository, Clock.systemUTC(), UUID::randomUUID),
+                    new MemberCommandService(repository, Clock.systemUTC()),
                     new MemberIdCache(new MemberIdCacheProperties(10_000, Duration.ofHours(1)))));
 
     /**

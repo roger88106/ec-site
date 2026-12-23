@@ -3,7 +3,6 @@ package com.ecsite.module.order.application.checkout;
 import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.error.exception.BusinessException;
 import com.ecsite.common.error.exception.SystemException;
-import com.ecsite.common.id.IdGenerator;
 import com.ecsite.common.model.id.OrderId;
 import com.ecsite.module.order.application.model.command.PlaceOrderCommand;
 import com.ecsite.module.order.application.model.view.PlacementResult;
@@ -90,11 +89,6 @@ public class OrderPlacementCommandService {
     private final Clock clock;
 
     /**
-     * 識別子の生成
-     */
-    private final IdGenerator idGenerator;
-
-    /**
      * 注文番号の乱数
      */
     private final RandomGenerator random;
@@ -164,7 +158,7 @@ public class OrderPlacementCommandService {
         // 注文作成 ※メールアドレスは、会員の token のもの（確認済み）を写す
         var address = ShippingAddress.of(command.name(), command.postalCode(),
                 addressArea(command.prefectureCode(), command.municipalityCode()), command.address(), command.phone());
-        var order = Order.place(new OrderId(idGenerator.generate()), unusedOrderNumber(now), checkout.id(), checkout.memberId(), now, quote,
+        var order = Order.place(OrderId.newId(), unusedOrderNumber(now), checkout.id(), checkout.memberId(), now, quote,
                 command.email(),
                 address,
                 BuyerProfile.of(command.birthdate(), command.gender(), now));

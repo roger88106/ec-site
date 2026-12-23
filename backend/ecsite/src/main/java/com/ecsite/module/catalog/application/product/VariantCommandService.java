@@ -1,7 +1,6 @@
 package com.ecsite.module.catalog.application.product;
 
 import com.ecsite.common.error.exception.BusinessException;
-import com.ecsite.common.id.IdGenerator;
 import com.ecsite.common.model.id.ProductId;
 import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.catalog.application.model.command.AddVariantCommand;
@@ -38,11 +37,6 @@ public class VariantCommandService {
     private final Clock clock;
 
     /**
-     * 識別子の生成
-     */
-    private final IdGenerator idGenerator;
-
-    /**
      * バリアントを登録する。
      *
      * @param command バリアントの登録コマンド
@@ -60,7 +54,7 @@ public class VariantCommandService {
         var product = productLoader.get(command.productId(), command.version());
 
         // バリアント登録
-        var variantId = product.addVariant(new VariantId(idGenerator.generate()), VariantCode.of(command.variantCode()),
+        var variantId = product.addVariant(VariantId.newId(), VariantCode.of(command.variantCode()),
                 command.axisValues(), clock.instant());
 
         // 商品保存 ※別の商品とのバリアント品番の重複は DB の一意制約で検出する

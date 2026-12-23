@@ -18,6 +18,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * 最後の処理に失敗した、未完了のイベントの再発行のジョブ
@@ -90,17 +92,21 @@ class EventResubmissionJob {
     // ロックを持つ時間の上限は 5 分。実行の間隔が 1 分なので、止まったインスタンスのロックが長く残らないようにする
     @SchedulerLock(name = "event-resubmission", lockAtMostFor = "PT5M")
     void resubmit() {
+        stopExhausted();
+        // 読めない行が再発行の枠を使わないように、再発行中の件数を数える前に移す
+        moveUnreadable();
+        resubmitFailed();
+        recordCounts();
+    }
+
+    /**
+     * 処理の回数が上限に達したイベントを、止めたイベントの表に移してエラーのログに出す。
+     */
+    private void stopExhausted() {
         for (var stopped : publicationRecords.moveStopped(properties.maxAttempts())) {
             log.error("処理の回数が上限に達したイベントの再発行を止めた：種類 {}、イベント ID {}、リスナー {}、処理の回数 {}",
                     stopped.eventType(), stopped.id(), stopped.listenerId(), stopped.completionAttempts());
         }
-        // 読めない行が再発行の枠を使わないように、再発行中の件数を数える前に移す
-        moveUnreadable();
-        resubmitTargets();
-        // 2 つの件数を 1 つの文で数え、同じ時点の値にする（文を分けると、2 つの文の間に復旧で行が戻ったとき、
-        // その行が両方の件数に入り、未完了の件数が多くなる）
-        var counts = publicationRecords.countIncompleteAndStopped();
-        publicationMetrics.record(counts.incompleteNotStopped() + counts.stopped(), counts.stopped());
     }
 
     /**
@@ -134,9 +140,9 @@ class EventResubmissionJob {
     }
 
     /**
-     * 再発行するイベントを選び、Spring Modulith に再発行させる。
+     * 最後の処理に失敗したイベントを、再発行中の件数の残りの枠まで再発行する。
      */
-    private void resubmitTargets() {
+    private void resubmitFailed() {
         // 件数に上限を置く。リスナーのスレッドプールのキューの上限（1000）を超えて渡すと、キューが拒否し、
         // そのイベントは処理されないまま、処理の回数だけが増える（Spring Modulith は、再発行の記録（回数を 1 増やす）を
         // 先に書いてから、リスナーを呼ぶため）。上限は再発行中（RESUBMITTED）の件数と合わせ、
@@ -147,6 +153,22 @@ class EventResubmissionJob {
             log.info("再発行中の件数が上限に達しているので、再発行しない：上限 {}、再発行中 {}", BATCH_SIZE, resubmitted);
             return;
         }
+        var targets = findTargets(remaining);
+        if (targets.isEmpty()) {
+            log.debug("再発行するイベントがない");
+            return;
+        }
+        log.debug("未完了のイベントを {} 件再発行する", targets.size());
+        resubmitOnly(targets);
+    }
+
+    /**
+     * 再発行するイベントの記録の ID を、件数の上限まで選ぶ。
+     *
+     * @param remaining 選ぶ件数の上限
+     * @return 再発行するイベントの記録の ID
+     */
+    private Set<UUID> findTargets(int remaining) {
         // 再発行するイベントは自前で選ぶ。Spring Modulith は失敗の行を発行の古い順に件数まで読んでから filter を掛けるので、
         // 失敗し続ける古い行が上限以上あると、新しい行が読まれない。そこで最後の試行の古い順に選ぶ。条件：
         // - 最後の処理に失敗した。処理中のものは、リスナーの処理が続いていることがあるので選ばない。
@@ -156,13 +178,16 @@ class EventResubmissionJob {
         // - 最後の試行から間隔がたった（間隔のタイマーはインスタンスごとにあるので、台数のぶんだけ回数が速く増えないように）
         // - 回数が上限より少ない
         var now = clock.instant();
-        var targets = new HashSet<>(publicationRecords.findResubmissionTargets(
+        return new HashSet<>(publicationRecords.findResubmissionTargets(
                 now.minus(properties.minAge()), now.minus(properties.interval()), properties.maxAttempts(), remaining));
-        if (targets.isEmpty()) {
-            log.debug("再発行するイベントがない");
-            return;
-        }
-        log.debug("未完了のイベントを {} 件再発行する", targets.size());
+    }
+
+    /**
+     * 選んだイベントだけを、Spring Modulith に再発行させる。
+     *
+     * @param targets 再発行するイベントの記録の ID
+     */
+    private void resubmitOnly(Set<UUID> targets) {
         // 件数は自前で絞ったので、Spring Modulith には上限なしで渡し、選んだ ID だけを通す。
         // 上限を渡すと、Spring Modulith が発行の古い順に上限まで読むので、選んだイベントが読む範囲に入らないことがある。
         // そのため、再発行の操作を呼ぶ回は、発行から下限の時間を過ぎた失敗の状態の行を全て読ませる（イベントの本文を復元するのは、filter を通したイベントだけ）。
@@ -172,6 +197,16 @@ class EventResubmissionJob {
                 .withBatchSize(Integer.MAX_VALUE)
                 .withMaxInFlight(Integer.MAX_VALUE)
                 .withFilter(publication -> targets.contains(publication.getIdentifier())));
+    }
+
+    /**
+     * 未完了のイベントと止めたイベントの件数を、メトリクスに記録する。
+     */
+    private void recordCounts() {
+        // 2 つの件数を 1 つの文で数え、同じ時点の値にする（文を分けると、2 つの文の間に復旧で行が戻ったとき、
+        // その行が両方の件数に入り、未完了の件数が多くなる）
+        var counts = publicationRecords.countIncompleteAndStopped();
+        publicationMetrics.record(counts.incompleteNotStopped() + counts.stopped(), counts.stopped());
     }
 
     /**

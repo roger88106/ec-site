@@ -53,7 +53,7 @@
 | `ECSITE_DB_LOCK_TIMEOUT`、`_STATEMENT_TIMEOUT`、`_IDLE_IN_TRANSACTION_TIMEOUT` | DB の接続のタイムアウト（ロック待ち、文の実行、トランザクション中のアイドル）。PostgreSQL の時間の形式（`5s`、`500ms`）。マイグレーションの接続には適用しない | 5s、30s、60s |
 | `ECSITE_ASYNC_EXTERNAL_SERVICE_THREADS`、`_QUEUE_CAPACITY` | 外部サービスを呼ぶリスナーのスレッドプールの、スレッドの数とキューの上限。1 以上 | 4、1000 |
 | `ECSITE_SCHEDULING_ENABLED` | 定期ジョブを自動で実行するか | true |
-| `ECSITE_SCHEDULING_EVENT_RESUBMISSION_INTERVAL`、`_MIN_AGE`、`_MAX_ATTEMPTS` | 未完了のイベントを再発行する間隔、再発行の対象にする経過時間（発行から）の下限、処理の回数（発行時の 1 回と再発行の回数）の上限。間隔と回数の上限の積は、型のクラスを読めないイベントを止めたイベントの表に移すまでの時間にもなる（[バックエンドのアーキテクチャ](../02-設計/backend-architecture.md)の「イベントの再発行」） | 1m、5m、60 |
+| `ECSITE_SCHEDULING_EVENT_RESUBMISSION_INTERVAL`、`_MIN_AGE`、`_MAX_ATTEMPTS` | 未完了のイベントを再発行する間隔、再発行の対象にする経過時間（発行から）の下限、処理の回数（発行時の 1 回と再発行の回数）の上限。間隔と回数の上限の積は、型のクラスを読めないイベントを、止めたイベントの表に移すまでの時間にもなる（[バックエンドのアーキテクチャ](../02-設計/backend-architecture.md)の「イベントの再発行」） | 1m、5m、60 |
 | `ECSITE_SCHEDULING_EVENT_CLEANUP_INTERVAL`、`_RETENTION` | 処理の済んだイベントを削除する間隔、保存期間（処理を終えた時刻から） | 1h、7d |
 | `ECSITE_INVENTORY_CLEANUP_INTERVAL`、`_RETENTION`、`_BATCH_SIZE` | 期限切れの引当を削除する間隔、保存期間（期限から）、1 回に削除する件数の上限 | 1h、1d、1000 |
 | `ECSITE_ORDER_CLEANUP_INTERVAL`、`_RETENTION`、`_BATCH_SIZE` | 期限切れの注文手続きを削除する間隔、保存期間（期限から）、1 回に削除する件数の上限 | 1h、1d、1000 |

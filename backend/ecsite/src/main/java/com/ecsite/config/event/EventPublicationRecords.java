@@ -158,11 +158,11 @@ class EventPublicationRecords implements BeanClassLoaderAware {
     }
 
     /**
-     * 未完了で、最後の試行が基準の時刻以前であるイベントの種類のうち、型のクラスを読めないものを返す。
+     * 型のクラスを読めないイベントの種類を返す。
      *
-     * <p>状態は問わない。最後の試行は、最後の再発行の時刻で、再発行したことがなければ発行の時刻。
+     * <p>調べる行の条件は、{@link #moveUnreadable} と同じ。
      *
-     * @param lastTriedBy 最後の試行の時刻の上限（最後の試行がこの時刻以前のものだけを調べる）
+     * @param lastTriedBy 最後の試行の時刻の上限
      * @return 型のクラスを読めないイベントの種類
      */
     List<String> unreadableTypes(Instant lastTriedBy) {
@@ -219,9 +219,8 @@ class EventPublicationRecords implements BeanClassLoaderAware {
      * @return 移したイベント
      */
     private List<StoppedPublication> moveToStopped(Condition condition) {
-        // 1 文で消して入れ、移した行だけを返す。2 台が同時に動いても、同じイベントを 2 回移さず、2 回ログに出さない。
-        // 削除した文が行をロックし、同時に同じ行を消そうとした別の文は、ロックが解けた後に行が消えているので、
-        // その行を返さないため（PostgreSQL の READ COMMITTED の振る舞い）
+        // 1 文で消して入れる。消す文が行をロックし、別の文は消えた行を返さないので（PostgreSQL の READ COMMITTED）、
+        // 2 台が同時に動いても、同じイベントを 2 回移さず、2 回ログに出さない
         var moved = DSL.name(MOVED).as(dsl.deleteFrom(EVENT_PUBLICATION)
                 .where(condition)
                 .returning(ID, LISTENER_ID, EVENT_TYPE, SERIALIZED_EVENT, PUBLICATION_DATE,
@@ -232,9 +231,8 @@ class EventPublicationRecords implements BeanClassLoaderAware {
                 .select(DSL.select(ID, LISTENER_ID, EVENT_TYPE, SERIALIZED_EVENT, PUBLICATION_DATE,
                                 COMPLETION_ATTEMPTS, LAST_RESUBMISSION_DATE, DSL.val(clock.instant()))
                         .from(moved))
-                // 止めたイベントの表に同じ ID の行が残っていると（復旧の手順の SQL を使わずに戻して消し忘れたときなど）、
-                // 文全体が主キーの重複で失敗し、ジョブが再発行の前に例外で止まるので、移した行の値と止めた日時で上書きする。
-                // 重複した行を捨てる（DO NOTHING）と、イベント発行記録の表から消した行の内容が失われる。上書きした行も返し、ログに出す
+                // 同じ ID の行が残っていると（手で戻して消し忘れたときなど）、主キーの重複で失敗して再発行も止まるので、上書きする。
+                // 捨てる（DO NOTHING）と、消した行の内容が失われる
                 .onConflict(ID)
                 .doUpdate()
                 .set(LISTENER_ID, DSL.excluded(LISTENER_ID))
@@ -245,8 +243,7 @@ class EventPublicationRecords implements BeanClassLoaderAware {
                 .set(LAST_RESUBMISSION_DATE, DSL.excluded(LAST_RESUBMISSION_DATE))
                 .set(STOPPED_DATE, DSL.excluded(STOPPED_DATE))
                 .returning(stopped(ID), stopped(EVENT_TYPE), stopped(LISTENER_ID), stopped(COMPLETION_ATTEMPTS))
-                // 回数の列は NULL を許し、NULL のまま int に変換すると、移した後に例外が出てログも再発行も
-                // 行われないので、NULL は 0 として読む
+                // 回数の列の NULL を int にすると、移した後に例外が出て、ログも再発行も行われないので、0 として読む
                 .fetch(row -> new StoppedPublication(row.get(stopped(ID)), row.get(stopped(EVENT_TYPE)),
                         row.get(stopped(LISTENER_ID)),
                         Objects.requireNonNullElse(row.get(stopped(COMPLETION_ATTEMPTS)), 0)));
@@ -294,12 +291,13 @@ class EventPublicationRecords implements BeanClassLoaderAware {
      *
      * <p>条件は、次を全て満たす行。
      * <ul>
-     *   <li>状態が失敗で、完了日時が空（未完了）</li>
-     *   <li>発行の時刻が publishedBefore より前</li>
-     *   <li>最後の試行（最後の再発行の時刻。なければ発行の時刻）が lastTriedBy 以前</li>
+     *   <li>状態が失敗で、完了日時が空（未完了）。処理中のものは選ばない（リスナーの処理が続いていることがある。
+     *   処理の途中でインスタンスが止まったものは、監視（{@code spring.modulith.events.staleness}）が失敗にした後で選ぶ）</li>
+     *   <li>発行の時刻が publishedBefore より前（発行の直後は、まだ処理中のことがある）</li>
+     *   <li>最後の試行（最後の再発行の時刻。なければ発行の時刻）が lastTriedBy 以前（インスタンスの台数で、回数が速く増えないようにする）</li>
      *   <li>処理の回数が maxAttempts より少ない</li>
      * </ul>
-     * 並びは、最後の試行の古い順。同じなら ID の順。limit 件まで返す。
+     * <p>並びは、最後の試行の古い順。同じなら ID の順。limit 件まで返す。
      *
      * @param publishedBefore 発行の時刻の上限（この時刻より前に発行したものだけを選ぶ）
      * @param lastTriedBy     最後の試行の時刻の上限（この時刻以前に最後に試行したものだけを選ぶ）

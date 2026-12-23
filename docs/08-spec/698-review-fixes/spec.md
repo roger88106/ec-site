@@ -308,7 +308,7 @@ pull request #688 のレビューと、注文・決済・在庫・会員の確�
   - 依存：T698-01-03
   - 範囲：`RestoreGuard`、`docs/02-設計/common.md`
   - 確認方法：説明の 1 文目を読む。文書の検査を通す
-- [ ] **T698-01-05** 外部サービスを呼ぶリスナーの注釈を決定 3 の形にし、3 つの注釈の使い分けを規則に書く（DC-698-5、DC-698-6）。
+- [x] **T698-01-05** 外部サービスを呼ぶリスナーの注釈を決定 3 の形にし、3 つの注釈の使い分けを規則に書く（DC-698-5、DC-698-6）。
   - 依存：なし
   - 範囲：`ExternalServiceListener`、`docs/05-開発規則/backend-coding.md`
   - 確認方法：`ListenerExecutorTest` と `HandlerAndJobTest` が通る。専用のスレッドプールの指定を一時的に外すと `ListenerExecutorTest` が失敗することも確認する

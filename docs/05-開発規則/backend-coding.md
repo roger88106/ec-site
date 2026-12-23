@@ -359,6 +359,7 @@ DB の競合（PostgreSQL のデッドロック、ロック取得の失敗）は
 - 新しい識別子は、識別子の型の static メソッド `newId()` で作る（`XxxId.newId()`。「識別子の型」）。`newId()` は、本番のコードで新しく作る型だけに置く。
 - domain のクラスは `newId()` を呼ばず、識別子を引数で受け取る（時刻の `Instant` と同じ）。
 - `UUID.randomUUID()` を直接呼んでよいのは、識別子の型の `newId()`、イベント ID を作る `DomainEvent.newEventId()`、識別子の型を持たない値を作るクラス ※4 だけ。
+- `DomainEvent.newEventId()` を呼んでよいのは、イベントのクラス（`DomainEvent` を実装する型）だけ。
 - 乱数は、注入した `RandomGenerator` の Bean（`RandomConfig` が `SecureRandom` で作る）を使い、乱数の生成器を直接作る・得る呼び出しを書かない。書いてよい場所は `RandomConfig` だけである（中のラムダを含み、内部クラス・匿名クラスを含まない）。対象は次の 3 つで、呼び出しだけでなく、メソッド参照とコンストラクター参照も含む。
   - 乱数の型のコンストラクター（`new SecureRandom()`）。乱数の型は、`RandomGenerator` を実装する型で、アプリで定義した型を含む
   - 戻り値が乱数の型である、標準のライブラリのメソッド（`ThreadLocalRandom.current()`）
@@ -378,7 +379,7 @@ DB の競合（PostgreSQL のデッドロック、ロック取得の失敗）は
 
 確認方法：
 
-- `UUID.randomUUID()` を許可した場所だけで直接呼ぶこと、domain のクラスが `newId()` を呼ばないこと、乱数の生成器を直接作る・得る呼び出しがないこと：自動（ArchUnit。`IdGenerationTest`）
+- `UUID.randomUUID()` を許可した場所だけで直接呼ぶこと、`DomainEvent.newEventId()` をイベントのクラスだけで呼ぶこと、domain のクラスが `newId()` を呼ばないこと、乱数の生成器を直接作る・得る呼び出しがないこと：自動（ArchUnit。`IdGenerationTest`）
 - `newId()` を、本番のコードで新しく作る型だけに置くこと：レビュー
 - 表のクラスで `new XxxId(UUID.randomUUID())` と書かないこと（許可はクラスの単位で、検査では見つからないため）：レビュー
 - リフレクションなどによる意図的な回避がないこと：レビュー

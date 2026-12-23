@@ -37,6 +37,29 @@ class PaymentConsistencyTest {
     class Consistency {
 
         /**
+         * 整合する、状態と項目の組
+         *
+         * <p>列は、状態、与信の参照があるか、与信の時刻があるか。
+         */
+        private static final String CONSISTENT_ITEMS = """
+            # 状態, 与信の参照, 与信の時刻
+            UNPAID,                false, false
+            NOT_PAID,              false, false
+            AUTHORIZED,            true,  true
+            CAPTURED,              true,  true
+            AUTHORIZATION_EXPIRED, true,  true
+            # 支払なしの後に届いた与信から進んだ支払は、与信の時刻を持たない
+            VOID_PENDING,          true,  true
+            VOID_PENDING,          true,  false
+            VOIDED,                true,  true
+            VOIDED,                true,  false
+            REFUND_PENDING,        true,  true
+            REFUND_PENDING,        true,  false
+            REFUNDED,              true,  true
+            REFUNDED,              true,  false
+            """;
+
+        /**
          * 整合する、状態・与信の参照・与信の時刻の組に、支払画面と待ち始めた時刻の有無の全ての組を掛ける。
          *
          * <p>支払画面と待ち始めた時刻は未払いのときに付き、遷移で消えないので、どの状態でもあってもなくてもよい。
@@ -44,23 +67,13 @@ class PaymentConsistencyTest {
          * @return 状態、与信の参照・与信の時刻・支払画面・待ち始めた時刻があるか
          */
         static Stream<Arguments> consistentItems() {
-            var rows = Stream.of(
-                    Arguments.of(PaymentStatus.UNPAID, false, false),
-                    Arguments.of(PaymentStatus.NOT_PAID, false, false),
-                    Arguments.of(PaymentStatus.AUTHORIZED, true, true),
-                    Arguments.of(PaymentStatus.CAPTURED, true, true),
-                    Arguments.of(PaymentStatus.AUTHORIZATION_EXPIRED, true, true),
-                    // 支払なしの後に届いた与信から進んだ支払は、与信の時刻を持たない
-                    Arguments.of(PaymentStatus.VOID_PENDING, true, true),
-                    Arguments.of(PaymentStatus.VOID_PENDING, true, false),
-                    Arguments.of(PaymentStatus.VOIDED, true, true),
-                    Arguments.of(PaymentStatus.VOIDED, true, false),
-                    Arguments.of(PaymentStatus.REFUND_PENDING, true, true),
-                    Arguments.of(PaymentStatus.REFUND_PENDING, true, false),
-                    Arguments.of(PaymentStatus.REFUNDED, true, true),
-                    Arguments.of(PaymentStatus.REFUNDED, true, false));
+            var rows = CONSISTENT_ITEMS.lines()
+                    .filter(line -> !line.startsWith("#"))
+                    .map(line -> line.split(","));
+            // 表示名で値が引用符に囲まれないように、文字列は型に変換して渡す
             return rows.flatMap(row -> Stream.of(true, false).flatMap(hasPage -> Stream.of(true, false)
-                    .map(isAwaiting -> Arguments.of(row.get()[0], row.get()[1], row.get()[2], hasPage, isAwaiting))));
+                    .map(isAwaiting -> Arguments.of(PaymentStatus.valueOf(row[0].strip()),
+                            Boolean.parseBoolean(row[1].strip()), Boolean.parseBoolean(row[2].strip()), hasPage, isAwaiting))));
         }
 
         @ParameterizedTest(name = "「{0}」与信の参照 {1}、与信の時刻 {2}、支払画面 {3}、待ち始めた時刻 {4}")

@@ -10,7 +10,7 @@ import java.math.BigDecimal;
  * 送料
  *
  * @param fee         送料（税込）
- * @param ratePercent 送料に適用する率（%。標準税率）
+ * @param ratePercent 送料の税区分の率（%）
  */
 @ValueObject
 public record Shipping(@NonNull Money fee, @NonNull BigDecimal ratePercent) {

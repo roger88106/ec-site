@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 支払の単体テストの準備と確認の補助
  *
- * <p>準備のデータと確認の期待値は、同じ定数から作る（準備した物から期待値を取り出さない）。
+ * <p>準備のデータと確認の期待値は、同じ定数から作る（準備したオブジェクトから期待値を取り出さない）。
  */
 public final class TestPayments {
 
@@ -100,7 +100,7 @@ public final class TestPayments {
     }
 
     /**
-     * 期限切れで支払なしの支払を作る（イベントは取り出し済み）。
+     * 期限切れで「支払なし」になった支払を作る（イベントは取り出し済み）。
      *
      * @return 支払
      */
@@ -195,7 +195,7 @@ public final class TestPayments {
     }
 
     /**
-     * 指定の状態の支払を、図の遷移をたどって作る（イベントは取り出し済み）。
+     * 指定の状態の支払を、状態遷移図の遷移をたどって作る（イベントは取り出し済み）。
      *
      * @param status 状態
      * @return 支払

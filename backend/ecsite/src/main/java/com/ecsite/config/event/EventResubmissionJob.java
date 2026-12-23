@@ -29,7 +29,7 @@ import java.util.UUID;
  *     <li>処理の回数が上限に達したイベントを止める</li>
  *     <li>型のクラスを読めないイベントを、止めたイベントの表に移す</li>
  *     <li>残りの失敗したイベントを、件数の上限まで再発行する</li>
- *     <li>未完了と止めたイベントの件数を、メトリクスに記録する</li>
+ *     <li>未完了のイベントと止めたイベントの件数を、メトリクスに記録する</li>
  * </ol>
  */
 @Slf4j
@@ -107,8 +107,8 @@ class EventResubmissionJob {
      * 型のクラスを読めないイベントを、止めたイベントの表に移してエラーのログに出す。
      */
     private void moveUnreadable() {
-        // すぐに移すと、新旧のバージョンが同時に動くデプロイで、旧バージョンが新バージョンの正常なイベントを
-        // 型を読めないとして止めるので、間隔に回数の上限を掛けた時間を待つ
+        // すぐに移すと、新旧のバージョンが同時に動くデプロイで、旧バージョンが、型を読めないという理由で、
+        // 新バージョンの正常なイベントを止めるので、間隔に回数の上限を掛けた時間を待つ
         var now = clock.instant();
         // 間隔と回数の積が大きすぎると、基準の時刻が DB で扱える範囲を外れ、例外で再発行も止まるので、EPOCH にする
         var longerThanSinceEpoch = properties.interval()
@@ -120,7 +120,7 @@ class EventResubmissionJob {
         if (eventTypes.isEmpty()) {
             return;
         }
-        // 1 文で全て移すと、対象が多いときに文の実行のタイムアウトで取り消され、再発行も止まるので、上限ずつ移す
+        // 1 文で全て移すと、対象が多いときに文の実行のタイムアウトで取り消され、再発行も止まるので、件数の上限ずつ移す
         int moved;
         do {
             var stoppedRows = publicationRecords.moveUnreadable(eventTypes, lastTriedBy, UNREADABLE_BATCH_SIZE);
@@ -133,7 +133,7 @@ class EventResubmissionJob {
     }
 
     /**
-     * 最後の処理に失敗したイベントを、再発行中の件数の残りの枠まで再発行する。
+     * 最後の処理に失敗したイベントを、件数の上限から再発行中の件数を引いた残りの枠まで再発行する。
      */
     private void resubmitFailed() {
         // 上限なしで渡すと、リスナーのキューが拒否したイベントは、処理されないまま処理の回数だけが増える。
@@ -172,7 +172,7 @@ class EventResubmissionJob {
      */
     private void resubmitOnly(Set<UUID> targets) {
         // 上限を渡すと、Spring Modulith は発行の古い順に上限まで読んでから絞るので、選んだイベントが読まれないことがある。
-        // そのため上限なしで渡し、選んだ ID だけを通す（イベントの本文を復元するのは、通したイベントだけ）
+        // そのため上限なしで渡し、選んだ ID だけを filter で通す（イベントの本文を復元するのは、通したイベントだけ）
         incompletePublications.resubmitIncompletePublications(ResubmissionOptions.defaults()
                 .withMinAge(properties.minAge())
                 .withBatchSize(Integer.MAX_VALUE)

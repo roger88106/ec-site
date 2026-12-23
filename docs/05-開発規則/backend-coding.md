@@ -337,7 +337,7 @@ DB の競合（PostgreSQL のデッドロック、ロック取得の失敗）は
 | 非同期で、外部サービスを呼ばない | `@ApplicationModuleListener` | 発行した側のコミットの後に、既定のスレッドプールで動く |
 | 同期で受ける | `@EventListener` | 発行した側のトランザクションの中で動き、失敗すると発行した側も巻き戻る |
 
-同期で受けるのは、発行した側と同じコミットに入れないと整合しないときだけ。今あるのは、在庫モジュールがバリアントの登録を受けて在庫を作る 1 か所である。
+同期で受けるのは、発行した側と同じコミットに入れないと整合しないときだけ。
 
 理由：外部サービスが遅いとき、専用のスレッドプールだけが埋まり、外部を呼ばないリスナーは待たされないため。
 
@@ -358,7 +358,13 @@ DB の競合（PostgreSQL のデッドロック、ロック取得の失敗）は
 
 - 新しい識別子は、識別子の型の static メソッド `newId()` で作る（`XxxId.newId()`。「識別子の型」）。`newId()` は、本番のコードで新しく作る型だけに置く。
 - domain のクラスは `newId()` を呼ばず、識別子を引数で受け取る（時刻の `Instant` と同じ）。
-- `UUID.randomUUID()` を直接呼んでよいのは、識別子の型の `newId()`、イベント ID を作る `DomainEvent.newEventId()`、識別子の型を持たない値を作る次の表のクラスだけ。
+- `UUID.randomUUID()` を直接呼んでよいのは、識別子の型の `newId()`、イベント ID を作る `DomainEvent.newEventId()`、識別子の型を持たない値を作るクラス ※4 だけ。
+- 乱数は、注入した `RandomGenerator` の Bean（`RandomConfig` が `SecureRandom` で作る）を使い、乱数の生成器を直接作る・得る呼び出しを書かない。書いてよい場所は `RandomConfig` だけである（中のラムダを含み、内部クラス・匿名クラスを含まない）。対象は次の 3 つで、呼び出しだけでなく、メソッド参照とコンストラクター参照も含む。
+  - 乱数の型のコンストラクター（`new SecureRandom()`）。乱数の型は、`RandomGenerator` を実装する型で、アプリで定義した型を含む
+  - 戻り値が乱数の型である、標準のライブラリのメソッド（`ThreadLocalRandom.current()`）
+  - 乱数の値を得ることだけが目的の、標準の static メソッド（`Math.random()`）
+
+※4：識別子の型を持たない値を作るクラスは、次の表のとおり。
 
 | 値 | クラス |
 |----|--------|
@@ -368,12 +374,7 @@ DB の競合（PostgreSQL のデッドロック、ロック取得の失敗）は
 | 画像のファイル名 | `MediaService` |
 | mock の支払画面の ID | `MockPaymentGateway` |
 
-- 乱数は、注入した `RandomGenerator` の Bean（`RandomConfig` が `SecureRandom` で作る）を使い、乱数の生成器を直接作る・得る呼び出しを書かない。書いてよい場所は `RandomConfig` だけである（中のラムダを含み、内部クラス・匿名クラスを含まない）。対象は次の 3 つで、呼び出しだけでなく、メソッド参照とコンストラクター参照も含む。
-  - 乱数の型のコンストラクター（`new SecureRandom()`）。乱数の型は、`RandomGenerator` を実装する型で、アプリで定義した型を含む
-  - 戻り値が乱数の型である、標準のライブラリのメソッド（`ThreadLocalRandom.current()`）
-  - 乱数の値を得ることだけが目的の、標準の static メソッド（`Math.random()`）
-
-理由：識別子の作り方を 1 つにし、domain のテストで識別子を引数で固定できるようにするため。乱数に左右される処理（注文番号の衝突など）を、固定した値で確認するため。
+理由：識別子の作り方を 1 つにし、domain のテストで識別子を引数で固定し、乱数に左右される処理（注文番号の衝突など）を固定した値で確認できるようにするため。
 
 確認方法：
 
@@ -424,7 +425,7 @@ entity と集約の `equals` と `hashCode` は、識別子だけで比べる。
 | リポジトリの port（domain） | `XxxRepository` | `OrderRepository` |
 | 参照用のリポジトリの port（application） | `XxxQueryRepository` | `OrderQueryRepository` |
 | jOOQ の実装 | `JooqXxxRepository` | `JooqOrderRepository` |
-| service（レベル A） | 参照は `XxxQueryService`、更新は `XxxCommandService` ※4 | `OrderQueryService`、`OrderPlacementCommandService` |
+| service（レベル A） | 参照は `XxxQueryService`、更新は `XxxCommandService` ※5 | `OrderQueryService`、`OrderPlacementCommandService` |
 | service（外部の呼び出し） | `XxxGatewayService` | `PaymentGatewayService` |
 | イベントのハンドラー | `XxxHandler` | `CartChangedHandler` |
 | ジョブ | `XxxJob`（設定の型も `application/job/`） | `CartCleanupJob`、`CartCleanupProperties` |
@@ -434,7 +435,7 @@ entity と集約の `equals` と `hashCode` は、識別子だけで比べる。
 | その実装 | `<相手>ApiDirectory`（`infrastructure/directory/`） | `OrderApiDirectory` |
 | イベント | 過去形 | `OrderShipped` |
 
-※4：レベル A の service は、名前を参照・更新・外部の呼び出しのどれかで終える。用途の名前は前に付けてよい（例：`QuoteQueryService`）。外部の呼び出しには、他のモジュールを経て外部のサービスを呼ぶもの（商品画像の変換・保存）も含む。レベル B も、参照だけか更新だけと決まっている service は同じ形にし、読み書きが混ざる service だけを `XxxService` にする。
+※5：レベル A の service は、名前を参照・更新・外部の呼び出しのどれかで終える。用途の名前は前に付けてよい（例：`QuoteQueryService`）。外部の呼び出しには、他のモジュールを経て外部のサービスを呼ぶもの（商品画像の変換・保存）も含む。レベル B も、参照だけか更新だけと決まっている service は同じ形にし、読み書きが混ざる service だけを `XxxService` にする。
 
 ハンドラーとジョブは、service を呼ぶだけにし、処理は application の service に置く（置き場所は[バックエンドのアーキテクチャ](../02-設計/backend-architecture.md)の「層とパッケージ」）。port・集約・entity には依存しない（モジュールの外の `config/event` のジョブは除く）。
 
@@ -503,7 +504,7 @@ import は次のグループの順に並べ、グループの間は空行 1 行�
 - 設定は `@ConfigurationProperties` の record で受け、`@Validated` を付ける。型は使う層に置く（画像の変換の設定は `infrastructure/converter/` など）。
 - 設定の型と、その項目からたどれる `com.ecsite` の型は、record か enum にする。理由：record には Lombok の `@ToString`・`@Data`・`@Value` を付けられず、値を出力する `toString` を Lombok が作らないため。
 - 接頭辞は `ecsite.<モジュール>`、まとまりを分けるときは `ecsite.<モジュール>.<範囲>`（`ecsite.media.storage` など）、モジュールでない共通の設定は `ecsite.<範囲>`（`ecsite.security` など）。
-- 環境で変わる値（接続先・資格情報・ID・バケット名）は既定値を持たず必須にし（BR-31）、環境によらない値（上限、時間など）だけ既定値を持つ ※5。
+- 環境で変わる値（接続先・資格情報・ID・バケット名）は既定値を持たず必須にし（BR-31）、環境によらない値（上限、時間など）だけ既定値を持つ ※6。
 - 外部のクライアント（`RestClient` など）は、Config の `@Bean` で作り、使うクラスにコンストラクターで注入する。
   - テストは、Config の static メソッドで同じ設定を作る。
   - 外部のクライアントを使う実装のクラスは、public にしない（port を通さず具象に依存させないため）。設定の切り替えのテストが具象を見るなら、public にしてよい。
@@ -515,7 +516,7 @@ import は次のグループの順に並べ、グループの間は空行 1 行�
 - 定期の処理の間隔も設定の型の項目で受け、`@Scheduled` は SpEL で設定の型の Bean を参照する（`${...}` の既定値を注釈に書かない）。注釈が定数しか取らず、環境で変えない値（定期の処理のロックの上限など）は、設定にせず定数にし、理由をコメントに書く。
 - 秘密の値（鍵、パスワード、署名の鍵、ソルト）を持つ設定の record は、`toString` を上書きして秘密の値を `***` にする（`StripeProperties` の形。項目の決め方は `ConfigurationPropertiesTest`）。理由：record の既定の `toString` は全ての項目を出し、ログから秘密の値が漏れるため。
 
-※5：本番では設定しない接続の値（S3 互換ストレージの接続先と資格情報。本番は AWS の既定と IAM ロール）は任意にし、本番で使う値（path style を使わない）を既定値にする。
+※6：本番では設定しない接続の値（S3 互換ストレージの接続先と資格情報。本番は AWS の既定と IAM ロール）は任意にし、本番で使う値（path style を使わない）を既定値にする。
 
 理由：設定を忘れたまま、別の環境の値で動き出さないようにするため（足りなければ起動に失敗する）。
 
@@ -621,21 +622,21 @@ public record SignedNotification(byte[] body, String signature) {
 
 マイグレーションはデプロイごとに 1 回適用し、起動時には適用しない。適用してからアプリを入れ替えるまでは、前のバージョンのアプリが新しいスキーマで動く。そのため、前のリリースのアプリが動き続けられる変更だけにする。次の変更は 1 つのリリースでせず、下の 3 段に分ける。
 
-- 表・列の削除、改名、列の型の変更（型と長さを変えずに、照合順序だけを変えるときを除く ※6）
+- 表・列の削除、改名、列の型の変更（型と長さを変えずに、照合順序だけを変えるときを除く ※7）
 - 既存の列を NOT NULL にすること、既定値のない NOT NULL の列の追加
-- 既存の列の既定値の削除（IDENTITY の解除 `DROP IDENTITY` と生成列の解除 `DROP EXPRESSION` を含む） ※7
+- 既存の列の既定値の削除（IDENTITY の解除 `DROP IDENTITY` と生成列の解除 `DROP EXPRESSION` を含む） ※8
 
 | 段 | リリース | すること |
 |----|----------|----------|
 | 1 | 最初 | 新しい表・列を追加する（前のバージョンのアプリは使わない） |
 | 2 | 次 | アプリを新しい表・列に切り替えてリリースする |
-| 3 | その次 | 使わなくなった表・列を削除する ※8 |
+| 3 | その次 | 使わなくなった表・列を削除する ※9 |
 
-※6：照合順序だけを変えても、前のリリースのアプリが実行する SQL は、そのまま動くため。
+※7：照合順序だけを変えても、前のリリースのアプリが実行する SQL は、そのまま動くため。
 
-※7：前のリリースのアプリは既定値を前提に列を指定せずに INSERT するので、NOT NULL の列では失敗し、NULL を許す列では値が NULL に変わるため。既定値の削除は段 1 がなく、段 2 でアプリが列に値を必ず書くようにし、段 3 で既定値を削除する。IDENTITY の解除と生成列の解除も、列が自動で値を持たなくなるので、同じ扱いにする。
+※8：前のリリースのアプリは既定値を前提に列を指定せずに INSERT するので、NOT NULL の列では失敗し、NULL を許す列では値が NULL に変わるため。既定値の削除は段 1 がなく、段 2 でアプリが列に値を必ず書くようにし、段 3 で既定値を削除する。IDENTITY の解除と生成列の解除も、列が自動で値を持たなくなるので、同じ扱いにする。
 
-※8：段 3 の削除（既定値の削除を含む）のマイグレーションには、どのリリースで使わなくなったかをコメントに書く。
+※9：段 3 の削除（既定値の削除を含む）のマイグレーションには、どのリリースで使わなくなったかをコメントに書く。
 
 理由：前のバージョンのアプリが、新しいスキーマで失敗しないため。
 

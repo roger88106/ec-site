@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 支払の作成と支払画面の単体テスト
  *
- * <p>作った支払の状態と項目、支払画面を開くことと支払えるかの判定を確認する。
+ * <p>作った支払の状態と項目、支払画面を開く操作と、支払えるかどうかの判定を確認する。
  */
 class PaymentCreationTest {
 

@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * 支払の遷移できない操作の単体テスト
  *
- * <p>許さない状態で遷移の操作をしても、支払が変わらず、イベントも出ないことを確認する。
+ * <p>許さない状態で遷移の操作をしても、支払が変わらず、イベントも登録されないことを確認する。
  */
 class PaymentNoTransitionTest {
 

@@ -103,7 +103,7 @@ private のメソッドを package-private にして直接テストしてよい�
 
 ## 単体テストの補助
 
-単体テストの補助は、`src/test` の `com.ecsite.support` に置く（`com.ecsite` の直下には、テストだけを置く）。ただし `Contracts` は、単体テストと統合テストが共有するので `src/testFixtures` の `contract/` に置く。
+複数のモジュールで使う単体テストの補助は、`src/test` の `com.ecsite.support` に置く（`com.ecsite` の直下には、テストだけを置く）。1 つのモジュールのテストだけで使う補助の置き場所は、「テストデータは補助のクラスで作る」と同じ。ただし `Contracts` は、単体テストと統合テストが共有するので `src/testFixtures` の `contract/` に置く。
 
 | 補助 | 使う場面 | 使い方 |
 |------|----------|--------|

@@ -18,9 +18,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 管理の商品 API を呼ぶ補助
  *
- * <p>{@link com.ecsite.module.catalog.presentation.ProductApiTest}、{@link com.ecsite.module.catalog.presentation.ProductVariantApiTest}、{@link com.ecsite.module.catalog.presentation.ProductStatusApiTest}、{@link com.ecsite.module.catalog.presentation.SharedParameterMinimumApiTest} が共有する。
- * 商品とバリアントの登録は、これらのテストが確認する API なので、{@code CatalogTestData} でなく、ここで品番・本文・応答を扱う。
- * 税区分とカテゴリは {@code CatalogTestData} で作る。
+ * <p>商品とバリアントの登録は、このクラスを使うテストが確認する API なので、{@code CatalogTestData} でなく、
+ * ここで品番・本文・応答を扱う。税区分とカテゴリは {@code CatalogTestData} で作る。
  */
 public final class ProductRequests {
 

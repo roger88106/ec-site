@@ -16,7 +16,7 @@
 
 | パッケージ | 置くもの |
 |------------|----------|
-| `common/error/` | エラーの定義の基底、Problem Details への変換（`exception/`、`handler/`）、DB の値を復元できないときの例外の変換 |
+| `common/error/` | エラーの定義の基底、例外の型（`exception/`）、例外から Problem Details への変換（`handler/`）、DB の値からオブジェクトを復元できないときの例外の変換 |
 | `common/message/` | メッセージのコードとパラメータから日本語の文を作るクラス |
 | `common/model/base/` | 集約とドメインイベントの基底、識別子の型の interface（`EntityId`）と、集約が登録したイベントを発行するクラス |
 | `common/model/id/` | 2 つ以上のモジュールが使う識別子の型（会員、商品、注文など） |

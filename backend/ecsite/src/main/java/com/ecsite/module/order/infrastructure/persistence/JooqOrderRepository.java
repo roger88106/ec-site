@@ -115,7 +115,7 @@ class JooqOrderRepository implements OrderRepository {
                     .where(SALES_ORDER_TAX.ORDER_ID.eq(SALES_ORDER.ID))
                     .orderBy(SALES_ORDER_TAX.RATE_PERCENT.desc()));
 
-// ============================== 検索処理 ==============================
+// ============================== 保存処理 ==============================
 
     /**
      * 注文を保存する。
@@ -200,6 +200,8 @@ class JooqOrderRepository implements OrderRepository {
         }
         DomainEvents.publish(eventPublisher, order);
     }
+
+// ============================== 検索処理 ==============================
 
     /**
      * 注文を行ロックして取得する。

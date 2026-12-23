@@ -106,6 +106,19 @@ class PlaceOrderPlacementApiTest {
         }
 
         @Test
+        @DisplayName("成立した後の注文手続きは、作った注文の ID を返す")
+        void returnsOrderIdFromCheckout() throws Exception {
+            // 準備：注文手続きから T シャツ 2 枚を注文する
+            var checkoutId = fixture.orders.startCheckout(fixture.cartId);
+            var orderId = fixture.placed(checkoutId);
+
+            // 操作と確認：同じ注文手続きの取得は 200 で、注文 ID がある
+            fixture.mockMvc.perform(get("/api/store/checkouts/" + checkoutId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.orderId").value(orderId.toString()));
+        }
+
+        @Test
         @DisplayName("AC-90、144 成立しても、カートは変わらない")
         void keepsCart() throws Exception {
             // 準備：T シャツ 2 枚を注文する（注文した品目は、与信の成功でカートから除く）

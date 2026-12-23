@@ -28,6 +28,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
+import static com.ecsite.jooq.payment.Tables.PAYMENT_;
 import static com.ecsite.module.order.support.AdminOrderLists.idsOf;
 import static com.ecsite.module.order.support.AdminOrderLists.itemOf;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -124,6 +125,11 @@ class AdminOrderShipmentViewApiTest {
     private ShippingTestData shipping;
 
     /**
+     * 商品のバリアント ID
+     */
+    private UUID variantId;
+
+    /**
      * 受付のまま（出荷待ち）の注文
      */
     private UUID accepted;
@@ -145,7 +151,7 @@ class AdminOrderShipmentViewApiTest {
         ShippingTaxCategory.ensure(dsl);
         var catalog = new CatalogTestData(mockMvc, clock);
         var product = catalog.product(catalog.taxCategory("標準", "10"), "商品", 1000).publish();
-        var variantId = product.variantIds.getFirst();
+        variantId = product.variantIds.getFirst();
         inventory.stock(variantId, product.id, 10);
         // 商品の公開で時計が進むので、注文と与信の時刻をそろえる
         clock.setInstant(NOW);
@@ -241,6 +247,21 @@ class AdminOrderShipmentViewApiTest {
             detail(shipped)
                     .andExpect(jsonPath("$.payment.status").value("CAPTURED"))
                     .andExpect(jsonPath("$.payment.authorizationExpiring").value(false));
+        }
+
+        @Test
+        @DisplayName("支払のない注文の詳細は、支払を返さない")
+        void omitsPaymentWhenNoPayment() throws Exception {
+            // 準備：支払待ちの注文の支払の行を消して、決済の機能を入れる前の注文にする
+            var orderId = orders.placePendingOrder(variantId, 1);
+            assertThat(dsl.deleteFrom(PAYMENT_).where(PAYMENT_.ORDER_ID.eq(orderId)).execute()).isOne();
+
+            // 操作と確認：200 で注文を返し、支払の項目はない
+            detail(orderId)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(orderId.toString()))
+                    .andExpect(jsonPath("$.orderNumber").isNotEmpty())
+                    .andExpect(jsonPath("$.payment").doesNotExist());
         }
 
         @Test
@@ -366,6 +387,24 @@ class AdminOrderShipmentViewApiTest {
             assertThat(items).allSatisfy(item -> {
                 assertThat(item.get("authorizationExpiring")).isEqualTo(true);
                 assertThat(item.get("status")).isEqualTo("CANCELLED");
+            });
+        }
+
+        @Test
+        @DisplayName("AC-187 与信期限が近い注文の絞り込みと状態「受付」の絞り込みを併用すると、期限が近い受付の注文が並ぶ")
+        void combinesAuthorizationExpiringWithAccepted() throws Exception {
+            // 準備：時計を期限の 1 日前に進めて、期限がまだ近くない受付の注文を加える
+            clock.setInstant(AUTHORIZATION_DEADLINE.minus(Duration.ofDays(1)));
+            var notExpiring = orders.placeOrder(variantId, 1, "受付 次郎");
+
+            // 操作：期限が近い、かつ受付で絞り込む
+            var items = lists.listAll("authorizationExpiring", "true", "status", "ACCEPTED");
+
+            // 確認：このテストで作った注文のうち、期限が近い受付の注文だけが出て、全ての行が両方の条件を満たす
+            assertThat(idsOf(items, accepted, shipped, returned, notExpiring)).containsExactly(accepted.toString());
+            assertThat(items).allSatisfy(item -> {
+                assertThat(item.get("authorizationExpiring")).isEqualTo(true);
+                assertThat(item.get("status")).isEqualTo("ACCEPTED");
             });
         }
 

@@ -3,6 +3,7 @@ package com.ecsite.module.order.presentation;
 import com.ecsite.common.model.id.OrderId;
 import com.ecsite.module.order.api.OrderApi;
 import com.ecsite.module.order.api.model.OrderSnapshot;
+import com.ecsite.module.order.support.PlaceOrderFixture;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.http.TestJson;
 import com.ecsite.support.security.TestTokens;
@@ -19,8 +20,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static com.ecsite.jooq.ordering.Tables.SALES_ORDER;
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.SHIRT_QUANTITY;
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.TOTAL;
+import static com.ecsite.module.order.support.PlaceOrderFixture.SHIRT_QUANTITY;
+import static com.ecsite.module.order.support.PlaceOrderFixture.TOTAL;
 import static com.ecsite.support.data.OrderTestData.placeOrderRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;

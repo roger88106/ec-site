@@ -1,4 +1,4 @@
-package com.ecsite.module.order.presentation;
+package com.ecsite.module.order.support;
 
 import com.ecsite.module.order.application.OrderProperties;
 import org.springframework.test.web.servlet.MockMvc;
@@ -21,17 +21,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * そうでなければ、範囲の下限に近い小さい総額も作れるよう、税込の小計が小さい品目を 1 個だけ入れる。
  * 総額と小計の差は送料にする。どちらの品目も、カートの数量と税抜の価格の上限の中にある。
  */
-final class OrderTotalFixture {
+public final class OrderTotalFixture {
 
     /**
      * 範囲の外のエラーコード
      */
-    static final String OUT_OF_RANGE_ERROR_CODE = "ORDER_AMOUNT_OUT_OF_RANGE";
+    public static final String OUT_OF_RANGE_ERROR_CODE = "ORDER_AMOUNT_OUT_OF_RANGE";
 
     /**
      * 範囲の外の文言（値は桁区切りで差し込まれる）
      */
-    static final String OUT_OF_RANGE_MESSAGE = "注文の総額は 50〜99,999,999 円にしてください。カートの商品か数量を変えてください。";
+    public static final String OUT_OF_RANGE_MESSAGE = "注文の総額は 50〜99,999,999 円にしてください。カートの商品か数量を変えてください。";
 
     /**
      * 大きい総額の品目の税抜価格（税込 9,999,999 円）
@@ -56,12 +56,12 @@ final class OrderTotalFixture {
     /**
      * 小さい総額の品目の小計（税込）
      */
-    static final long LOW_ITEMS_TOTAL = 44L;
+    public static final long LOW_ITEMS_TOTAL = 44L;
 
     /**
      * 小さい総額の品目の数量（在庫にも同じ数量を入れる）
      */
-    static final int LOW_QUANTITY = 1;
+    public static final int LOW_QUANTITY = 1;
 
     /**
      * 注文手続きの開始の準備の補助
@@ -85,7 +85,7 @@ final class OrderTotalFixture {
      * @param properties 注文の設定（{@code @MockitoSpyBean} で差し替えられるもの）
      * @param mockMvc    API を呼ぶ MockMvc
      */
-    OrderTotalFixture(CheckoutStartFixture fixture, OrderProperties properties, MockMvc mockMvc) {
+    public OrderTotalFixture(CheckoutStartFixture fixture, OrderProperties properties, MockMvc mockMvc) {
         this.fixture = fixture;
         this.properties = properties;
         this.mockMvc = mockMvc;
@@ -99,7 +99,7 @@ final class OrderTotalFixture {
      * @param total 狙う総額（税込、円。品目の小計より小さい額は指定できない）
      * @return 品目のバリアント ID
      */
-    UUID fillCartWithTotal(long total) throws Exception {
+    public UUID fillCartWithTotal(long total) throws Exception {
         var high = total >= HIGH_ITEMS_TOTAL;
         var price = high ? HIGH_PRICE_EXCL_TAX : LOW_PRICE_EXCL_TAX;
         var quantity = high ? HIGH_QUANTITY : LOW_QUANTITY;

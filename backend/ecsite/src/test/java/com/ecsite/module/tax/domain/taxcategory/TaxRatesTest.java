@@ -3,6 +3,7 @@ package com.ecsite.module.tax.domain.taxcategory;
 import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.module.tax.domain.TaxErrorCode;
+import com.ecsite.module.tax.support.TestTaxRates;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -10,7 +11,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import static com.ecsite.module.tax.domain.taxcategory.TestTaxRates.rate;
+import static com.ecsite.module.tax.support.TestTaxRates.rate;
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static com.ecsite.support.BusinessErrorAssertions.assertSystemError;
 import static org.assertj.core.api.Assertions.assertThat;

@@ -1,4 +1,4 @@
-package com.ecsite.module.catalog.domain.product;
+package com.ecsite.module.catalog.support;
 
 import com.ecsite.common.model.id.ProductId;
 import com.ecsite.common.model.id.VariantId;
@@ -8,7 +8,7 @@ import java.util.UUID;
 /**
  * 商品の集約のテストで使う、新しい識別子を作る補助
  */
-final class ProductTestIds {
+public final class ProductTestIds {
 
     /**
      * インスタンスを作らない。
@@ -21,7 +21,7 @@ final class ProductTestIds {
      *
      * @return 乱数の UUID を持つ商品の識別子
      */
-    static ProductId newProductId() {
+    public static ProductId newProductId() {
         return new ProductId(UUID.randomUUID());
     }
 
@@ -30,7 +30,7 @@ final class ProductTestIds {
      *
      * @return 乱数の UUID を持つバリアントの識別子
      */
-    static VariantId newVariantId() {
+    public static VariantId newVariantId() {
         return new VariantId(UUID.randomUUID());
     }
 }

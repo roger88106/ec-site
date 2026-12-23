@@ -1,4 +1,4 @@
-package com.ecsite.module.order.domain.order;
+package com.ecsite.module.order.support;
 
 import com.ecsite.common.model.id.MemberId;
 import com.ecsite.common.model.id.OrderId;
@@ -7,6 +7,8 @@ import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.order.domain.checkout.CheckoutId;
+import com.ecsite.module.order.domain.order.Carrier;
+import com.ecsite.module.order.domain.order.Order;
 import com.ecsite.module.order.domain.order.vo.BuyerProfile;
 import com.ecsite.module.order.domain.order.vo.OrderNumber;
 import com.ecsite.module.order.domain.order.vo.ShippingAddress;

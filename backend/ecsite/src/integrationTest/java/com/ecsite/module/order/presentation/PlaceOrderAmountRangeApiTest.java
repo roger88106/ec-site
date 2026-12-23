@@ -1,6 +1,8 @@
 package com.ecsite.module.order.presentation;
 
 import com.ecsite.module.order.application.OrderProperties;
+import com.ecsite.module.order.support.CheckoutStartFixture;
+import com.ecsite.module.order.support.OrderTotalFixture;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.http.TestJson;
 import org.jooq.DSLContext;
@@ -18,10 +20,10 @@ import java.util.UUID;
 
 import static com.ecsite.jooq.ordering.Tables.SALES_ORDER;
 import static com.ecsite.jooq.payment.Tables.PAYMENT_;
-import static com.ecsite.module.order.presentation.OrderTotalFixture.LOW_ITEMS_TOTAL;
-import static com.ecsite.module.order.presentation.OrderTotalFixture.LOW_QUANTITY;
-import static com.ecsite.module.order.presentation.OrderTotalFixture.OUT_OF_RANGE_ERROR_CODE;
-import static com.ecsite.module.order.presentation.OrderTotalFixture.OUT_OF_RANGE_MESSAGE;
+import static com.ecsite.module.order.support.OrderTotalFixture.LOW_ITEMS_TOTAL;
+import static com.ecsite.module.order.support.OrderTotalFixture.LOW_QUANTITY;
+import static com.ecsite.module.order.support.OrderTotalFixture.OUT_OF_RANGE_ERROR_CODE;
+import static com.ecsite.module.order.support.OrderTotalFixture.OUT_OF_RANGE_MESSAGE;
 import static com.ecsite.support.data.InventoryTestData.expectQuantity;
 import static com.ecsite.support.data.OrderTestData.placeOrderRequest;
 import static com.ecsite.support.http.ProblemAssertions.problem;

@@ -1,6 +1,7 @@
 package com.ecsite.module.order.presentation;
 
 import com.ecsite.module.catalog.infrastructure.directory.TaxRateScheduleCaches;
+import com.ecsite.module.order.support.PlaceOrderFixture;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.data.OrderTestData;
@@ -17,9 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.util.UUID;
 
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.SHIRT_PRICE_EXCL_TAX;
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.SHIRT_QUANTITY;
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.TOTAL;
+import static com.ecsite.module.order.support.PlaceOrderFixture.SHIRT_PRICE_EXCL_TAX;
+import static com.ecsite.module.order.support.PlaceOrderFixture.SHIRT_QUANTITY;
+import static com.ecsite.module.order.support.PlaceOrderFixture.TOTAL;
 import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;

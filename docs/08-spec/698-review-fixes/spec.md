@@ -480,7 +480,7 @@ pull request #688 のレビューと、注文・決済・在庫・会員の確�
   - 依存：T698-01-29
   - 範囲：`MessageInterpolationTest`、`MessageContractTest`、`docs/05-開発規則/backend-coding.md`
   - 確認方法：`CI=true node scripts/ci/spec/ac-check.mjs` が通る
-- [ ] **T698-01-34** テストの補助の 13 クラスを `support` に移す。移動と import、必要な `public` の追加だけにする（DC-698-33）。
+- [x] **T698-01-34** テストの補助の 13 クラスを `support` に移す。移動と import、必要な `public` の追加だけにする（DC-698-33）。
   - 依存：T698-01-29
   - 範囲：「移すテストの補助」の表のクラスと、その利用元
   - 確認方法：単体テストと、利用元の統合テストが通る

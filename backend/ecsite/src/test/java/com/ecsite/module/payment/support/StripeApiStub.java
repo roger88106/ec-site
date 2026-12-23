@@ -1,4 +1,4 @@
-package com.ecsite.module.payment.infrastructure.stripe;
+package com.ecsite.module.payment.support;
 
 import com.stripe.StripeClient;
 import com.sun.net.httpserver.HttpServer;
@@ -21,7 +21,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <p>Stripe の API の代わりに立てる、手元の HTTP サーバー。sandbox で記録した応答の形（必要な項目だけ）を返す。
  * 返す応答はテストが決め、決めていないリクエストには 404（resource_missing）を返す。
  */
-final class StripeApiStub implements AutoCloseable {
+public final class StripeApiStub implements AutoCloseable {
 
     /**
      * パス（メソッドとパス）→ 返す応答
@@ -48,7 +48,7 @@ final class StripeApiStub implements AutoCloseable {
      *
      * @throws IOException サーバーを立てられない
      */
-    StripeApiStub() throws IOException {
+    public StripeApiStub() throws IOException {
         server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         server.createContext("/", exchange -> {
             var key = exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath();
@@ -77,7 +77,7 @@ final class StripeApiStub implements AutoCloseable {
      * @param status HTTP の状態
      * @param body   本文
      */
-    void respond(String key, int status, String body) {
+    public void respond(String key, int status, String body) {
         responses.put(key, new Response(status, body));
     }
 
@@ -88,7 +88,7 @@ final class StripeApiStub implements AutoCloseable {
      * @param status HTTP の状態
      * @param body   本文
      */
-    void respondOnce(String key, int status, String body) {
+    public void respondOnce(String key, int status, String body) {
         queuedResponses.computeIfAbsent(key, k -> new ConcurrentLinkedQueue<>()).add(new Response(status, body));
     }
 
@@ -97,7 +97,7 @@ final class StripeApiStub implements AutoCloseable {
      *
      * @return 受けたリクエスト（受けた順）
      */
-    List<Request> requests() {
+    public List<Request> requests() {
         return requests;
     }
 
@@ -106,7 +106,7 @@ final class StripeApiStub implements AutoCloseable {
      *
      * @return このサーバーを API の宛先にした Stripe の API
      */
-    StripeClient client() {
+    public StripeClient client() {
         return client("http://localhost:" + server.getAddress().getPort());
     }
 
@@ -121,7 +121,7 @@ final class StripeApiStub implements AutoCloseable {
      * @param apiBase API の宛先
      * @return Stripe の API
      */
-    static StripeClient client(String apiBase) {
+    public static StripeClient client(String apiBase) {
         return client(apiBase, 0);
     }
 
@@ -143,7 +143,7 @@ final class StripeApiStub implements AutoCloseable {
      * @param maxNetworkRetries 自動の再試行の最大の回数
      * @return Stripe の API
      */
-    StripeClient clientWithRetries(int maxNetworkRetries) {
+    public StripeClient clientWithRetries(int maxNetworkRetries) {
         return client("http://localhost:" + server.getAddress().getPort(), maxNetworkRetries);
     }
 
@@ -153,7 +153,7 @@ final class StripeApiStub implements AutoCloseable {
      * @return 使われていないポート（つないでも誰も受けない）
      * @throws IOException ポートを探せない
      */
-    static int closedPort() throws IOException {
+    public static int closedPort() throws IOException {
         try (var socket = new ServerSocket(0)) {
             return socket.getLocalPort();
         }
@@ -166,7 +166,7 @@ final class StripeApiStub implements AutoCloseable {
      * @param status 状態
      * @return 本文
      */
-    static String intent(String id, String status) {
+    public static String intent(String id, String status) {
         return """
                 {"id": "%s", "object": "payment_intent", "amount": 6940, "currency": "jpy", "status": "%s"}"""
                 .formatted(id, status);
@@ -180,7 +180,7 @@ final class StripeApiStub implements AutoCloseable {
      * @param status 状態
      * @return 本文
      */
-    static String session(String id, String url, String status) {
+    public static String session(String id, String url, String status) {
         return """
                 {"id": "%s", "object": "checkout.session", "url": "%s", "status": "%s"}"""
                 .formatted(id, url, status);
@@ -196,7 +196,7 @@ final class StripeApiStub implements AutoCloseable {
      * @param createdAt PaymentIntent の作成時刻（エポック秒）
      * @return 本文
      */
-    static String completedSession(String id, String url, String intentId, String intentStatus, long createdAt) {
+    public static String completedSession(String id, String url, String intentId, String intentStatus, long createdAt) {
         return """
                 {"id": "%s", "object": "checkout.session", "url": "%s", "status": "complete",
                  "payment_intent": {"id": "%s", "object": "payment_intent", "amount": 6940, "currency": "jpy",
@@ -211,7 +211,7 @@ final class StripeApiStub implements AutoCloseable {
      * @param code コード。なければ null
      * @return 本文
      */
-    static String error(String type, String code) {
+    public static String error(String type, String code) {
         return code == null
                 ? """
                 {"error": {"type": "%s", "message": "error"}}""".formatted(type)
@@ -236,6 +236,6 @@ final class StripeApiStub implements AutoCloseable {
      * @param idempotencyKey 冪等キーのヘッダー
      * @param query          クエリ（URL のデコードの後。なければ空）
      */
-    record Request(String key, String body, String idempotencyKey, String query) {
+    public record Request(String key, String body, String idempotencyKey, String query) {
     }
 }

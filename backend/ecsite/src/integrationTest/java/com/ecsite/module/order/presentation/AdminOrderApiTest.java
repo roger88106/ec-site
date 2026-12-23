@@ -1,6 +1,7 @@
 package com.ecsite.module.order.presentation;
 
 import com.ecsite.module.inventory.domain.stock.port.StockItemRepository;
+import com.ecsite.module.order.support.AdminOrderLists;
 import com.ecsite.module.payment.infrastructure.mock.TestPaymentGateway;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
@@ -31,8 +32,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.ecsite.module.order.presentation.AdminOrderLists.idsOf;
-import static com.ecsite.module.order.presentation.AdminOrderLists.itemOf;
+import static com.ecsite.module.order.support.AdminOrderLists.idsOf;
+import static com.ecsite.module.order.support.AdminOrderLists.itemOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;

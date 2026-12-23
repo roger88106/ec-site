@@ -1,4 +1,4 @@
-package com.ecsite.module.payment.application;
+package com.ecsite.module.payment.support;
 
 import com.ecsite.module.payment.domain.payment.PageCloseRequested;
 import com.ecsite.module.payment.domain.payment.PaymentId;

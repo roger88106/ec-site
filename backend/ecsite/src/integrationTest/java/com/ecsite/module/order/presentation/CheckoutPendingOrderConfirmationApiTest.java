@@ -1,6 +1,7 @@
 package com.ecsite.module.order.presentation;
 
 import com.ecsite.module.order.application.payment.OrderPayments;
+import com.ecsite.module.order.support.CheckoutStartFixture;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.data.OrderTestData;
@@ -23,8 +24,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import static com.ecsite.module.order.presentation.CheckoutStartFixture.RESERVATION_TTL;
-import static com.ecsite.module.order.presentation.CheckoutStartFixture.expectConfirmationRequired;
+import static com.ecsite.module.order.support.CheckoutStartFixture.RESERVATION_TTL;
+import static com.ecsite.module.order.support.CheckoutStartFixture.expectConfirmationRequired;
 import static com.ecsite.support.data.OrderTestData.startCheckoutRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;

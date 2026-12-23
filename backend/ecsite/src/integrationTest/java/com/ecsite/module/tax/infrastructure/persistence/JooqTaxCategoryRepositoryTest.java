@@ -24,9 +24,9 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
-import static com.ecsite.module.tax.domain.taxcategory.TestTaxRates.draft;
-import static com.ecsite.module.tax.domain.taxcategory.TestTaxRates.newDraft;
-import static com.ecsite.module.tax.domain.taxcategory.TestTaxRates.rate;
+import static com.ecsite.module.tax.support.TestTaxRates.draft;
+import static com.ecsite.module.tax.support.TestTaxRates.newDraft;
+import static com.ecsite.module.tax.support.TestTaxRates.rate;
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;

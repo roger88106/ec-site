@@ -1,4 +1,4 @@
-package com.ecsite.module.order.presentation;
+package com.ecsite.module.order.support;
 
 import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.model.id.VariantId;
@@ -35,12 +35,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <p>作るたびに、送料の税区分を用意し、標準の税区分（10%）と、テストの会員のカートを作る。
  * 時計は、テストごとに戻る初期値（{@code TestClockConfig.INITIAL_INSTANT}、日本時間の 2026-10-08 00:00）のまま作る。
  */
-final class CheckoutStartFixture {
+public final class CheckoutStartFixture {
 
     /**
      * 注文手続きの引当の期限までの時間
      */
-    static final Duration RESERVATION_TTL = Duration.ofMinutes(15);
+    public static final Duration RESERVATION_TTL = Duration.ofMinutes(15);
 
     /**
      * API を呼ぶ MockMvc
@@ -94,7 +94,7 @@ final class CheckoutStartFixture {
      *
      * @param context テストのコンテキスト
      */
-    CheckoutStartFixture(ApplicationContext context) throws Exception {
+    public CheckoutStartFixture(ApplicationContext context) throws Exception {
         var clock = context.getBean(MutableClock.class);
         this.mockMvc = context.getBean(MockMvc.class);
         this.stockReservationApi = context.getBean(StockReservationApi.class);
@@ -115,7 +115,7 @@ final class CheckoutStartFixture {
      *
      * @return 在庫を作る補助
      */
-    InventoryTestData inventory() {
+    public InventoryTestData inventory() {
         return inventory;
     }
 
@@ -124,7 +124,7 @@ final class CheckoutStartFixture {
      *
      * @return 税区分・カテゴリ・商品を作る補助
      */
-    CatalogTestData catalog() {
+    public CatalogTestData catalog() {
         return catalog;
     }
 
@@ -133,7 +133,7 @@ final class CheckoutStartFixture {
      *
      * @return 注文を作る補助
      */
-    OrderTestData orders() {
+    public OrderTestData orders() {
         return orders;
     }
 
@@ -142,7 +142,7 @@ final class CheckoutStartFixture {
      *
      * @return 税区分 ID
      */
-    UUID standard() {
+    public UUID standard() {
         return standard;
     }
 
@@ -151,7 +151,7 @@ final class CheckoutStartFixture {
      *
      * @return カート ID
      */
-    UUID cartId() {
+    public UUID cartId() {
         return cartId;
     }
 
@@ -161,7 +161,7 @@ final class CheckoutStartFixture {
      * @param quantity 在庫数
      * @return バリアント ID
      */
-    UUID stockedVariant(int quantity) throws Exception {
+    public UUID stockedVariant(int quantity) throws Exception {
         return inventory.stockedVariant(catalog, standard, "商品", quantity);
     }
 
@@ -171,7 +171,7 @@ final class CheckoutStartFixture {
      * @param cart カート ID
      * @return 注文手続き ID
      */
-    UUID startCheckout(UUID cart) throws Exception {
+    public UUID startCheckout(UUID cart) throws Exception {
         var body = mockMvc.perform(startCheckoutRequest(cart))
                 .andExpect(status().isCreated())
                 .andExpect(header().exists("Location"))
@@ -186,7 +186,7 @@ final class CheckoutStartFixture {
      *
      * @return 支払待ちの注文 ID
      */
-    UUID orderThenSuspend() throws Exception {
+    public UUID orderThenSuspend() throws Exception {
         var product = catalog.product(standard, "販売停止にする", 1000, "色").variant("白").publish();
         var variant = product.variantIds.getFirst();
         inventory.stock(variant, product.id, 3);
@@ -203,7 +203,7 @@ final class CheckoutStartFixture {
      * @param checkoutId 注文手続き ID
      * @return 確認した注文の ID
      */
-    Set<UUID> acknowledgedOrderIds(UUID checkoutId) {
+    public Set<UUID> acknowledgedOrderIds(UUID checkoutId) {
         return checkoutRepository.findById(new CheckoutId(checkoutId)).orElseThrow().acknowledgedOrderIds().stream().map(OrderId::value)
                 .collect(Collectors.toSet());
     }
@@ -213,7 +213,7 @@ final class CheckoutStartFixture {
      *
      * @return 注文手続きの数
      */
-    int checkoutCount() {
+    public int checkoutCount() {
         return dsl.fetchCount(CHECKOUT, CHECKOUT.CART_ID.eq(cartId));
     }
 
@@ -223,7 +223,7 @@ final class CheckoutStartFixture {
      * @param variant バリアント ID
      * @return 販売可能数
      */
-    int sellable(UUID variant) {
+    public int sellable(UUID variant) {
         return stockReservationApi.sellableQuantities(List.of(new VariantId(variant)), null).get(new VariantId(variant));
     }
 
@@ -240,7 +240,7 @@ final class CheckoutStartFixture {
      *
      * @param result 開始の応答
      */
-    static void expectConfirmationRequired(ResultActions result) throws Exception {
+    public static void expectConfirmationRequired(ResultActions result) throws Exception {
         result.andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("PENDING_ORDER_CONFIRMATION_REQUIRED"));
     }
@@ -256,7 +256,7 @@ final class CheckoutStartFixture {
      *
      * @param result 開始の応答
      */
-    static void expectLimitExceeded(ResultActions result) throws Exception {
+    public static void expectLimitExceeded(ResultActions result) throws Exception {
         result.andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errorCode").value("PENDING_ORDER_LIMIT_EXCEEDED"));
     }

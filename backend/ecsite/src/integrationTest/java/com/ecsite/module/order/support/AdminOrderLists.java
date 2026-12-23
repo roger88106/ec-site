@@ -1,4 +1,4 @@
-package com.ecsite.module.order.presentation;
+package com.ecsite.module.order.support;
 
 import com.jayway.jsonpath.JsonPath;
 import org.springframework.test.web.servlet.MockMvc;
@@ -18,7 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>他のテストの注文が一覧に混ざっても、自分の注文を ID で識別して確認できる。
  */
-final class AdminOrderLists {
+public final class AdminOrderLists {
 
     /**
      * API のパス
@@ -35,7 +35,7 @@ final class AdminOrderLists {
      *
      * @param mockMvc API を呼ぶ MockMvc
      */
-    AdminOrderLists(MockMvc mockMvc) {
+    public AdminOrderLists(MockMvc mockMvc) {
         this.mockMvc = mockMvc;
     }
 
@@ -48,7 +48,7 @@ final class AdminOrderLists {
      * @return 条件に合う注文の行（一覧の順）
      * @throws Exception 一覧の取得に失敗したとき
      */
-    List<Map<String, Object>> listAll(String... params) throws Exception {
+    public List<Map<String, Object>> listAll(String... params) throws Exception {
         var items = new ArrayList<Map<String, Object>>();
         int totalPages = 1;
         for (int page = 1; page <= totalPages; page++) {
@@ -73,7 +73,7 @@ final class AdminOrderLists {
      * @param orderIds 探す注文の ID
      * @return 見つかった注文の ID（行の順）
      */
-    static List<String> idsOf(List<Map<String, Object>> items, UUID... orderIds) {
+    public static List<String> idsOf(List<Map<String, Object>> items, UUID... orderIds) {
         var wanted = Arrays.stream(orderIds).map(UUID::toString).collect(Collectors.toSet());
         return items.stream().map(item -> (String) item.get("id")).filter(wanted::contains).toList();
     }
@@ -86,7 +86,7 @@ final class AdminOrderLists {
      * @return 注文の行
      * @throws java.util.NoSuchElementException 行に注文がないとき
      */
-    static Map<String, Object> itemOf(List<Map<String, Object>> items, UUID orderId) {
+    public static Map<String, Object> itemOf(List<Map<String, Object>> items, UUID orderId) {
         return items.stream().filter(item -> orderId.toString().equals(item.get("id"))).findFirst().orElseThrow();
     }
 }

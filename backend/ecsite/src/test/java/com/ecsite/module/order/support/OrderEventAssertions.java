@@ -1,5 +1,6 @@
-package com.ecsite.module.order.domain.order;
+package com.ecsite.module.order.support;
 
+import com.ecsite.module.order.domain.order.Order;
 import com.ecsite.module.order.event.OrderStatusChanged;
 import org.jspecify.annotations.Nullable;
 

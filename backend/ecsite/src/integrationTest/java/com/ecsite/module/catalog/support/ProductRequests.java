@@ -1,4 +1,4 @@
-package com.ecsite.module.catalog.presentation;
+package com.ecsite.module.catalog.support;
 
 import com.ecsite.support.http.TestJson;
 import org.springframework.http.MediaType;
@@ -18,21 +18,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 管理の商品 API を呼ぶ補助
  *
- * <p>{@link ProductApiTest}、{@link ProductVariantApiTest}、{@link ProductStatusApiTest}、{@link SharedParameterMinimumApiTest} が共有する。
+ * <p>{@link com.ecsite.module.catalog.presentation.ProductApiTest}、{@link com.ecsite.module.catalog.presentation.ProductVariantApiTest}、{@link com.ecsite.module.catalog.presentation.ProductStatusApiTest}、{@link com.ecsite.module.catalog.presentation.SharedParameterMinimumApiTest} が共有する。
  * 商品とバリアントの登録は、これらのテストが確認する API なので、{@code CatalogTestData} でなく、ここで品番・本文・応答を扱う。
  * 税区分とカテゴリは {@code CatalogTestData} で作る。
  */
-final class ProductRequests {
+public final class ProductRequests {
 
     /**
      * API のパス
      */
-    static final String BASE = "/api/admin/products";
+    public static final String BASE = "/api/admin/products";
 
     /**
      * 補助の既定の商品名
      */
-    static final String DEFAULT_NAME = "T シャツ";
+    public static final String DEFAULT_NAME = "T シャツ";
 
     /**
      * 補助の既定の税抜価格（円）
@@ -55,7 +55,7 @@ final class ProductRequests {
      * @param mockMvc       API を呼ぶ MockMvc
      * @param taxCategoryId 補助で登録する商品の税区分の ID（テストごとに作るので、引数で受け取る）
      */
-    ProductRequests(MockMvc mockMvc, String taxCategoryId) {
+    public ProductRequests(MockMvc mockMvc, String taxCategoryId) {
         this.mockMvc = mockMvc;
         this.taxCategoryId = taxCategoryId;
     }
@@ -68,7 +68,7 @@ final class ProductRequests {
      * @param json 登録の本文
      * @return 応答
      */
-    ResultActions create(String json) throws Exception {
+    public ResultActions create(String json) throws Exception {
         return mockMvc.perform(post(BASE).contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
@@ -78,7 +78,7 @@ final class ProductRequests {
      * @param json 登録の本文
      * @return 商品 ID
      */
-    UUID createdId(String json) throws Exception {
+    public UUID createdId(String json) throws Exception {
         var body = create(json).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return TestJson.createdId(body);
     }
@@ -92,7 +92,7 @@ final class ProductRequests {
      * @param axes 軸の名前（なければ空）
      * @return 商品 ID
      */
-    UUID product(String code, String... axes) throws Exception {
+    public UUID product(String code, String... axes) throws Exception {
         return createdId("""
                 {"productCode": "%s", "name": "%s", "description": "", "taxCategoryId": "%s",
                  "priceExclTax": %d, "axes": [%s]}""".formatted(code, DEFAULT_NAME, taxCategoryId, DEFAULT_PRICE_EXCL_TAX,
@@ -107,7 +107,7 @@ final class ProductRequests {
      * @param code 商品品番
      * @return 商品 ID
      */
-    UUID productWithVariant(String code) throws Exception {
+    public UUID productWithVariant(String code) throws Exception {
         var id = product(code);
         addVariant(id, code + "-V", 0).andExpect(status().isCreated());
         return id;
@@ -119,7 +119,7 @@ final class ProductRequests {
      * @param id 商品 ID
      * @return 応答
      */
-    ResultActions getProduct(UUID id) throws Exception {
+    public ResultActions getProduct(UUID id) throws Exception {
         return mockMvc.perform(get(BASE + "/" + id));
     }
 
@@ -130,7 +130,7 @@ final class ProductRequests {
      * @param json 編集の本文
      * @return 応答
      */
-    ResultActions update(UUID id, String json) throws Exception {
+    public ResultActions update(UUID id, String json) throws Exception {
         return mockMvc.perform(put(BASE + "/" + id).contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
@@ -141,7 +141,7 @@ final class ProductRequests {
      * @param version 送るバージョン
      * @return 応答
      */
-    ResultActions deleteProduct(UUID id, long version) throws Exception {
+    public ResultActions deleteProduct(UUID id, long version) throws Exception {
         return mockMvc.perform(delete(BASE + "/" + id).param("version", String.valueOf(version)));
     }
 
@@ -153,7 +153,7 @@ final class ProductRequests {
      * @param price         税抜価格（円）
      * @return 本文
      */
-    static String productJson(String code, String taxCategoryId, long price) {
+    public static String productJson(String code, String taxCategoryId, long price) {
         return """
                 {"productCode": "%s", "name": "%s", "description": "", "taxCategoryId": "%s", "priceExclTax": %d}"""
                 .formatted(code, DEFAULT_NAME, taxCategoryId, price);
@@ -167,7 +167,7 @@ final class ProductRequests {
      * @param version       送るバージョン
      * @return 本文
      */
-    static String updateJson(String taxCategoryId, long price, long version) {
+    public static String updateJson(String taxCategoryId, long price, long version) {
         return """
                 {"name": "%s", "description": "", "taxCategoryId": "%s", "priceExclTax": %d,
                  "categoryIds": [], "version": %d}""".formatted(DEFAULT_NAME, taxCategoryId, price, version);
@@ -181,7 +181,7 @@ final class ProductRequests {
      * @param id 商品 ID
      * @return 応答
      */
-    ResultActions publish(UUID id) throws Exception {
+    public ResultActions publish(UUID id) throws Exception {
         return mockMvc.perform(put(BASE + "/" + id + "/publish"));
     }
 
@@ -191,7 +191,7 @@ final class ProductRequests {
      * @param id 商品 ID
      * @return 応答
      */
-    ResultActions unpublish(UUID id) throws Exception {
+    public ResultActions unpublish(UUID id) throws Exception {
         return mockMvc.perform(put(BASE + "/" + id + "/unpublish"));
     }
 
@@ -201,7 +201,7 @@ final class ProductRequests {
      * @param id 商品 ID
      * @return 応答
      */
-    ResultActions discontinue(UUID id) throws Exception {
+    public ResultActions discontinue(UUID id) throws Exception {
         return mockMvc.perform(put(BASE + "/" + id + "/discontinue"));
     }
 
@@ -214,7 +214,7 @@ final class ProductRequests {
      * @param version      送るバージョン
      * @return 応答
      */
-    ResultActions setPeriod(UUID id, String publishStart, String publishEnd, long version) throws Exception {
+    public ResultActions setPeriod(UUID id, String publishStart, String publishEnd, long version) throws Exception {
         return mockMvc.perform(put(BASE + "/" + id + "/publication-period")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
@@ -232,7 +232,7 @@ final class ProductRequests {
      * @param axisValues 軸の値（軸の順）
      * @return 応答
      */
-    ResultActions addVariant(UUID productId, String code, long version, String... axisValues) throws Exception {
+    public ResultActions addVariant(UUID productId, String code, long version, String... axisValues) throws Exception {
         return mockMvc.perform(post(BASE + "/" + productId + "/variants")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
@@ -248,7 +248,7 @@ final class ProductRequests {
      * @param axisValues 軸の値（軸の順）
      * @return バリアント ID
      */
-    UUID variantId(UUID productId, String code, long version, String... axisValues) throws Exception {
+    public UUID variantId(UUID productId, String code, long version, String... axisValues) throws Exception {
         var body = addVariant(productId, code, version, axisValues)
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return TestJson.createdId(body);
@@ -262,7 +262,7 @@ final class ProductRequests {
      * @param variantIds 並べたい順のバリアント ID
      * @return 応答
      */
-    ResultActions reorderVariants(UUID productId, long version, UUID... variantIds) throws Exception {
+    public ResultActions reorderVariants(UUID productId, long version, UUID... variantIds) throws Exception {
         var ids = Arrays.stream(variantIds).map("\"%s\""::formatted).collect(Collectors.joining(", "));
         return mockMvc.perform(put(BASE + "/" + productId + "/variants/order")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -278,7 +278,7 @@ final class ProductRequests {
      * @param version   送るバージョン
      * @return 応答
      */
-    ResultActions deleteVariant(UUID productId, UUID variantId, long version) throws Exception {
+    public ResultActions deleteVariant(UUID productId, UUID variantId, long version) throws Exception {
         return mockMvc.perform(delete(BASE + "/" + productId + "/variants/" + variantId)
                 .param("version", String.valueOf(version)));
     }
@@ -290,7 +290,7 @@ final class ProductRequests {
      * @param variantId バリアント ID
      * @return 応答
      */
-    ResultActions suspend(UUID productId, UUID variantId) throws Exception {
+    public ResultActions suspend(UUID productId, UUID variantId) throws Exception {
         return mockMvc.perform(put(BASE + "/" + productId + "/variants/" + variantId + "/suspend"));
     }
 
@@ -301,7 +301,7 @@ final class ProductRequests {
      * @param variantId バリアント ID
      * @return 応答
      */
-    ResultActions resume(UUID productId, UUID variantId) throws Exception {
+    public ResultActions resume(UUID productId, UUID variantId) throws Exception {
         return mockMvc.perform(put(BASE + "/" + productId + "/variants/" + variantId + "/resume"));
     }
 

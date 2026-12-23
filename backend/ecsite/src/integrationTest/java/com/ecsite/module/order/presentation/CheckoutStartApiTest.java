@@ -3,6 +3,7 @@ package com.ecsite.module.order.presentation;
 import com.ecsite.common.model.id.ReservationHolderId;
 import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.inventory.api.StockReservationApi;
+import com.ecsite.module.order.support.CheckoutStartFixture;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.data.OrderTestData;
@@ -21,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.ecsite.module.order.presentation.CheckoutStartFixture.RESERVATION_TTL;
+import static com.ecsite.module.order.support.CheckoutStartFixture.RESERVATION_TTL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;

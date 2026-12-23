@@ -1,4 +1,4 @@
-package com.ecsite.module.order.infrastructure.persistence;
+package com.ecsite.module.order.support;
 
 import com.ecsite.support.config.TestDatabases;
 import org.flywaydb.core.Flyway;
@@ -17,7 +17,7 @@ import java.util.UUID;
  * テストは、移行の前の形のデータを入れてから、{@link #flyway()} で残りを流す。
  * 作ったデータベースは消さない（コンテナと一緒に捨てる）。
  */
-final class MigrationDatabase {
+public final class MigrationDatabase {
 
     /**
      * テストのデータベース
@@ -47,7 +47,7 @@ final class MigrationDatabase {
      * @return テストのデータベース
      * @throws SQLException データベースを作れない
      */
-    static MigrationDatabase migratedTo(PostgreSQLContainer postgres, String target) throws SQLException {
+    public static MigrationDatabase migratedTo(PostgreSQLContainer postgres, String target) throws SQLException {
         var name = "migration_" + UUID.randomUUID().toString().replace("-", "");
         TestDatabases.createIfAbsent(postgres, name);
         var database = new MigrationDatabase(new DriverManagerDataSource(TestDatabases.jdbcUrl(postgres, name),
@@ -61,7 +61,7 @@ final class MigrationDatabase {
      *
      * @return テストのデータベースの SQL
      */
-    JdbcTemplate jdbc() {
+    public JdbcTemplate jdbc() {
         return jdbc;
     }
 
@@ -70,7 +70,7 @@ final class MigrationDatabase {
      *
      * @return テストのデータベースの Flyway（{@code migrate} で残りを流す）
      */
-    Flyway flyway() {
+    public Flyway flyway() {
         return configuration().load();
     }
 

@@ -16,7 +16,7 @@
 
 | パッケージ | 置くもの |
 |------------|----------|
-| `common/error/` | エラーの定義の基底と、例外から Problem Details への変換（`error/exception/`、`error/handler/`） |
+| `common/error/` | エラーの定義の基底、Problem Details への変換（`exception/`、`handler/`）、DB の値を復元できないときの例外の変換 |
 | `common/message/` | メッセージのコードとパラメータから日本語の文を作るクラス |
 | `common/id/` | 識別子の値（UUID）を作る interface（`IdGenerator`）とその実装 |
 | `common/model/base/` | 集約とドメインイベントの基底、識別子の型の interface（`EntityId`）と、集約が登録したイベントを発行するクラス |

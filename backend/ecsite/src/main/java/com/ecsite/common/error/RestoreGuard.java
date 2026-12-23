@@ -12,22 +12,22 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * 保存した値の復元の失敗の扱い
+ * DB の値を戻す処理の例外の変換
  *
- * <p>集約と、DB の値から作る値（列挙、値オブジェクト、JSON、読み取りのモデル）を戻すときに使う。
- * 戻すときの例外を、値を含まない、復元の失敗を表すシステムの例外にする。
+ * <p>DB の値から集約や列挙などを作れないとき、例外を {@link CommonErrorCode#RESTORE_ERROR} の {@link SystemException} にする。
+ * 元の例外のメッセージには DB の値（個人情報を含みうる）が入るので、ログに出ないように、例外の種類とスタックトレースだけを残す。
+ *
+ * <pre>{@code
+ * var status = RestoreGuard.restore("order", () -> OrderStatus.valueOf(record.getStatus()));
+ * }</pre>
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class RestoreGuard {
 
     /**
-     * 保存した状態から集約を戻す。
+     * DB の値を戻す処理を実行し、例外を復元のエラーに変換する。
      *
-     * <p>戻すときに例外が出れば、復元の失敗のシステムの例外にする。
-     * ただし、既に復元の失敗（エラーコードが {@code RESTORE_ERROR}）になった例外は、包み直さずそのまま投げる。
-     *
-     * <p>メッセージには集約の名前と原因の例外の種類だけを書き、集約の ID を書かない。
-     * 原因は、元の例外の種類とスタックトレースだけを持つ例外に置き換える。原因の原因と抑制した例外も同じく置き換える。
+     * <p>既に復元のエラーになった例外は、そのまま投げる。
      *
      * @param name     集約か読み取りのモデルの名前（デバッグ用のメッセージに書く。例：{@code category}）
      * @param restorer 集約か DB の値を戻す処理

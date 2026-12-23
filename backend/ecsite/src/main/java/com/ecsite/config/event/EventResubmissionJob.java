@@ -71,6 +71,8 @@ class EventResubmissionJob {
      *     <li>最後の処理の結果が出ていない（処理中など）</li>
      *     <li>最後の試行から、再発行の間隔がたっていない</li>
      *     <li>処理の回数（発行の時の 1 回と再発行の回数）が上限に達した。最後の処理に失敗していれば、止めたイベントの表に移してエラーのログに出す</li>
+     *     <li>型のクラスを読めない。最後の試行から、再発行の間隔に処理の回数の上限を掛けた時間がたった未完了のものは、
+     *     状態によらず、止めたイベントの表に移してエラーのログに出す</li>
      * </ul>
      * <p>終わりに、未完了と止めたイベントの件数をメトリクスに記録する。時間と回数は {@link Properties}。
      */
@@ -84,11 +86,26 @@ class EventResubmissionJob {
             log.error("処理の回数が上限に達したイベントの再発行を止めた：種類 {}、イベント ID {}、リスナー {}、処理の回数 {}",
                     stopped.eventType(), stopped.id(), stopped.listenerId(), stopped.completionAttempts());
         }
+        // 読めない行が再発行の枠を使わないように、再発行中の件数を数える前に移す
+        moveUnreadable();
         resubmitTargets();
         // 2 つの件数を 1 つの文で数え、同じ時点の値にする（文を分けると、2 つの文の間に復旧で行が戻ったとき、
         // その行が両方の件数に入り、未完了の件数が多くなる）
         var counts = publicationRecords.countIncompleteAndStopped();
         publicationMetrics.record(counts.incompleteNotStopped() + counts.stopped(), counts.stopped());
+    }
+
+    /**
+     * 型のクラスを読めないイベントを、止めたイベントの表に移してエラーのログに出す。
+     */
+    private void moveUnreadable() {
+        // すぐには移さず、間隔に回数の上限を掛けた時間を待つ。新旧のバージョンが同時に動くデプロイでは、旧バージョンは
+        // 新バージョンが加えた型を読めないので、新バージョンが再発行している正常なイベントを止めないようにする
+        var lastTriedBy = clock.instant().minus(properties.interval().multipliedBy(properties.maxAttempts()));
+        for (var stopped : publicationRecords.moveUnreadable(lastTriedBy)) {
+            log.error("型のクラスを読めないイベントを、止めたイベントの表に移した：種類 {}、イベント ID {}、リスナー {}、処理の回数 {}",
+                    stopped.eventType(), stopped.id(), stopped.listenerId(), stopped.completionAttempts());
+        }
     }
 
     /**

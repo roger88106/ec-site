@@ -45,6 +45,11 @@ class EventPublicationRecords implements BeanClassLoaderAware {
     private static final String MOVED = "moved";
 
     /**
+     * 移す行の ID を選ぶ共通テーブル式の名前
+     */
+    private static final String TARGETS = "targets";
+
+    /**
      * イベントの記録の ID
      */
     private static final Field<UUID> ID = DSL.field(DSL.name("id"), UUID.class);
@@ -152,29 +157,58 @@ class EventPublicationRecords implements BeanClassLoaderAware {
     }
 
     /**
-     * 型のクラスを読めない未完了のイベントのうち、最後の試行が基準の時刻以前のものを、止めたイベントの表に移す。
+     * 最後の試行が基準の時刻以前の未完了のイベントの種類のうち、型のクラスを読めないものを返す。
      *
      * <p>状態は問わない。最後の試行は、最後の再発行の時刻で、再発行したことがなければ発行の時刻。
      *
-     * @param lastTriedBy 最後の試行の時刻の上限（この時刻以前に最後に試行したものだけを移す）
-     * @return 移したイベント
+     * @param lastTriedBy 最後の試行の時刻の上限（最後の試行がこの時刻以前のものだけを調べる）
+     * @return 型のクラスを読めないイベントの種類
      */
-    List<StoppedPublication> moveUnreadable(Instant lastTriedBy) {
-        var untriedSince = COMPLETION_DATE.isNull()
-                .and(DSL.coalesce(LAST_RESUBMISSION_DATE, PUBLICATION_DATE).le(lastTriedBy));
-        // クラスを読めるかは SQL で判定できないので、条件に合う行の種類を先に読み、読めない種類を選ぶ
-        var unreadableTypes = dsl.selectDistinct(EVENT_TYPE)
+    List<String> unreadableTypes(Instant lastTriedBy) {
+        // クラスを読めるかは SQL で判定できないので、条件に合う行の種類を先に取得し、クラスを読み込めない種類を選ぶ
+        return dsl.selectDistinct(EVENT_TYPE)
                 .from(EVENT_PUBLICATION)
-                .where(untriedSince)
+                .where(untriedSince(lastTriedBy))
                 .fetch(EVENT_TYPE)
                 .stream()
                 .filter(eventType -> !isReadable(eventType))
                 .toList();
-        if (unreadableTypes.isEmpty()) {
-            return List.of();
-        }
-        // 種類を読んだ後に変わった行を移さないように、移す文にも同じ条件を入れる
-        return moveToStopped(EVENT_TYPE.in(unreadableTypes).and(untriedSince));
+    }
+
+    /**
+     * 指定の種類の未完了のイベントのうち、最後の試行が基準の時刻以前のものを、件数の上限まで、止めたイベントの表に移す。
+     *
+     * <p>状態は問わない。最後の試行は、最後の再発行の時刻で、再発行したことがなければ発行の時刻。
+     *
+     * @param eventTypes  移すイベントの種類
+     * @param lastTriedBy 最後の試行の時刻の上限（最後の試行がこの時刻以前のものだけを移す）
+     * @param limit       移す件数の上限
+     * @return 移したイベント
+     */
+    List<StoppedPublication> moveUnreadable(List<String> eventTypes, Instant lastTriedBy, int limit) {
+        // ジョブのロックの時間の上限を超えて 2 台が同時に動いても、待ちとデッドロックを起こさないように、ロックされた行は飛ばす
+        // ※選ぶ行は MATERIALIZED の CTE で 1 回だけ確定させる。IN の副問い合わせに直接書くと、実行計画によっては
+        //   複数回評価され、ロックを飛ばす指定と合わさって、件数の上限より多く移しうる
+        var targets = DSL.name(TARGETS).fields(ID.getName()).asMaterialized(DSL.select(ID)
+                .from(EVENT_PUBLICATION)
+                // 種類を読んだ後に変わった行を移さないように、移す文にも同じ条件を入れる
+                .where(EVENT_TYPE.in(eventTypes).and(untriedSince(lastTriedBy)))
+                .orderBy(ID)
+                .limit(limit)
+                .forUpdate()
+                .skipLocked());
+        return moveToStopped(ID.in(DSL.with(targets).select(targets.field(ID)).from(targets)));
+    }
+
+    /**
+     * 未完了で、最後の試行が基準の時刻以前の行の条件を返す。
+     *
+     * @param lastTriedBy 最後の試行の時刻の上限
+     * @return 条件
+     */
+    private static Condition untriedSince(Instant lastTriedBy) {
+        return COMPLETION_DATE.isNull()
+                .and(DSL.coalesce(LAST_RESUBMISSION_DATE, PUBLICATION_DATE).le(lastTriedBy));
     }
 
     /**

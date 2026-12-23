@@ -1207,13 +1207,13 @@ class EventResubmissionJobTest {
         final LogCapture logs = LogCapture.all();
 
         /**
-         * 上の定数の設定のジョブ
+         * 上の定数を設定したジョブ
          */
         private EventResubmissionJob defaultJob;
 
         @BeforeEach
         void setUpClockAndJob() {
-            // 時刻の境界を 1 マイクロ秒で確認するので、それより細かい端数のない時刻にする
+            // 時刻の境界を 1 マイクロ秒単位で確認するので、それより細かい端数のない時刻にする
             clock.setInstant(TestClockConfig.INITIAL_INSTANT);
             defaultJob = jobWith(INTERVAL, MIN_AGE, MAX_ATTEMPTS);
         }
@@ -1239,7 +1239,7 @@ class EventResubmissionJobTest {
             var marker = UUID.randomUUID();
             var event = failedOnce();
             try {
-                // 準備：1 回目の処理に失敗した新しいイベントと、それより最後の試行が古く、移すまでの時間がたった、型を読めない行
+                // 準備：1 回目の処理に失敗した新しいイベントと、型を読めない行（最後の試行がそのイベントより古く、移すまでの時間がたったもの）
                 clock.advance(Duration.ofMinutes(6));
                 var lastTried = clock.instant().minus(STOP_AFTER);
                 publications.insertUnreadableRecords(marker, ALL_SLOTS, status, 1, lastTried, lastTried);
@@ -1284,12 +1284,12 @@ class EventResubmissionJobTest {
 
         @ParameterizedTest(name = "「{0}」")
         @CsvSource({"既定の設定, PT1M, 60", "間隔と回数を変えた設定, PT2M, 3"})
-        @DisplayName("DC-646-4 最後の再発行から、間隔と回数の積の時間がちょうどたった行は移り、1 マイクロ秒短い行は移らない")
+        @DisplayName("DC-646-4 最後の再発行から、間隔と回数の積の時間がちょうどたった行は移り、経過時間が 1 マイクロ秒足りない行は移らない")
         void movesAtExactlyStopAfterSinceLastResubmission(String name, Duration interval, int maxAttempts) {
             var exactly = UUID.randomUUID();
             var justShort = UUID.randomUUID();
             try {
-                // 準備：型と発行の時刻が同じで、最後の再発行の時刻だけが境界の両側の 2 行。発行の時刻は、どちらも境界より前にする
+                // 準備：型と発行の時刻が同じで、最後の再発行の時刻だけが境界の前後に分かれる 2 行。発行の時刻は、どちらも境界より前にする
                 var boundary = clock.instant().minus(interval.multipliedBy(maxAttempts));
                 var publishedAt = boundary.minus(Duration.ofDays(1));
                 publications.insertRecord(exactly, "FAILED", 1, publishedAt, boundary, null);
@@ -1314,7 +1314,7 @@ class EventResubmissionJobTest {
             var exactly = UUID.randomUUID();
             var justShort = UUID.randomUUID();
             try {
-                // 準備：型が同じで、最後の再発行の時刻がなく、発行の時刻が境界の両側の 2 行
+                // 準備：型が同じで、最後の再発行の時刻がなく、発行の時刻が境界の前後に分かれる 2 行
                 var boundary = clock.instant().minus(interval.multipliedBy(maxAttempts));
                 publications.insertRecord(exactly, "FAILED", 1, boundary, null, null);
                 publications.insertRecord(justShort, "FAILED", 1, boundary.plus(ONE_MICROSECOND), null, null);
@@ -1452,7 +1452,7 @@ class EventResubmissionJobTest {
         }
 
         @Test
-        @DisplayName("DC-646-11 処理の回数が上限の失敗の行は、型を読めなくても、回数の上限で止めたエラーのログだけを 1 回出す")
+        @DisplayName("DC-646-11 処理の回数が上限に達した、失敗の状態の行は、型を読めなくても、回数の上限で止めたことを示すエラーのログだけを 1 回出す")
         void stopsUnreadableRowAtMaxAttemptsWithExistingLog() {
             var marker = UUID.randomUUID();
             try {
@@ -1465,10 +1465,60 @@ class EventResubmissionJobTest {
                 defaultJob.resubmit();
                 defaultJob.resubmit();
 
-                // 確認：止めたイベントの表に移り、この行のエラーのログは、回数の上限で止めたものの 1 件だけ
+                // 確認：止めたイベントの表に移り、この行のエラーのログは、回数の上限で止めたことを示す 1 件だけ
                 assertThat(publications.stoppedOf(marker)).isPresent();
                 assertThat(errorLogsOf(id)).singleElement().satisfies(entry -> assertThat(entry.message())
                         .startsWith("処理の回数が上限に達したイベントの再発行を止めた："));
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(marker);
+            }
+        }
+
+        @Test
+        @DisplayName("DC-646-12 移す行が 1 文の件数の上限を超えても、ジョブの 1 回の実行で全て移り、行ごとにエラーのログを 1 回出す")
+        void movesAllRowsOverBatchSizeInOneRun() {
+            var marker = UUID.randomUUID();
+            try {
+                // 準備：移すまでの時間がたった、型を読めない行を、1 文の件数の上限より 1 件多く入れる
+                var count = EventResubmissionJob.UNREADABLE_BATCH_SIZE + 1;
+                var lastTried = clock.instant().minus(STOP_AFTER);
+                publications.insertUnreadableRecords(marker, count, "FAILED", 1, lastTried, lastTried);
+
+                // 操作：ジョブを 1 回動かす
+                logs.clear();
+                defaultJob.resubmit();
+
+                // 確認：全て移り、移した行のエラーのログが、行の数だけあり、重複がない（ログの文はイベント ID を含む）
+                assertThat(publications.count(marker)).isZero();
+                assertThat(logs.entries())
+                        .filteredOn(entry -> entry.level() == Level.ERROR)
+                        .extracting(LogCapture.LogEntry::message)
+                        .hasSize(count)
+                        .doesNotHaveDuplicates()
+                        .allMatch(message -> message.startsWith("型のクラスを読めないイベントを、止めたイベントの表に移した："));
+            } finally {
+                // 後片付け：作った行を削除する
+                publications.deleteAllIncludingStopped(marker);
+            }
+        }
+
+        @Test
+        @DisplayName("DC-646-13 型を読めないことを理由に移す SQL 文は、1 文で件数の上限までの行を移す")
+        void movesUpToLimitPerStatement() {
+            var marker = UUID.randomUUID();
+            try {
+                // 準備：移すまでの時間がたった、型を読めない行を、件数の上限より 1 件多く入れる
+                var limit = 2;
+                var lastTried = clock.instant().minus(STOP_AFTER);
+                publications.insertUnreadableRecords(marker, limit + 1, "FAILED", 1, lastTried, lastTried);
+
+                // 操作：件数の上限を指定して、1 回移す
+                var moved = publicationRecords.moveUnreadable(List.of(EventPublications.UNKNOWN_EVENT_TYPE), lastTried, limit);
+
+                // 確認：上限の件数だけが移り、1 件が残る
+                assertThat(moved).hasSize(limit);
+                assertThat(publications.count(marker)).isEqualTo(1);
             } finally {
                 // 後片付け：作った行を削除する
                 publications.deleteAllIncludingStopped(marker);

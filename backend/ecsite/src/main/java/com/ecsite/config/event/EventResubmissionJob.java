@@ -35,6 +35,13 @@ class EventResubmissionJob {
     private static final int BATCH_SIZE = 500;
 
     /**
+     * 型のクラスを読めない行を、1 つの SQL 文で移す件数の上限
+     *
+     * <p>文の実行のタイムアウトに収まる件数にする。環境で変えない値なので、設定にしない（イベントの片付けの 1 回の件数と同じ）。
+     */
+    static final int UNREADABLE_BATCH_SIZE = 1000;
+
+    /**
      * 未完了のイベント
      */
     private final IncompleteEventPublications incompletePublications;
@@ -100,12 +107,22 @@ class EventResubmissionJob {
      */
     private void moveUnreadable() {
         // すぐには移さず、間隔に回数の上限を掛けた時間を待つ。新旧のバージョンが同時に動くデプロイでは、旧バージョンは
-        // 新バージョンが加えた型を読めないので、新バージョンが再発行している正常なイベントを止めないようにする
+        // 新バージョンが加えた型を読めないので、旧バージョンが、新バージョンが再発行している正常なイベントを止めないようにする
         var lastTriedBy = clock.instant().minus(properties.interval().multipliedBy(properties.maxAttempts()));
-        for (var stopped : publicationRecords.moveUnreadable(lastTriedBy)) {
-            log.error("型のクラスを読めないイベントを、止めたイベントの表に移した：種類 {}、イベント ID {}、リスナー {}、処理の回数 {}",
-                    stopped.eventType(), stopped.id(), stopped.listenerId(), stopped.completionAttempts());
+        var eventTypes = publicationRecords.unreadableTypes(lastTriedBy);
+        if (eventTypes.isEmpty()) {
+            return;
         }
+        // 1 文で移すと、大量に溜まったときに文の実行のタイムアウトで取り消され、正常なイベントの再発行も止まるので、上限ずつ移す
+        int moved;
+        do {
+            var stoppedRows = publicationRecords.moveUnreadable(eventTypes, lastTriedBy, UNREADABLE_BATCH_SIZE);
+            for (var stopped : stoppedRows) {
+                log.error("型のクラスを読めないイベントを、止めたイベントの表に移した：種類 {}、イベント ID {}、リスナー {}、処理の回数 {}",
+                        stopped.eventType(), stopped.id(), stopped.listenerId(), stopped.completionAttempts());
+            }
+            moved = stoppedRows.size();
+        } while (moved >= UNREADABLE_BATCH_SIZE);
     }
 
     /**
@@ -153,6 +170,7 @@ class EventResubmissionJob {
      * 再発行の設定
      *
      * <p>環境変数で上書きする（例：ECSITE_SCHEDULING_EVENT_RESUBMISSION_MIN_AGE）。
+     * {@code interval} と {@code maxAttempts} の積は、型のクラスを読めないイベントを、最後の試行から移すまでの時間にもなる。
      *
      * @param interval    再発行のジョブの間隔。同じイベントの試行の間も、この間隔を空ける
      * @param minAge      再発行するイベントの、発行からの時間の下限

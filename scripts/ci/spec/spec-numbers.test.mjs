@@ -7,7 +7,7 @@ import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { withoutGitEnv } from '../../shared/git/git-env.mjs'
 import { keepJavaComments, keepTsComments } from '../../shared/source/strip-comments.mjs'
-import { commentsOf, findSpecNumbers, isBackendTestFile, isCommentOnlyTsFile, isConfigFile, isProductionFile, isScriptFile } from './spec-numbers.mjs'
+import { commentsOf, findSpecNumbers, isCommentOnlyJavaFile, isCommentOnlyTsFile, isConfigFile, isProductionFile, isScriptFile } from './spec-numbers.mjs'
 
 describe('本番のコードの spec の番号の検査', () => {
   test('AC・DC などの番号、タスクの番号、spec・plan の番号を見つける', () => {
@@ -171,15 +171,17 @@ describe('本番のコードの spec の番号の検査', () => {
     assert.equal(isProductionFile('backend/ecsite/src/main/resources/db/migration/V1__init.sql'), false)
   })
 
-  test('バックエンドのテストと、テストの補助の .java は、コメントだけを見る対象にする', () => {
-    assert.equal(isBackendTestFile('backend/ecsite/src/test/java/com/ecsite/FooTest.java'), true)
-    assert.equal(isBackendTestFile('backend/ecsite/src/integrationTest/java/com/ecsite/FooIT.java'), true)
-    assert.equal(isBackendTestFile('backend/ecsite/src/testFixtures/java/com/ecsite/FooFixture.java'), true)
-    assert.equal(isBackendTestFile('backend/ecsite/src/main/java/com/ecsite/Foo.java'), false)
-    assert.equal(isBackendTestFile('backend/ecsite/src/test/resources/application.yml'), false)
+  test('バックエンドのテスト、テストの補助、Error Prone の検査の .java は、コメントだけを見る対象にする', () => {
+    assert.equal(isCommentOnlyJavaFile('backend/ecsite/src/test/java/com/ecsite/FooTest.java'), true)
+    assert.equal(isCommentOnlyJavaFile('backend/ecsite/src/integrationTest/java/com/ecsite/FooIT.java'), true)
+    assert.equal(isCommentOnlyJavaFile('backend/ecsite/src/testFixtures/java/com/ecsite/FooFixture.java'), true)
+    assert.equal(isCommentOnlyJavaFile('backend/ecsite/src/errorprone/java/com/ecsite/FooCheck.java'), true)
+    assert.equal(isProductionFile('backend/ecsite/src/errorprone/java/com/ecsite/FooCheck.java'), false)
+    assert.equal(isCommentOnlyJavaFile('backend/ecsite/src/main/java/com/ecsite/Foo.java'), false)
+    assert.equal(isCommentOnlyJavaFile('backend/ecsite/src/test/resources/application.yml'), false)
     assert.equal(isProductionFile('backend/ecsite/src/test/java/com/ecsite/FooTest.java'), false)
     assert.equal(isProductionFile('frontend/store/src/lib/price.test.ts'), false)
-    assert.equal(isBackendTestFile('frontend/store/src/lib/price.test.ts'), false)
+    assert.equal(isCommentOnlyJavaFile('frontend/store/src/lib/price.test.ts'), false)
   })
 
   test('設定のファイル（ルートの .ts・.mjs・.cjs、各パッケージ直下の *.config.ts・*.config.mjs、Gradle の *.gradle.kts）を対象にする', () => {

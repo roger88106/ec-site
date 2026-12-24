@@ -12,7 +12,7 @@
 //
 // 見る所：
 // - 本番のコード：行の全体を見る
-// - バックエンドのテストとテストの補助（src/test、src/integrationTest、src/testFixtures の .java）：コメントだけを見る（@DisplayName の文字列は見ない）
+// - バックエンドのテスト、テストの補助、Error Prone の検査（src/test、src/integrationTest、src/testFixtures、src/errorprone の .java）：コメントだけを見る（@DisplayName などの文字列は見ない）
 // - 設定のファイル（ルートの .ts・.mjs・.cjs、各パッケージ直下の *.config.ts・*.config.mjs、backend/ecsite/ の *.gradle.kts・*.versions.toml・gradle.properties）：コメントだけを見る
 //   - *.gradle.kts は Kotlin の書き方（入れ子のコメント、raw 文字列、文字列の埋め込み）、*.versions.toml は TOML の書き方（# のコメント、文字列の中の # は見ない）、
 //     gradle.properties は properties の書き方（行頭の # と ! だけがコメント。値の途中の # は見ない）で読む
@@ -113,17 +113,17 @@ export function isCommentOnlyTsFile(file) {
   return FRONTEND_TEST.test(file) || FRONTEND_TEST_SUPPORT.test(file) || E2E_FILE.test(file)
 }
 
-/** バックエンドのテストとテストの補助の置き場所 */
-const BACKEND_TEST_DIRS = ['backend/ecsite/src/test/', 'backend/ecsite/src/integrationTest/', 'backend/ecsite/src/testFixtures/']
+/** バックエンドのテスト、テストの補助、Error Prone の検査の置き場所。コメントだけを見る */
+const COMMENT_ONLY_JAVA_DIRS = ['backend/ecsite/src/test/', 'backend/ecsite/src/integrationTest/', 'backend/ecsite/src/testFixtures/', 'backend/ecsite/src/errorprone/']
 
 /**
- * コメントだけを調べるファイルかを返す。
+ * コメントだけを調べる Java のファイルかを返す。
  *
  * @param {string} file リポジトリのルートからのパス
- * @returns {boolean} バックエンドのテスト・テストの補助の .java なら true
+ * @returns {boolean} バックエンドのテスト・テストの補助・Error Prone の検査の .java なら true
  */
-export function isBackendTestFile(file) {
-  return BACKEND_TEST_DIRS.some((dir) => file.startsWith(dir)) && file.endsWith('.java')
+export function isCommentOnlyJavaFile(file) {
+  return COMMENT_ONLY_JAVA_DIRS.some((dir) => file.startsWith(dir)) && file.endsWith('.java')
 }
 
 /**
@@ -167,7 +167,7 @@ export function isScriptFile(file) {
 /**
  * コメントだけを残す。
  *
- * バックエンドのテストは Java の読み方、Gradle の Kotlin の設定（*.gradle.kts）は Kotlin の読み方（入れ子のコメント、raw 文字列、文字列の埋め込み）、
+ * バックエンドの .java は Java の読み方、Gradle の Kotlin の設定（*.gradle.kts）は Kotlin の読み方（入れ子のコメント、raw 文字列、文字列の埋め込み）、
  * フロントのテスト・テストの補助、E2E、TypeScript・mjs・cjs の設定のファイルと script は TypeScript の読み方、
  * シェルの script（.sh と hook の script）は # のコメントの読み方、
  * バージョンカタログ（*.toml）は TOML の読み方（文字列の中の # はコメントにしない）、
@@ -187,7 +187,7 @@ export function commentsOf(file, text) {
 }
 
 if (import.meta.main) {
-  const files = listGitFiles().filter((file) => isProductionFile(file) || isBackendTestFile(file) || isCommentOnlyTsFile(file) || isConfigFile(file) || isScriptFile(file))
+  const files = listGitFiles().filter((file) => isProductionFile(file) || isCommentOnlyJavaFile(file) || isCommentOnlyTsFile(file) || isConfigFile(file) || isScriptFile(file))
   exitIfNoFiles(files, '本番のコードとテストと設定のファイルと script')
   let count = 0
   for (const file of files) {

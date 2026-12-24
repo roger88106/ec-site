@@ -7,6 +7,7 @@ import com.ecsite.api.admin.model.ReportBasis;
 import com.ecsite.api.admin.model.ReportSettings;
 import com.ecsite.api.admin.model.SalesTrendReport;
 import com.ecsite.api.admin.model.VariantSalesReport;
+import com.ecsite.common.model.id.ProductId;
 import com.ecsite.module.reporting.application.CustomerBreakdownQueryService;
 import com.ecsite.module.reporting.application.ReportSettingsQueryService;
 import com.ecsite.module.reporting.application.SalesTrendQueryService;
@@ -15,6 +16,7 @@ import com.ecsite.module.reporting.application.model.query.CustomerBreakdownQuer
 import com.ecsite.module.reporting.application.model.query.SalesTrendQuery;
 import com.ecsite.module.reporting.application.model.query.VariantSalesQuery;
 import com.ecsite.module.reporting.domain.sales.ReportPeriod;
+import com.ecsite.module.reporting.domain.sales.SalesScope;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
@@ -26,7 +28,7 @@ import java.util.UUID;
 /**
  * レポートのコントローラー
  *
- * <p>B 側の API のうち、admin.yaml のタグ report の操作を受ける。権限は admin.yaml の {@code x-required-permission} で判定する。
+ * <p>管理 API のうち、admin.yaml のタグ report の操作を受ける。権限は admin.yaml の {@code x-required-permission} で判定する。
  */
 @RestController
 @RequiredArgsConstructor
@@ -75,8 +77,9 @@ class ReportController implements ReportApi {
     public ResponseEntity<SalesTrendReport> getSalesTrend(LocalDate from, LocalDate to, Granularity granularity,
                                                           @Nullable ReportBasis basis, @Nullable UUID productId,
                                                           Boolean excludeTax, Boolean excludeShipping) {
-        var query = new SalesTrendQuery(ReportPeriod.of(from, to),
-                mapper.toGranularity(granularity), mapper.toBasis(basis), productId, excludeTax, excludeShipping);
+        var query = new SalesTrendQuery(new ReportPeriod(from, to),
+                mapper.toGranularity(granularity), mapper.toBasis(basis),
+                new SalesScope(productId == null ? null : new ProductId(productId), excludeTax, excludeShipping));
         return ResponseEntity.ok(mapper.toSalesTrendReport(salesTrendService.trend(query)));
     }
 
@@ -93,7 +96,8 @@ class ReportController implements ReportApi {
     @Override
     public ResponseEntity<VariantSalesReport> getVariantSales(UUID productId, LocalDate from, LocalDate to,
                                                               @Nullable ReportBasis basis, Boolean excludeTax) {
-        var query = new VariantSalesQuery(productId, ReportPeriod.of(from, to), mapper.toBasis(basis), excludeTax);
+        var query = new VariantSalesQuery(new ReportPeriod(from, to), mapper.toBasis(basis),
+                SalesScope.ofProduct(new ProductId(productId), excludeTax));
         return ResponseEntity.ok(mapper.toVariantSalesReport(variantSalesService.variants(query)));
     }
 
@@ -113,8 +117,8 @@ class ReportController implements ReportApi {
                                                                         @Nullable ReportBasis basis,
                                                                         @Nullable UUID productId, Boolean excludeTax,
                                                                         Boolean excludeShipping) {
-        var query = new CustomerBreakdownQuery(ReportPeriod.of(from, to), mapper.toBasis(basis), productId, excludeTax,
-                excludeShipping);
+        var query = new CustomerBreakdownQuery(new ReportPeriod(from, to), mapper.toBasis(basis),
+                new SalesScope(productId == null ? null : new ProductId(productId), excludeTax, excludeShipping));
         return ResponseEntity.ok(mapper.toCustomerBreakdownReport(customerBreakdownService.breakdown(query)));
     }
 

@@ -34,9 +34,11 @@
 - クラスの 1 行目は、概念の名前だけ（句点なし）にし、説明は次の `<p>` に書く。
 - メソッドの 1 行目は、何をするかの 1 文だけにし、条件や補足は空行の後の `<p>` に書く。
 - 決まった形のクラスは、次のとおり書く（1 行目／次の `<p>`）。
-  - Controller：「〜のコントローラー」／「C 側の API のうち、store.yaml のタグ xxx の操作を受ける。」
+  - 店舗 API の Controller：「〜のコントローラー」／「店舗 API のうち、store.yaml のタグ xxx の操作を受ける。」
+  - 管理 API の Controller：「〜のコントローラー」／「管理 API のうち、admin.yaml のタグ xxx の操作を受ける。」
   - `api/package-info`：「<モジュール>モジュールの公開の API」／「他のモジュールが同期で呼び出す。」
   - `event/package-info`：「<モジュール>モジュールの公開のイベント」／「他のモジュールが非同期で受け取る。」
+    - 同期で受ける例外（[バックエンドのアーキテクチャ](../02-設計/backend-architecture.md)の「モジュラーモノリス」）があるモジュールは、2 文目に、同期で受けるイベントと受けるモジュールを 1 文で書く。
 - メソッドの Javadoc は、何をするかと `@param`・`@return`・`@throws` だけにし、record は項目を `@param` で書く。
 - `@throws` は業務のエラーだけを書く。想定外の `SystemException` と、`IllegalArgumentException`・`IllegalStateException`・`NullPointerException` は書かない。エラーコードのある外部サービスの失敗は書く。
   - 説明に「業務のエラー」とは書かない。
@@ -65,20 +67,20 @@ class CartService {
      * <p>数量が上限を超えるときは、上限に切り詰める。
      *
      * @param cartId カートの ID
-     * @param itemId 品目の ID
+     * @param variantId 品目のバリエーションの ID
      * @param quantity 新しい数量
      * @return 変えた後のカート
      * @throws BusinessException カートがない、カートの持ち主でない、またはカートにない品目を指定した（{@code NOT_FOUND}）
      * @throws BusinessException 数量が 1 未満（{@code INVALID_REQUEST}）
      */
     @Transactional
-    public CartView changeQuantity(UUID cartId, UUID itemId, int quantity) {
+    public CartView changeQuantity(CartId cartId, VariantId variantId, int quantity) {
         // …
     }
 }
 ```
 
-理由：使う側が実装を読まずに意味を把握できるようにするため。
+理由：使う側が実装を読まずに意味を把握できるようにするため。論理名で言い換えるだけの文も、識別子を業務の用語で読めるようにするために書く。
 
 確認方法：本番のコードの Javadoc の有無は Checkstyle（`./gradlew check`）。内容はレビュー
 
@@ -148,7 +150,7 @@ export function lineSubtotal(line: CartLine): number
 ## 処理の中のコメント
 
 - 読んだだけでは理由が分からない処理（例外の扱い、順番に意味があるもの、外部のライブラリやサービスに固有の挙動）の前に、1 行で理由を書く。読めば分かる処理には書かない。分岐の理由は、関数の説明でなく、分岐の前のこの 1 行に書く。
-- service の処理のまとまりの前に、1 行の見出しのコメントを書く。形は `// 見出し ※理由` で、理由が要らないときは `※` 以降を省く（例：`// 税区分登録 ※名称の重複は DB の一意制約で検出する`）。
+- service の処理のまとまりの前に、1 行の見出しのコメントを書く。形は `// 見出し ※理由` で、理由が必要ないときは `※` 以降を省く（例：`// 税区分登録 ※名称の重複は DB の一意制約で検出する`）。
 
 ```ts
 // redirect は例外で移動を知らせるので、try の外で呼ぶ

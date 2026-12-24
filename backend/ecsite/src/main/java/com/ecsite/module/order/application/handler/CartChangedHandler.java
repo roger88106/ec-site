@@ -1,7 +1,7 @@
 package com.ecsite.module.order.application.handler;
 
 import com.ecsite.module.cart.event.CartChanged;
-import com.ecsite.module.order.application.checkout.CheckoutService;
+import com.ecsite.module.order.application.checkout.CheckoutCommandService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
@@ -19,15 +19,23 @@ class CartChangedHandler {
     /**
      * 注文手続きのサービス
      */
-    private final CheckoutService checkoutService;
+    private final CheckoutCommandService checkoutCommandService;
 
     /**
-     * カート変更：そのカートのすべての注文手続きの引当を解く。
+     * カート変更：イベントのバージョンより古いバージョンで始めた注文手続きの引当を解く。
+     *
+     * <p>変更の後に始めた注文手続きの引当は、遅れて届いたイベントで解かない。バージョンがないイベントは、すべて解く。
      *
      * @param event カート変更
      */
     @ApplicationModuleListener
     void on(CartChanged event) {
-        checkoutService.releaseReservations(event.cartId());
+        var cartVersion = event.cartVersion();
+        if (cartVersion == null) {
+            // 変更の前に発行されたイベント ※開始の前後を区別できないので、すべて解く
+            checkoutCommandService.releaseReservations(event.cartId());
+            return;
+        }
+        checkoutCommandService.releaseReservationsStartedBefore(event.cartId(), cartVersion);
     }
 }

@@ -13,7 +13,7 @@
   - application、presentation、`api/` は、入口ごとの統合テストで確認する。API のテストは presentation に置き、application も通す。API から届かない分岐だけ、単体テストで確認する。
   - infrastructure は、Repository と port の統合テストで確認する。
   - 画面をつないだ流れは、E2E で確認する。
-  - 入口の `lombok.NonNull` の null を渡すだけのテストは足さない（[バックエンドの書き方](backend-coding.md)の「null の扱い」）。
+  - `lombok.NonNull` を付けたコンストラクターに null を渡すだけのテストは追加しない（[バックエンドの書き方](backend-coding.md)の「null の扱い」）。
 - 流れのテスト（入口から複数の層を通す統合テストと E2E）は、正常と、標準の流れの中で起きる例外だけを確認する。標準でない流れでだけ起きる例外は、presentation と domain の、的を絞ったテストで確認する。
 - 必須の統合テスト：Modulith の境界、Repository（永続化・再構築・差分更新・イベント発行）、並行性（並行の不変条件を持つモジュール）、外部連携の port（mock と実装の挙動の一致）。
 - 店舗画面には結合テストを置かない ※1（対象ごとの方法は [フロントのテストの書き方](test-writing-frontend.md)の「店舗画面のテストは、対象ごとの方法で書く」）。画面をつないだ流れは E2E で確認する。
@@ -71,7 +71,7 @@ AC を確認するテストは、名前（Java は `@DisplayName`、Vitest・Pla
 - AC と BR・NFR を並べるときは、AC を先にする。
 - 複数の AC は番号の昇順にする。
 - テストの名前にタスク番号（`T9314` など）を書かず、対応する AC・NFR の番号に替える。
-- E2E の `test.step` の名前に AC の番号を書く所は、末尾に `（AC-…）` を付ける（`管理画面：画像を 2 枚選ぶと、ストレージへ送って登録する（AC-37）`）。書いていないステップには足さず、書いてあるものは消さない。
+- E2E の `test.step` の名前に AC の番号を書く所は、末尾に `（AC-…）` を付ける（`管理画面：画像を 2 枚選ぶと、ストレージへ送って登録する（AC-37）`）。書いていないステップには追加せず、書いてあるものは消さない。
 
 理由：AC からテストを、テストから AC を引けるようにするため。
 
@@ -103,7 +103,7 @@ AC を確認するテストは、名前（Java は `@DisplayName`、Vitest・Pla
 - 決まった時間だけ見て「起きないこと」を確認しない（Awaitility の `during`）。バックエンドでは、`AsyncEvents` でイベントのリスナーが終わる（または失敗する）のを待ってから、起きた数を確認する。
 - E2E で 1 回だけ読む確認（`page.evaluate`、`boundingBox()`、`textContent()`）は、`expect.poll` か web-first の `expect`（`toBeVisible` など）で、条件を満たすまで待ってから確認する。
 - E2E は、通信がなくなるまで待つ `networkidle` で待たない。画面の状態（要素が見えるなど）を条件にして待つ。
-- タイムアウトは、バックエンドは `AsyncEvents.TIMEOUT`、E2E は `e2e/src/waits.ts` の定数を使う。E2E は、定数を定義する `waits.ts` の外で、`timeout` などのタイムアウトを数字のリテラル（`10_000`、`5 * 1000` など）で書かない。長く待つ必要がある場合は、`waits.ts` に理由を書いた定数を加えて使う。
+- タイムアウトは、バックエンドは `AsyncEvents.TIMEOUT`（単体テストの同時実行で使う `Concurrently` は、`AsyncEvents` を参照できないので、同じ値の `Concurrently.TIMEOUT` で待つ）、E2E は `e2e/src/waits.ts` の定数を使う。E2E は、定数を定義する `waits.ts` の外で、`timeout` などのタイムアウトを数字のリテラル（`10_000`、`5 * 1000` など）で書かない。長く待つ必要がある場合は、`waits.ts` に理由を書いた定数を加えて使う。
 - E2E で裏の処理の結果を画面を再度開きながら待つときは、`e2e/src/waits.ts` の `reopenUntil` を使う。
 - 同じイベントを連続して発行するテストは、前の発行の処理が終わるのを待ってから次を発行する。Spring Modulith は処理中の発行を（イベント、リスナー）の組で持つので、同じイベントの処理が重なると発行の記録が完了にならないことがある。
 

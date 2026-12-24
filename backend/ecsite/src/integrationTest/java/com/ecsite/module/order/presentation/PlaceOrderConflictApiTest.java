@@ -1,6 +1,8 @@
 package com.ecsite.module.order.presentation;
 
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.inventory.api.StockReservationApi;
+import com.ecsite.module.order.support.PlaceOrderFixture;
 import com.ecsite.support.config.IntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,9 +16,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.SHIRT_QUANTITY;
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.SHIRT_STOCK;
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.TOTAL;
+import static com.ecsite.module.order.support.PlaceOrderFixture.SHIRT_QUANTITY;
+import static com.ecsite.module.order.support.PlaceOrderFixture.SHIRT_STOCK;
+import static com.ecsite.module.order.support.PlaceOrderFixture.TOTAL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -219,8 +221,8 @@ class PlaceOrderConflictApiTest {
             assertNotWritten(checkoutId);
 
             // 確認：注文手続きの引当は残る（販売可能数は、在庫数からカートの数量を除いた数）
-            assertThat(stockReservationApi.sellableQuantities(List.of(fixture.shirtVariant()), null))
-                    .containsEntry(fixture.shirtVariant(), SHIRT_STOCK - SHIRT_QUANTITY);
+            assertThat(stockReservationApi.sellableQuantities(List.of(new VariantId(fixture.shirtVariant())), null))
+                    .containsEntry(new VariantId(fixture.shirtVariant()), SHIRT_STOCK - SHIRT_QUANTITY);
 
             // 確認：カートの T シャツは残り、販売停止を理由に購入できない
             fixture.mockMvc.perform(get("/api/store/carts/" + fixture.cartId))

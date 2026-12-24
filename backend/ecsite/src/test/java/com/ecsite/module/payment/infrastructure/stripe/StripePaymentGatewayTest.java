@@ -1,18 +1,23 @@
 package com.ecsite.module.payment.infrastructure.stripe;
 
 import com.ecsite.common.error.CommonErrorCode;
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.payment.application.PaymentProperties;
 import com.ecsite.module.payment.application.model.Authorization;
 import com.ecsite.module.payment.application.port.PaymentGateway.CaptureRequest;
 import com.ecsite.module.payment.application.port.PaymentGateway.CaptureResult;
+import com.ecsite.module.payment.application.port.PaymentGateway.CaptureState;
 import com.ecsite.module.payment.application.port.PaymentGateway.CloseResult;
 import com.ecsite.module.payment.application.port.PaymentGateway.PageRequest;
 import com.ecsite.module.payment.application.port.PaymentGateway.RefundRequest;
 import com.ecsite.module.payment.application.port.PaymentGateway.VoidResult;
 import com.ecsite.module.payment.domain.PaymentErrorCode;
+import com.ecsite.module.payment.domain.payment.PaymentAmountRange;
+import com.ecsite.module.payment.domain.payment.PaymentId;
 import com.ecsite.module.payment.domain.payment.PaymentPage;
-import com.ecsite.module.payment.infrastructure.stripe.StripeApiStub.Request;
+import com.ecsite.module.payment.support.StripeApiStub;
+import com.ecsite.module.payment.support.StripeApiStub.Request;
 import org.hibernate.validator.constraints.time.DurationMax;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,7 +26,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.time.Clock;
@@ -50,7 +57,7 @@ class StripePaymentGatewayTest {
     /**
      * 注文の ID
      */
-    private static final UUID ORDER_ID = UUID.fromString("0c4b7f7e-2f2c-4a59-9a39-8a0b6a0f0001");
+    private static final OrderId ORDER_ID = new OrderId(UUID.fromString("0c4b7f7e-2f2c-4a59-9a39-8a0b6a0f0001"));
 
     /**
      * Stripe の PaymentIntent の ID
@@ -60,7 +67,7 @@ class StripePaymentGatewayTest {
     /**
      * 支払の ID
      */
-    private static final UUID PAYMENT_ID = UUID.fromString("0c4b7f7e-2f2c-4a59-9a39-8a0b6a0f0002");
+    private static final PaymentId PAYMENT_ID = new PaymentId(UUID.fromString("0c4b7f7e-2f2c-4a59-9a39-8a0b6a0f0002"));
 
     /**
      * Stripe の支払画面（Checkout Session）の ID
@@ -93,6 +100,12 @@ class StripePaymentGatewayTest {
      * <p>日本時間の 2026-10-14 10:00。
      */
     private static final Instant NOW = Instant.parse("2026-10-14T01:00:00Z");
+
+    /**
+     * 返金に成功した応答
+     */
+    private static final String REFUND_SUCCEEDED = """
+            {"id": "re_test", "object": "refund", "status": "succeeded", "amount": 6940}""";
 
     // ============================== 対象 ==============================
 
@@ -134,7 +147,7 @@ class StripePaymentGatewayTest {
         }
 
         @Test
-        @DisplayName("PaymentIntent を総額で確定し、冪等キーは注文 ID から作る")
+        @DisplayName("PaymentIntent を総額で確定し、冪等キーを付ける")
         void sendsCaptureRequest() {
             // 準備：確定に成功する
             respond("POST /v1/payment_intents/" + INTENT_ID + "/capture", 200, intent("succeeded"));
@@ -142,10 +155,55 @@ class StripePaymentGatewayTest {
             // 操作：売上を確定する
             gateway.capture(captureRequest());
 
-            // 確認：総額と冪等キー
+            // 確認：総額と、冪等キーが付いていること
             var request = requests().getFirst();
             assertThat(request.body()).contains("amount_to_capture=" + AMOUNT_YEN);
-            assertThat(request.idempotencyKey()).isEqualTo("capture-" + ORDER_ID);
+            assertThat(request.idempotencyKey()).isNotBlank();
+        }
+
+        @Test
+        @DisplayName("AC-616-1 5xx で失敗した後の再実行は、別の冪等キーで確定し、確定済みになる")
+        void retriesWithDifferentKeyAfterServerError() {
+            // 準備：1 回目は Stripe の側の故障
+            respond("POST /v1/payment_intents/" + INTENT_ID + "/capture", 500, StripeApiStub.error("api_error", null));
+            assertThat(gateway.capture(captureRequest())).isEqualTo(CaptureResult.UNREACHABLE);
+
+            // 準備：2 回目までに Stripe が回復する
+            respond("POST /v1/payment_intents/" + INTENT_ID + "/capture", 200, intent("succeeded"));
+
+            // 操作と確認：2 回目は確定済みで、冪等キーが 1 回目と異なる
+            assertThat(gateway.capture(captureRequest())).isEqualTo(CaptureResult.CAPTURED);
+            assertDifferentIdempotencyKeys();
+        }
+
+        @Test
+        @DisplayName("AC-616-3 1 回目が完了していて応答だけ 5xx のとき、再実行で断られても（状態 succeeded）、別の冪等キーで確定済みになる")
+        void treatsUnexpectedStateAfterServerErrorAsCaptured() {
+            // 準備：1 回目は 5xx
+            respond("POST /v1/payment_intents/" + INTENT_ID + "/capture", 500, StripeApiStub.error("api_error", null));
+            assertThat(gateway.capture(captureRequest())).isEqualTo(CaptureResult.UNREACHABLE);
+
+            // 準備：2 回目は、確定済みのため断られ、再取得すると確定済み
+            respond("POST /v1/payment_intents/" + INTENT_ID + "/capture", 400,
+                    StripeApiStub.error("invalid_request_error", "payment_intent_unexpected_state"));
+            respond("GET /v1/payment_intents/" + INTENT_ID, 200, intent("succeeded"));
+
+            // 操作と確認：2 回目は確定済みで、冪等キーが 1 回目と異なる
+            assertThat(gateway.capture(captureRequest())).isEqualTo(CaptureResult.CAPTURED);
+            assertDifferentIdempotencyKeys();
+        }
+
+        @Test
+        @DisplayName("NFR-616-2 stripe-java の自動の再試行で 5xx の後に成功したら、同じ冪等キーで 2 回送り、確定済みになる")
+        void automaticRetrySendsSameKey() {
+            // 準備：自動の再試行を 1 回にし、1 回目は 5xx、2 回目は成功
+            var retrying = new StripePaymentGateway(stripe.clientWithRetries(1), Clock.fixed(NOW, ZoneOffset.UTC));
+            stripe.respondOnce("POST /v1/payment_intents/" + INTENT_ID + "/capture", 500, StripeApiStub.error("api_error", null));
+            respond("POST /v1/payment_intents/" + INTENT_ID + "/capture", 200, intent("succeeded"));
+
+            // 操作と確認：確定済みで、1 回の呼び出しで送られた 2 つの POST が同じ冪等キー
+            assertThat(retrying.capture(captureRequest())).isEqualTo(CaptureResult.CAPTURED);
+            assertSameIdempotencyKeyInOneCall();
         }
 
         @Test
@@ -170,6 +228,20 @@ class StripePaymentGatewayTest {
 
             // 操作と確認：与信期限切れ
             assertThat(gateway.capture(captureRequest())).isEqualTo(CaptureResult.AUTHORIZATION_EXPIRED);
+        }
+
+        @ParameterizedTest(name = "再取得した PaymentIntent の状態 {0}")
+        @ValueSource(strings = {"requires_capture", "processing"})
+        @DisplayName("断られ、読み直した状態が確定済みでも取消済みでもなければ、予期しないエラー")
+        void rejectsUnexpectedStateAfterRejection(String intentStatus) {
+            // 準備：確定は断られ、読み直すと確定済みでも取消済みでもない
+            respond("POST /v1/payment_intents/" + INTENT_ID + "/capture", 400,
+                    StripeApiStub.error("invalid_request_error", "payment_intent_unexpected_state"));
+            respond("GET /v1/payment_intents/" + INTENT_ID, 200, intent(intentStatus));
+
+            // 操作と確認：予期しないエラーになり、読み直しの GET を送った
+            assertSystemError(() -> gateway.capture(captureRequest()), CommonErrorCode.SYSTEM_ERROR);
+            assertThat(requests()).extracting(Request::key).endsWith("GET /v1/payment_intents/" + INTENT_ID);
         }
 
         @Test
@@ -220,19 +292,67 @@ class StripePaymentGatewayTest {
     class Refund {
 
         @Test
-        @DisplayName("PaymentIntent の総額を返金し、冪等キーは注文 ID から作る")
+        @DisplayName("PaymentIntent の総額を返金し、冪等キーを付ける")
         void refunds() {
             // 準備：返金に成功する
-            respond("POST /v1/refunds", 200, """
-                    {"id": "re_test", "object": "refund", "status": "succeeded", "amount": 6940}""");
+            respond("POST /v1/refunds", 200, REFUND_SUCCEEDED);
 
             // 操作：返金する
             gateway.refund(refundRequest());
 
-            // 確認：PaymentIntent・総額と冪等キー
+            // 確認：PaymentIntent・総額と、冪等キーが付いていること
             var request = requests().getFirst();
             assertThat(request.body()).contains("payment_intent=" + INTENT_ID, "amount=" + AMOUNT_YEN);
-            assertThat(request.idempotencyKey()).isEqualTo("refund-" + ORDER_ID);
+            assertThat(request.idempotencyKey()).isNotBlank();
+        }
+
+        @Test
+        @DisplayName("AC-616-2 5xx で失敗した後の再実行は、別の冪等キーで返金し、成功する")
+        void retriesWithDifferentKeyAfterServerError() {
+            // 準備：1 回目は Stripe の側の故障（外部サービスのエラー）
+            respond("POST /v1/refunds", 500, StripeApiStub.error("api_error", null));
+            assertSystemError(() -> gateway.refund(refundRequest()), PaymentErrorCode.PAYMENT_GATEWAY_UNAVAILABLE);
+
+            // 準備：2 回目までに Stripe が回復する
+            respond("POST /v1/refunds", 200, REFUND_SUCCEEDED);
+
+            // 操作：返金する（例外にならない）
+            gateway.refund(refundRequest());
+
+            // 確認：冪等キーが 1 回目と異なる
+            assertDifferentIdempotencyKeys();
+        }
+
+        @Test
+        @DisplayName("NFR-616-2 stripe-java の自動の再試行で 5xx の後に成功したら、同じ冪等キーで 2 回送り、成功する")
+        void automaticRetrySendsSameKey() {
+            // 準備：自動の再試行を 1 回にし、1 回目は 5xx、2 回目は成功
+            var retrying = new StripePaymentGateway(stripe.clientWithRetries(1), Clock.fixed(NOW, ZoneOffset.UTC));
+            stripe.respondOnce("POST /v1/refunds", 500, StripeApiStub.error("api_error", null));
+            respond("POST /v1/refunds", 200, REFUND_SUCCEEDED);
+
+            // 操作：返金する（例外にならない）
+            retrying.refund(refundRequest());
+
+            // 確認：1 回の呼び出しで送られた 2 つの POST が同じ冪等キー
+            assertSameIdempotencyKeyInOneCall();
+        }
+
+        @Test
+        @DisplayName("AC-616-4 1 回目が完了していて応答だけ 5xx のとき、再実行で断られても（charge_already_refunded）、別の冪等キーで成功する")
+        void treatsAlreadyRefundedAfterServerErrorAsSuccess() {
+            // 準備：1 回目は 5xx
+            respond("POST /v1/refunds", 500, StripeApiStub.error("api_error", null));
+            assertSystemError(() -> gateway.refund(refundRequest()), PaymentErrorCode.PAYMENT_GATEWAY_UNAVAILABLE);
+
+            // 準備：2 回目は、返金済みで断られる
+            respond("POST /v1/refunds", 400, StripeApiStub.error("invalid_request_error", "charge_already_refunded"));
+
+            // 操作：返金する（例外にならない）
+            gateway.refund(refundRequest());
+
+            // 確認：冪等キーが 1 回目と異なる
+            assertDifferentIdempotencyKeys();
         }
 
         @Test
@@ -297,6 +417,23 @@ class StripePaymentGatewayTest {
 
             // 確認：与信だけ、総額、戻り先、注文と支払の ID、期限
             assertAuthorizationOnlySession(requests().getFirst().body());
+        }
+
+        @Test
+        @DisplayName("AC-518-8 上限ちょうどの金額でも、上限の金額を 1 件の明細で渡す")
+        void passesUpperLimitAsSingleLineItem() {
+            // 準備：作成に成功する。金額は支払 1 回の金額の上限ちょうど
+            respond("POST /v1/checkout/sessions", 200, session("open"));
+            var limit = PaymentAmountRange.STANDARD.max();
+
+            // 操作：上限の金額で支払画面を作る
+            gateway.openPage(new PageRequest(PAYMENT_ID, ORDER_ID, limit, RETURN_URL));
+
+            // 確認：上限の金額の明細が 1 件だけ（2 件目の明細がない）
+            var body = requests().getFirst().body();
+            assertThat(body).contains("line_items[0][price_data][unit_amount]=" + limit.yen(),
+                    "line_items[0][quantity]=1");
+            assertThat(body).doesNotContain("line_items[1]");
         }
 
         @Test
@@ -367,6 +504,19 @@ class StripePaymentGatewayTest {
 
             // 操作と確認：閉じた
             assertThat(gateway.closePage(SESSION_ID)).isEqualTo(CloseResult.CLOSED);
+        }
+
+        @Test
+        @DisplayName("閉じられず、読み直した状態が支払済みでも閉じた状態でもなければ（open）、予期しないエラー")
+        void rejectsUnexpectedStatusAfterRejection() {
+            // 準備：閉じられず、読み直すとまだ開いている
+            respond("POST /v1/checkout/sessions/" + SESSION_ID + "/expire", 400,
+                    StripeApiStub.error("invalid_request_error", "checkout_session_not_open"));
+            respond("GET /v1/checkout/sessions/" + SESSION_ID, 200, session("open"));
+
+            // 操作と確認：予期しないエラーになり、読み直しの GET を送った
+            assertSystemError(() -> gateway.closePage(SESSION_ID), CommonErrorCode.SYSTEM_ERROR);
+            assertThat(requests()).extracting(Request::key).endsWith("GET /v1/checkout/sessions/" + SESSION_ID);
         }
 
         @Test
@@ -517,6 +667,59 @@ class StripePaymentGatewayTest {
     }
 
     @Nested
+    @DisplayName("売上確定の状態の取得")
+    class FetchCaptureState {
+
+        @ParameterizedTest(name = "PaymentIntent の状態 {0} は {1}")
+        @CsvSource({
+                "succeeded, CAPTURED",
+                "requires_capture, NOT_CAPTURED",
+                "canceled, AUTHORIZATION_EXPIRED"})
+        @DisplayName("AC-423-1、AC-423-5、AC-423-6 PaymentIntent の状態を、売上確定の状態に対応させる")
+        void mapsIntentStatus(String intentStatus, CaptureState expected) {
+            // 準備：指定の状態の PaymentIntent
+            respond("GET /v1/payment_intents/" + INTENT_ID, 200, intent(intentStatus));
+
+            // 操作と確認：対応する売上確定の状態
+            assertThat(gateway.fetchCaptureState(INTENT_ID)).isEqualTo(expected);
+        }
+
+        @Test
+        @DisplayName("PaymentIntent を読むだけで、売上確定も取消も求めない")
+        void onlyReads() {
+            // 準備：与信だけの PaymentIntent
+            respond("GET /v1/payment_intents/" + INTENT_ID, 200, intent("requires_capture"));
+
+            // 操作：状態を取得する
+            gateway.fetchCaptureState(INTENT_ID);
+
+            // 確認：読むリクエストだけを送った
+            assertThat(requests()).extracting(Request::key).containsExactly("GET /v1/payment_intents/" + INTENT_ID);
+        }
+
+        @ParameterizedTest(name = "PaymentIntent の状態 {0}")
+        @ValueSource(strings = {"requires_payment_method", "processing"})
+        @DisplayName("それ以外の状態は、予期しないエラー")
+        void rejectsOtherStatus(String intentStatus) {
+            // 準備：与信を取った後には現れない状態の PaymentIntent
+            respond("GET /v1/payment_intents/" + INTENT_ID, 200, intent(intentStatus));
+
+            // 操作と確認：予期しないエラー
+            assertSystemError(() -> gateway.fetchCaptureState(INTENT_ID), CommonErrorCode.SYSTEM_ERROR);
+        }
+
+        @Test
+        @DisplayName("Stripe の 5xx は、外部サービスのエラー")
+        void failure() {
+            // 準備：Stripe の側の故障
+            respond("GET /v1/payment_intents/" + INTENT_ID, 500, StripeApiStub.error("api_error", null));
+
+            // 操作と確認：外部サービスのエラー
+            assertSystemError(() -> gateway.fetchCaptureState(INTENT_ID), PaymentErrorCode.PAYMENT_GATEWAY_UNAVAILABLE);
+        }
+    }
+
+    @Nested
     @DisplayName("失敗の分類")
     class FailureClassification {
 
@@ -595,7 +798,9 @@ class StripePaymentGatewayTest {
                 Arguments.of("与信の取消", "POST /v1/payment_intents/" + INTENT_ID + "/cancel",
                         (Consumer<StripePaymentGateway>) gateway -> gateway.voidAuthorization(INTENT_ID)),
                 Arguments.of("与信の取得", "GET /v1/checkout/sessions/" + SESSION_ID,
-                        (Consumer<StripePaymentGateway>) gateway -> gateway.fetchAuthorization(SESSION_ID)));
+                        (Consumer<StripePaymentGateway>) gateway -> gateway.fetchAuthorization(SESSION_ID)),
+                Arguments.of("売上確定の状態の取得", "GET /v1/payment_intents/" + INTENT_ID,
+                        (Consumer<StripePaymentGateway>) gateway -> gateway.fetchCaptureState(INTENT_ID)));
     }
 
     // ============================== 確認の補助 ==============================
@@ -705,5 +910,33 @@ class StripePaymentGatewayTest {
      */
     private static String intent(String status) {
         return StripeApiStub.intent(INTENT_ID, status);
+    }
+
+    /**
+     * 1 回の呼び出しで、自動の再試行によって送られた 2 つの POST が、同じで空でない冪等キーを付けたことを確認する。
+     */
+    private void assertSameIdempotencyKeyInOneCall() {
+        var keys = requests().stream()
+                .filter(request -> request.key().startsWith("POST "))
+                .map(Request::idempotencyKey)
+                .toList();
+        assertThat(keys).hasSize(2).doesNotContainNull();
+        assertThat(keys.getFirst()).isNotBlank();
+        assertThat(keys.get(1)).isEqualTo(keys.getFirst());
+    }
+
+    /**
+     * 売上確定または返金の 2 回の呼び出しが、別の冪等キーを付けたことを確認する。
+     *
+     * <p>自動の再試行は切ってある（{@link StripeApiStub#client(String)}）。
+     * そのため、売上確定と返金のリクエストの 1 つ目が 1 回目、最後が 2 回目の呼び出しになる。
+     * PaymentIntent の再取得（GET）は、冪等キーを付けないので数えない。
+     */
+    private void assertDifferentIdempotencyKeys() {
+        var keys = requests().stream()
+                .filter(request -> request.key().startsWith("POST "))
+                .map(Request::idempotencyKey)
+                .toList();
+        assertThat(keys).hasSize(2).doesNotContainNull().doesNotHaveDuplicates();
     }
 }

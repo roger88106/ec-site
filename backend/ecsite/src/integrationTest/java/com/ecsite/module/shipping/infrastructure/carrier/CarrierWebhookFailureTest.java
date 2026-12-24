@@ -1,5 +1,6 @@
 package com.ecsite.module.shipping.infrastructure.carrier;
 
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.module.shipping.api.ShippingApi;
 import com.ecsite.module.shipping.api.model.ShipmentSummary;
 import com.ecsite.module.shipping.application.port.ShipmentRepository;
@@ -7,6 +8,7 @@ import com.ecsite.module.shipping.domain.Carrier;
 import com.ecsite.module.shipping.domain.DeliveryStatus;
 import com.ecsite.module.shipping.event.DeliveryStatusChanged;
 import com.ecsite.module.shipping.infrastructure.mock.MockCarrier;
+import com.ecsite.module.shipping.support.ShipmentTestData;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.data.ShippingTestData;
@@ -21,6 +23,7 @@ import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.List;
@@ -67,6 +70,17 @@ class CarrierWebhookFailureTest {
     ShippingApi shippingApi;
 
     /**
+     * 出荷の作成を、呼んだ側のトランザクションに加えるためのテンプレート
+     */
+    @Autowired
+    TransactionTemplate transactionTemplate;
+
+    /**
+     * 出荷を作る補助
+     */
+    private ShipmentTestData shipments;
+
+    /**
      * mock の物流サービス（署名付きの通知を作るのに使う）
      */
     @Autowired
@@ -95,6 +109,7 @@ class CarrierWebhookFailureTest {
      */
     @BeforeEach
     void setUp() {
+        shipments = new ShipmentTestData(shippingApi, transactionTemplate);
         clock.setInstant(NOW);
     }
 
@@ -104,9 +119,9 @@ class CarrierWebhookFailureTest {
     @DisplayName("BR-22 処理の途中で失敗した通知は 5xx を返し、配送状態もイベントも残さず、同じ通知の再送で反映される")
     void retriesFailedNotification() throws Exception {
         // 準備：出荷済みの出荷と配達中の通知、次の配送状態の保存の失敗
-        var orderId = UUID.randomUUID();
+        var orderId = new OrderId(UUID.randomUUID());
         var trackingNumber = ShippingTestData.trackingNumber();
-        shippingApi.create(orderId, ShipmentSummary.Carrier.YAMATO, trackingNumber, NOW);
+        shipments.create(orderId, ShipmentSummary.Carrier.YAMATO, trackingNumber, NOW);
         var notification = mockCarrier.notification(Carrier.YAMATO, trackingNumber, "配達中");
         doThrow(new DataAccessResourceFailureException("DB の失敗")).doCallRealMethod()
                 .when(repository).updateProgress(anyCollection());
@@ -134,7 +149,7 @@ class CarrierWebhookFailureTest {
      * @param orderId 注文 ID
      * @return 配送状態
      */
-    private DeliveryStatus statusOf(UUID orderId) {
+    private DeliveryStatus statusOf(OrderId orderId) {
         return repository.findAllByOrderIds(List.of(orderId)).getFirst().status();
     }
 
@@ -144,7 +159,7 @@ class CarrierWebhookFailureTest {
      * @param orderId 注文 ID
      * @return 後の配送状態
      */
-    private List<DeliveryStatusChanged.Status> changesOf(UUID orderId) {
+    private List<DeliveryStatusChanged.Status> changesOf(OrderId orderId) {
         return events.stream(DeliveryStatusChanged.class).filter(event -> event.orderId().equals(orderId))
                 .map(DeliveryStatusChanged::to).toList();
     }

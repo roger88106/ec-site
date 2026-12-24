@@ -1,6 +1,6 @@
 import { LinkButton } from '@ec-site/shared/components/LinkButton'
 import { PageHeader } from '@ec-site/shared/components/PageHeader'
-import { axisValuesLabel } from '@ec-site/shared/lib/format'
+import { axisValuesLabel, formatNumber } from '@ec-site/shared/lib/format'
 import { Link, useParams } from 'react-router'
 import { useTranslations } from 'use-intl'
 import { $api } from '@/api/client'
@@ -61,7 +61,7 @@ export function StockPage() {
                   className="text-3xl font-semibold tabular-nums"
                   role="status"
                 >
-                  {data.quantity}
+                  {formatNumber(data.quantity)}
                 </p>
               )}
             </QueryState>

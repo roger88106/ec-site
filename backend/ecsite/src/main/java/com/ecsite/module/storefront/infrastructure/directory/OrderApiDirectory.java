@@ -1,6 +1,10 @@
 package com.ecsite.module.storefront.infrastructure.directory;
 
+import com.ecsite.common.conversion.EnumConversion;
+import com.ecsite.common.model.id.CartId;
+import com.ecsite.common.model.id.MemberId;
 import com.ecsite.module.order.api.OrderQuoteApi;
+import com.ecsite.module.order.api.model.Amounts;
 import com.ecsite.module.order.api.model.CartQuote;
 import com.ecsite.module.storefront.application.model.CartView;
 import com.ecsite.module.storefront.application.port.OrderDirectory;
@@ -9,7 +13,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * 注文の腐敗防止層
@@ -29,7 +32,7 @@ class OrderApiDirectory implements OrderDirectory {
      * {@inheritDoc}
      */
     @Override
-    public Optional<CartView> findCart(UUID cartId, @Nullable UUID requester) {
+    public Optional<CartView> findCart(CartId cartId, @Nullable MemberId requester) {
         return orderQuoteApi.quoteCart(cartId, requester).map(OrderApiDirectory::toView);
     }
 
@@ -65,18 +68,13 @@ class OrderApiDirectory implements OrderDirectory {
      * 購入できない理由を変換する。
      */
     static CartView.UnpurchasableReason toReason(CartQuote.UnpurchasableReason reason) {
-        return switch (reason) {
-            case NOT_SHOWN -> CartView.UnpurchasableReason.NOT_SHOWN;
-            case SALES_SUSPENDED -> CartView.UnpurchasableReason.SALES_SUSPENDED;
-            case OUT_OF_STOCK -> CartView.UnpurchasableReason.OUT_OF_STOCK;
-            case INSUFFICIENT_STOCK -> CartView.UnpurchasableReason.INSUFFICIENT_STOCK;
-        };
+        return EnumConversion.byName(reason, CartView.UnpurchasableReason.class);
     }
 
     /**
      * 金額の内訳を変換する。
      */
-    private static CartView.Amounts toAmounts(CartQuote.Amounts amounts) {
+    private static CartView.Amounts toAmounts(Amounts amounts) {
         return new CartView.Amounts(
                 amounts.itemsTotal(),
                 amounts.shippingFee(),

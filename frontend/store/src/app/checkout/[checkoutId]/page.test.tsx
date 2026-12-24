@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import CheckoutPage from '@/app/checkout/[checkoutId]/page'
 import { signInAs } from '@/test/auth'
+import { CHECKOUT_ID, ORDER_ID } from '@/test/fixtures'
 import { expectNotFound, redirectedTo, resetRequest } from '@/test/next'
+import { http, server } from '@/test/server'
 
 /** 形の違う ID（UUID でない） */
 const MALFORMED_ID = 'not-a-uuid'
@@ -32,5 +34,22 @@ describe('注文手続きの画面の確認の順', () => {
     signInAs()
 
     await expectNotFound(() => openCheckoutPage(MALFORMED_ID))
+  })
+
+  test('注文が成立済みの注文手続きを開くと、その注文の画面へ移る', async () => {
+    signInAs()
+    server.use(
+      http.get('/checkouts/{checkoutId}', ({ response }) =>
+        response(200).json({
+          id: CHECKOUT_ID,
+          items: [],
+          amounts: { itemsTotal: 0, shippingFee: 0, total: 0, taxes: [] },
+          expiresAt: '2026-10-10T03:15:00Z',
+          orderId: ORDER_ID,
+        }),
+      ),
+    )
+
+    expect(await redirectedTo(() => openCheckoutPage(CHECKOUT_ID))).toBe(`/orders/${ORDER_ID}`)
   })
 })

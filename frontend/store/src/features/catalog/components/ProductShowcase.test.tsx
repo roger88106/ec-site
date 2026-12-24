@@ -67,6 +67,17 @@ describe('商品の詳細の画像', () => {
     expect(button('画像 1を見る')).toHaveAttribute('aria-pressed', 'false')
   })
 
+  test('大きな画像と小さな画像は、遅延読み込みにしない（詳細で最初に見える画像を遅らせない）', () => {
+    renderShowcase()
+
+    // 大きな画像 1 つと、飾りの小さな画像 2 つ（alt が空の img は presentation）
+    const images = [shownImage(), ...screen.getAllByRole('presentation')]
+    expect(images).toHaveLength(3)
+    for (const image of images) {
+      expect(image).not.toHaveAttribute('loading')
+    }
+  })
+
   test('軸のない商品は、画像がなければ商品の画像も小さな画像の並びも出さない', () => {
     renderWithoutAxes([onlyVariant()])
 

@@ -7,7 +7,7 @@ import { DateTimeInput } from '@/components/DateTimeInput'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldLabel } from '@/components/ui/field'
-import { useVersionedForm } from '@/hooks/useVersionedForm'
+import { type Refetch, useVersionedForm } from '@/hooks/useVersionedForm'
 
 /**
  * 入力欄の値
@@ -24,7 +24,7 @@ function toValues(product: ProductDetail): Values {
 /**
  * 公開期間の設定
  *
- * 日時は日本時間で、空なら限りがない。公開中でも期間の外は C 側に表示されず、その時刻で切り替わる。終了が開始より後であることはサーバーが検証する。
+ * 日時は日本時間で、空なら限りがない。公開中でも期間の外は店舗に表示されず、その時刻で切り替わる。終了が開始より後であることはサーバーが検証する。
  * 送るバージョンは hooks/useVersionedForm で扱う（管理画面の構成の「フォーム」）。
  */
 export function PublicationPeriodCard({
@@ -32,7 +32,7 @@ export function PublicationPeriodCard({
   refetch,
 }: {
   product: ProductDetail
-  refetch: () => Promise<unknown>
+  refetch: Refetch<ProductDetail>
 }) {
   const { form, baseVersion, markSaved, reloadAfter } = useVersionedForm(product, toValues, refetch)
   const t = useTranslations('product.period')

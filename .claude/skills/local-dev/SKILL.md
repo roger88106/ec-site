@@ -7,7 +7,7 @@ description: ec-site をローカルで起動・確認する手順。スロッ�
 
 エージェントだけが行う手順（待ち方、出力の読み方、避けるコマンドの書き方）を書く。人も行う手順は、各節が指す `docs/06-手順書/` の節にある。
 
-前提：JDK 21、Node.js と pnpm、Docker が使えること。マシンに固有のこと（JDK の場所、PATH、OS の癖）は、`/.local/agent/environment.md` があればそれに従う。
+前提：JDK（バージョンはリポジトリのルートの `.java-version`）、Node.js と pnpm、Docker が使えること。マシンに固有のこと（JDK の場所、PATH、OS の癖）は、`/.local/agent/environment.md` があればそれに従う。
 
 以下の 8080、9080、3000、5173 と DB `ec_site` などの固定の値は、メインの作業ツリー（スロット 0）の値。追加の作業ツリーは、[開発環境の起動](../../../docs/06-手順書/setup.md)の「スロット」の表の値を使う。
 
@@ -22,7 +22,7 @@ hook や検査に止められてからコマンドを書き換えないよう、
 - コミットメッセージは、スクラッチパッドのファイルに書き、`node scripts/ci/ja/ja-text.mjs --message <ファイル>` で検査してから、`git commit -F <ファイル>` で commit する。理由：hook `commit-msg` が、`scripts/ci/ja/ja-text.json` の error の語を含むメッセージを拒否するため。文書で語を言い換えたときの、言い換える前の語も error の語なので、メッセージに書くと hook に拒否される。
 - commit の失敗を見逃さない。`git commit` の出力を `tail`・`grep` に通さない（出力はファイルに書く）。commit と次の操作を `;` でつながない（`&&` でつなぐか、別の呼び出しにする）。commit の後に `git log --oneline -1` で、commit ができたかを確認する。理由：終了コードが隠れ、commit がないまま push や次の commit に進んだことがあったため。検査の出力を `| tail` に通すときも同じで、`&&` で続く commit が検査の失敗でも実行される。検査と commit は別の呼び出しにするか、`set -o pipefail` を付ける。
 - `./gradlew check` の前に `checkstyleMain`・`checkstyleTest`・`checkstyleIntegrationTest`・`cpdCheck` を実行すると、違反を早く見つけられる。
-- 統合テストが大量に失敗したら、先頭の失敗の `Caused by` を読み、Docker のネットワークの address pools が尽きていないかを先に疑う。
+- 統合テストが大量に失敗したら、先頭の失敗の `Caused by` を読む。理由：共有のコンテナは JVM で 1 回だけ起動し、その起動が失敗すると、後の全てのコンテキストも失敗するため。
 - テストを失敗させる壊し方（break-check）は、定数の条件でなく、判定の反転か戻り値の差し替えにする。
   - 先に `./gradlew compileJava` を実行して、Error Prone・NullAway に止められないことを確認する。
   - 同時に複数を壊すときは、出力を捨てない。
@@ -30,7 +30,7 @@ hook や検査に止められてからコマンドを書き換えないよう、
 
 ## 環境の準備
 
-- `java` が PATH にないシェル（Bash のツールなど）では、`./gradlew`・`scripts/dev/e2e.sh`・`node scripts/dev/slot.mjs run backend` が JDK を見つけられず失敗する。`JAVA_HOME=<JDK 21 のパス>` をコマンドの前に付ける（パスはマシンごと。`/.local/agent/environment.md`）。手順は[開発環境の起動](../../../docs/06-手順書/setup.md)の冒頭の箇条にある。
+- `java` が PATH にないシェル（Bash のツールなど）では、`./gradlew`・`scripts/dev/e2e.sh`・`node scripts/dev/slot.mjs run backend` が JDK を見つけられず失敗する。`JAVA_HOME=<.java-version の JDK のパス>` をコマンドの前に付ける（パスはマシンごと。`/.local/agent/environment.md`）。手順は[開発環境の起動](../../../docs/06-手順書/setup.md)の冒頭の箇条にある。
 - Docker を使うテストの前に `docker info` で、エンジンが応答するかを確認する。応答しないときは、マシンの手順（`/.local/agent/environment.md`）で復旧する。複数のセッションが同時に復旧しない（issue 担当のセッションに知らせる）。
   - 並行のセッションがないときは、復旧の後に `./gradlew --stop` を実行してからテストする（Gradle のデーモンが Docker の失敗の状態を保持しているため。[テストの実行方法](../../../docs/06-手順書/running-tests.md)）。
   - 並行のセッションがあるときは `./gradlew --stop` を実行しない。理由：デーモンは全ての作業ツリーで共有されていて、他のセッションの実行中の検査が止まるため。`--no-daemon` を付けて実行するか、issue 担当のセッションに聞く。
@@ -153,7 +153,7 @@ node scripts/dev/slot.mjs run backend > <作業用のディレクトリ>/bootrun
 ```
 
 - 起動を待つ curl は「バックエンド」の節と同じで、待つ先は自分のスロットの運用ポート（スロット 1 は `localhost:19080`）。`localhost:9080` はメインのバックエンドなので、待ってはいけない。
-- 店舗画面と管理画面は、`node scripts/dev/slot.mjs run store <n>`・`run admin <n>`（`<n>` は自分のスロット）をバックグラウンドで実行し、curl で 200 を確認してから、`preview_start` に URL を渡して開く。URL は `http://localhost:<自分のスロットのポート>`（`node scripts/dev/slot.mjs show` で見る）。
+- 店舗画面と管理画面は、`node scripts/dev/slot.mjs run store <n>`・`run admin <n>`（`<n>` は自分のスロット）をバックグラウンドで実行し、curl で 200 を確認してから、`preview_start` に URL を渡して開く。URL は `node scripts/dev/slot.mjs show` の表示を使う（店舗画面は `http://slot<n>.localhost:<ポート>`、管理画面は `http://localhost:<ポート>`）。
 - 停止は「バックエンド」の節の `stop`。`run backend` がポートの使用で終了コード 1 で終わったら、`stop` で停止してから再実行する。
 - DB を見るときは、`docker exec ec-site-postgres psql -U ec_site -d ec_site_<n> -c "..."`（`<n>` は自分のスロット）。
 

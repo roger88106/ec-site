@@ -1,16 +1,18 @@
 package com.ecsite.module.cart.api;
 
 import com.ecsite.common.error.exception.BusinessException;
+import com.ecsite.common.model.id.CartId;
+import com.ecsite.common.model.id.MemberId;
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.cart.api.model.CartContents;
 import com.ecsite.module.cart.application.CartService;
 import com.ecsite.module.cart.application.model.CartContentsView;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * カートの API
@@ -32,8 +34,18 @@ public class CartContentsApi {
      * @param cartId カート ID
      * @return カートの中身。カートがなければ空
      */
-    public Optional<CartContents> find(@NonNull UUID cartId) {
+    public Optional<CartContents> find(CartId cartId) {
         return cartService.findContents(cartId).map(CartContentsApi::toContents);
+    }
+
+    /**
+     * 会員のカートの ID を返す（作らない）。
+     *
+     * @param memberId 会員 ID
+     * @return カート ID。会員のカートがなければ空
+     */
+    public Optional<CartId> findMemberCartId(MemberId memberId) {
+        return cartService.findMemberCartId(memberId);
     }
 
     /**
@@ -47,14 +59,15 @@ public class CartContentsApi {
     /**
      * 指定したバリアントの品目を、数量によらず行ごとカートから除く。
      *
-     * <p>変わったらカート変更のイベントを発行する。カートがなければ何もしない。持ち主は確認しない。
-     * 呼んだ側のトランザクションに加わる。
+     * <p>入れた日時が指定した時刻より後の品目は除かない。変わったらカート変更のイベントを発行する。カートがなければ何もしない。持ち主は確認しない。
+     * 呼んだ側のトランザクションに加わる（トランザクションの外から呼ぶと例外）。
      *
      * @param cartId     カート ID
      * @param variantIds 除くバリアントの ID
+     * @param addedUntil 除く品目を入れた日時の上限
      * @throws BusinessException 読み込んだ後に他で変更された（{@code CONCURRENT_MODIFICATION}）
      */
-    public void removeItems(@NonNull UUID cartId, @NonNull Collection<UUID> variantIds) {
-        cartService.removeItems(cartId, variantIds);
+    public void removeItems(CartId cartId, Collection<VariantId> variantIds, Instant addedUntil) {
+        cartService.removeItems(cartId, variantIds, addedUntil);
     }
 }

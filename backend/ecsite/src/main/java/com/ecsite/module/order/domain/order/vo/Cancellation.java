@@ -1,6 +1,7 @@
 package com.ecsite.module.order.domain.order.vo;
 
 import com.ecsite.common.model.value.Operator;
+import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.Nullable;
 
@@ -16,7 +17,7 @@ import java.time.Instant;
  * @param restocked   在庫に戻したか。出荷済みの注文のキャンセルで、運営者が戻さないと選んだときだけ false
  */
 @ValueObject
-public record Cancellation(Instant cancelledAt, CancellationKind kind, @Nullable String reason,
+public record Cancellation(@NonNull Instant cancelledAt, @NonNull CancellationKind kind, @Nullable String reason,
                            @Nullable Operator cancelledBy, boolean restocked) {
 
     /**
@@ -27,7 +28,7 @@ public record Cancellation(Instant cancelledAt, CancellationKind kind, @Nullable
      * @param reason      運営者の判断によるキャンセルの理由
      * @param cancelledBy キャンセルした運営者
      */
-    public Cancellation(Instant cancelledAt, CancellationKind kind, @Nullable String reason, @Nullable Operator cancelledBy) {
+    public Cancellation(@NonNull Instant cancelledAt, @NonNull CancellationKind kind, @Nullable String reason, @Nullable Operator cancelledBy) {
         this(cancelledAt, kind, reason, cancelledBy, true);
     }
 }

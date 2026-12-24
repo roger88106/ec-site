@@ -1,7 +1,10 @@
 package com.ecsite.module.order.presentation;
 
+import com.ecsite.common.model.id.OrderId;
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.inventory.api.StockReservationApi;
 import com.ecsite.module.order.event.OrderStatusChanged;
+import com.ecsite.module.order.support.PlaceOrderFixture;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.http.TestJson;
 import com.jayway.jsonpath.JsonPath;
@@ -18,9 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.UUID;
 
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.SHIRT_QUANTITY;
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.SHIRT_STOCK;
-import static com.ecsite.module.order.presentation.PlaceOrderFixture.TOTAL;
+import static com.ecsite.module.order.support.PlaceOrderFixture.SHIRT_QUANTITY;
+import static com.ecsite.module.order.support.PlaceOrderFixture.SHIRT_STOCK;
+import static com.ecsite.module.order.support.PlaceOrderFixture.TOTAL;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -103,6 +106,19 @@ class PlaceOrderPlacementApiTest {
         }
 
         @Test
+        @DisplayName("成立した後の注文手続きは、作った注文の ID を返す")
+        void returnsOrderIdFromCheckout() throws Exception {
+            // 準備：注文手続きから T シャツ 2 枚を注文する
+            var checkoutId = fixture.orders.startCheckout(fixture.cartId);
+            var orderId = fixture.placed(checkoutId);
+
+            // 操作と確認：同じ注文手続きの取得は 200 で、注文 ID がある
+            fixture.mockMvc.perform(get("/api/store/checkouts/" + checkoutId))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.orderId").value(orderId.toString()));
+        }
+
+        @Test
         @DisplayName("AC-90、144 成立しても、カートは変わらない")
         void keepsCart() throws Exception {
             // 準備：T シャツ 2 枚を注文する（注文した品目は、与信の成功でカートから除く）
@@ -122,7 +138,7 @@ class PlaceOrderPlacementApiTest {
             var orderId = fixture.placeOrder();
 
             // 確認：状態の変更のイベントは、この注文の 1 件だけ
-            assertThat(events.stream(OrderStatusChanged.class)).extracting(OrderStatusChanged::orderId).containsExactly(orderId);
+            assertThat(events.stream(OrderStatusChanged.class)).extracting(OrderStatusChanged::orderId).containsExactly(new OrderId(orderId));
         }
 
         @Test
@@ -139,7 +155,7 @@ class PlaceOrderPlacementApiTest {
         @Test
         @DisplayName("AC-75 カートの 1 品目を上限の数量にして注文でき、注文の明細の数量はその値になる")
         void placesOrderWithMaxQuantity() throws Exception {
-            // 準備：カートの上限と注文の明細の数量の制約は同じ値。上限まで買える在庫を足し、カートの T シャツを上限の数量にする
+            // 準備：カートの上限と注文の明細の数量の制約は同じ値。上限まで買える在庫を追加し、カートの T シャツを上限の数量にする
             var max = maxCartQuantity();
             fixture.inventory.stock(fixture.shirtVariant(), fixture.shirt.id, max + 5);
             fixture.changeShirtQuantity(max);
@@ -187,7 +203,7 @@ class PlaceOrderPlacementApiTest {
             // 確認：注文は 1 件で、販売可能数は 1 回分（2 枚）だけ減っている
             var variant = fixture.shirtVariant();
             assertThat(fixture.orderCount(checkoutId)).isEqualTo(1);
-            assertThat(stockReservationApi.sellableQuantities(List.of(variant), null)).containsEntry(variant, SHIRT_STOCK - SHIRT_QUANTITY);
+            assertThat(stockReservationApi.sellableQuantities(List.of(new VariantId(variant)), null)).containsEntry(new VariantId(variant), SHIRT_STOCK - SHIRT_QUANTITY);
         }
     }
 

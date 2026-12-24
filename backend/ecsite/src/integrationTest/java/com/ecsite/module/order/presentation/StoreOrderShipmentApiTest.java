@@ -115,7 +115,7 @@ class StoreOrderShipmentApiTest {
         accepted = orders.placeOrder(variantId, 1);
         shipped = orders.placeOrder(variantId, 1);
         // ハイフン付きで出荷し、送り状番号をハイフンなしにそろえる処理も通す
-        new ShippingTestData(mockMvc, mockCarrier).ship(shipped, Carrier.YAMATO, TRACKING_NUMBER_WITH_HYPHENS);
+        new ShippingTestData(mockMvc, mockCarrier, applicationContext).ship(shipped, Carrier.YAMATO, TRACKING_NUMBER_WITH_HYPHENS);
     }
 
     // ============================== テスト ==============================
@@ -144,6 +144,18 @@ class StoreOrderShipmentApiTest {
 
             // 操作と確認：配送状態が配達中
             mockMvc.perform(get("/api/store/orders/" + shipped)).andExpect(jsonPath("$.shipment.status").value("IN_TRANSIT"));
+        }
+
+        @Test
+        @DisplayName("AC-179 配達完了の通知で、詳細の配送状態は配達済みになる")
+        void showsDeliveredByNotification() throws Exception {
+            // 準備：配達完了の通知を送る
+            notifyStatus(Carrier.YAMATO, "配達完了");
+
+            // 操作と確認：配送状態が配達済みで、注文の状態は出荷済みのまま
+            mockMvc.perform(get("/api/store/orders/" + shipped))
+                    .andExpect(jsonPath("$.status").value("SHIPPED"))
+                    .andExpect(jsonPath("$.shipment.status").value("DELIVERED"));
         }
 
         @Test

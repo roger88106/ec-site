@@ -53,7 +53,7 @@ class MessageContractTest {
     private static final Pattern COUNTING_WORDS = Pattern.compile("[01０１]");
 
     /**
-     * 数字の検査で見ないキーの接頭辞（メールの文。エラーの文でない）
+     * 数字の検査で見ないキーの接頭辞（メールの文。画面に表示する文でない）
      */
     private static final String NOTIFICATION_PREFIX = "ecsite.notification.";
 
@@ -148,7 +148,7 @@ class MessageContractTest {
     }
 
     @Test
-    @DisplayName("エラーの文に、差し込みでない 2 以上の数字を書かない")
+    @DisplayName("AC-266 エラーの文に、差し込みでない 2 以上の数字を書かない")
     void noLiteralLimitInMessage() {
         // 操作：メールの文を除いた文から差し込みを除き、0 と 1 以外の数字を含む文を集める
         List<String> literal = MESSAGES.stringPropertyNames().stream()

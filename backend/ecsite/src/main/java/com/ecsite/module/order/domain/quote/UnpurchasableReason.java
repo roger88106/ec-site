@@ -6,7 +6,7 @@ package com.ecsite.module.order.domain.quote;
 public enum UnpurchasableReason {
 
     /**
-     * 商品が C 側に表示されない
+     * 商品が店舗に表示されない
      *
      * <p>有効な税率がない場合も含む。
      */

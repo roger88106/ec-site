@@ -1,11 +1,14 @@
 package com.ecsite.module.reporting.application;
 
 import com.ecsite.common.error.CommonErrorCode;
+import com.ecsite.common.model.id.ProductId;
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.reporting.application.model.query.VariantSalesQuery;
 import com.ecsite.module.reporting.application.model.view.VariantSales;
 import com.ecsite.module.reporting.domain.sales.Basis;
 import com.ecsite.module.reporting.domain.sales.ReportPeriod;
+import com.ecsite.module.reporting.domain.sales.SalesScope;
 import com.ecsite.module.reporting.support.ReportTestData;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
@@ -46,7 +49,7 @@ class VariantSalesQueryTest {
      *
      * <p>2031 年 4 月。
      */
-    private static final ReportPeriod PERIOD = ReportPeriod.of(LocalDate.parse("2031-04-01"), LocalDate.parse("2031-04-30"));
+    private static final ReportPeriod PERIOD = new ReportPeriod(LocalDate.parse("2031-04-01"), LocalDate.parse("2031-04-30"));
 
     /**
      * T シャツの商品名
@@ -105,9 +108,9 @@ class VariantSalesQueryTest {
             assertThat(report.variants())
                     .extracting(VariantSales::variantId, VariantSales::quantity, VariantSales::amount)
                     .containsExactlyInAnyOrder(
-                            tuple(blackM(), 5L, Money.of(lineInclTax(5))),
-                            tuple(whiteM(), 3L, Money.of(lineInclTax(3))),
-                            tuple(whiteL(), 0L, Money.ZERO));
+                            tuple(new VariantId(blackM()), 5L, Money.of(lineInclTax(5))),
+                            tuple(new VariantId(whiteM()), 3L, Money.of(lineInclTax(3))),
+                            tuple(new VariantId(whiteL()), 0L, Money.ZERO));
         }
 
         @Test
@@ -117,18 +120,34 @@ class VariantSalesQueryTest {
             var report = service.variants(query(Basis.ORDER, false));
 
             // 確認：黒・M、白・M、白・L の順
-            assertThat(report.variants()).extracting(VariantSales::variantId).containsExactly(blackM(), whiteM(), whiteL());
+            assertThat(report.variants()).extracting(VariantSales::variantId).containsExactly(new VariantId(blackM()), new VariantId(whiteM()), new VariantId(whiteL()));
         }
 
         @Test
         @DisplayName("販売数量が同じなら、商品カタログの並びの順")
         void tiesInCatalogOrder() {
             // 操作：どれも売れていない 6 月を集計する
-            var report = service.variants(new VariantSalesQuery(shirt.id,
-                    ReportPeriod.of(LocalDate.parse("2031-06-01"), LocalDate.parse("2031-06-30")), Basis.ORDER, false));
+            var report = service.variants(new VariantSalesQuery(
+                    new ReportPeriod(LocalDate.parse("2031-06-01"), LocalDate.parse("2031-06-30")), Basis.ORDER,
+                    SalesScope.ofProduct(new ProductId(shirt.id), false)));
 
             // 確認：商品カタログの並び（白・M、白・L、黒・M）
-            assertThat(report.variants()).extracting(VariantSales::variantId).containsExactlyElementsOf(shirt.variantIds);
+            assertThat(report.variants()).extracting(VariantSales::variantId).containsExactlyElementsOf(shirt.variantIds.stream().map(VariantId::new).toList());
+        }
+
+        @Test
+        @DisplayName("販売数量が同じとき、商品カタログにないバリアントの行は、カタログのバリアントの後ろに並ぶ")
+        void placesUncatalogedVariantAfterCatalogedOnTie() {
+            // 準備：写しにだけあり、商品カタログにないバリアントを、黒・M と同じ 5 枚で加える
+            var uncataloged = UUID.randomUUID();
+            new ReportTestData(dsl).order("ACCEPTED", "2031-04-09").line(shirt.id, uncataloged, 5).insert();
+
+            // 操作：注文基準で集計する
+            var report = service.variants(query(Basis.ORDER, false));
+
+            // 確認：数量の降順で、同じ 5 枚では黒・M が先、カタログにないバリアントが後ろ
+            assertThat(report.variants()).extracting(VariantSales::variantId)
+                    .containsExactly(new VariantId(blackM()), new VariantId(uncataloged), new VariantId(whiteM()), new VariantId(whiteL()));
         }
 
         @Test
@@ -169,9 +188,9 @@ class VariantSalesQueryTest {
             // 確認：出荷済みの注文の、黒・M 5 枚と白・M 1 枚だけ
             assertThat(report.variants()).extracting(VariantSales::variantId, VariantSales::quantity)
                     .containsExactly(
-                            tuple(blackM(), 5L),
-                            tuple(whiteM(), 1L),
-                            tuple(whiteL(), 0L));
+                            tuple(new VariantId(blackM()), 5L),
+                            tuple(new VariantId(whiteM()), 1L),
+                            tuple(new VariantId(whiteL()), 0L));
         }
 
         @Test
@@ -203,7 +222,7 @@ class VariantSalesQueryTest {
         @DisplayName("商品カタログにない商品は、見つからない誤り")
         void unknownProduct() {
             // 操作と確認：業務のエラー NOT_FOUND で拒否される
-            assertBusinessError(() -> service.variants(new VariantSalesQuery(UUID.randomUUID(), PERIOD, Basis.ORDER, false)),
+            assertBusinessError(() -> service.variants(new VariantSalesQuery(PERIOD, Basis.ORDER, SalesScope.ofProduct(new ProductId(UUID.randomUUID()), false))),
                     CommonErrorCode.NOT_FOUND);
         }
     }
@@ -218,7 +237,7 @@ class VariantSalesQueryTest {
      * @return 問い合わせ
      */
     private VariantSalesQuery query(Basis basis, boolean excludeTax) {
-        return new VariantSalesQuery(shirt.id, PERIOD, basis, excludeTax);
+        return new VariantSalesQuery(PERIOD, basis, SalesScope.ofProduct(new ProductId(shirt.id), excludeTax));
     }
 
     /**

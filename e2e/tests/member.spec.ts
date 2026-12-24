@@ -28,6 +28,7 @@ import {
   submitOrder,
 } from '../src/store'
 import { STORE_URL } from '../src/urls'
+import { CHECK_TIMEOUT, reopenUntil } from '../src/waits'
 
 test('AC-108、111、112、113、114、115、122、124、125、127 会員登録して確認のメールのリンクを開いてパスワードを設定すると、ログインした状態で戻ってカートが引き継がれ、注文が一覧に出る', async ({
   page,
@@ -67,6 +68,11 @@ test('AC-108、111、112、113、114、115、122、124、125、127 会員登録�
 
     await header(page).getByRole('link', { name: 'ご注文履歴' }).click()
     await expect(page.getByRole('link', { name: orderNumber })).toBeVisible()
+
+    // 注文した品目をカートから除く処理は受付の後に非同期で動くので、終わるのを待ってから次のステップに進む
+    await reopenUntil(page, `${STORE_URL}/cart`, () =>
+      expect(page.getByText('カートに商品がありません。')).toBeVisible({ timeout: CHECK_TIMEOUT }),
+    )
   })
 
   await test.step('ログアウトするとカートは空に見え、ログインせずに入れて注文手続きに進むと、ログインの後にカートに戻る（AC-113、124、125）', async () => {
@@ -117,26 +123,28 @@ test('AC-110 確認メールのリンク先の画面で、条件を満たさな�
   })
 })
 
-test('AC-111 確認メールのリンクでパスワードを設定するまでは、ログインできない', async ({ page, browser }) => {
+test('AC-111、AC-112、AC-430-1 パスワードを設定するまではログインできず、同じブラウザーでログインを試した後でも、確認メールのリンクでパスワードを設定するとログインできる', async ({
+  page,
+}) => {
   const account = newMemberAccount('unverified')
-  await page.goto(STORE_URL)
+  await page.goto(`${STORE_URL}/products`)
   await submitSignup(page, account, { lastName: '会員', firstName: '未確認' })
 
-  await test.step('パスワードを設定する前は、ログインできない（登録の手続きを壊さないよう、別のブラウザーで試す）', async () => {
-    const other = await browser.newContext()
-    try {
-      const otherPage = await other.newPage()
-      await otherPage.goto(`${STORE_URL}/login`)
-      await submitIdpLogin(otherPage, account)
-      await expect(idpLoginError(otherPage)).toBeVisible()
-    } finally {
-      await other.close()
-    }
+  await test.step('パスワードを設定する前は、ログインできない（会員登録を始めたのと同じブラウザーで試す）', async () => {
+    await page.goto(`${STORE_URL}/login`)
+    await submitIdpLogin(page, account)
+    await expect(idpLoginError(page)).toBeVisible()
   })
 
-  await test.step('パスワードを設定した後は、ログインできる', async () => {
+  await test.step('同じブラウザーでログインを試した後でも、確認メールのリンクでパスワードを設定でき、ログインできる', async () => {
     await setPasswordFromMail(page, account)
+    await expect(page).toHaveURL(`${STORE_URL}/`)
     await expect(page.getByText('会員 未確認 様')).toBeVisible()
+  })
+
+  await test.step('ログインできたので、再試行のフラグの Cookie は残らない', async () => {
+    const cookies = await page.context().cookies()
+    expect(cookies.filter((cookie) => cookie.name.endsWith('login-retry'))).toEqual([])
   })
 })
 

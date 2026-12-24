@@ -1,12 +1,12 @@
 package com.ecsite.module.order.infrastructure.persistence;
 
+import com.ecsite.module.order.support.MigrationDatabase;
 import com.ecsite.support.config.IntegrationTest;
+import com.ecsite.support.config.SharedContainers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.sql.SQLException;
 import java.util.List;
@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>適用の時点の支払待ちの注文と、進行中の注文手続きの扱いを確認する。適用の後の開始と注文の判定は、
  * {@code CheckoutPendingOrderConfirmationApiTest}・{@code PlaceOrderPendingConfirmationApiTest} が確認する。
+ * 後のマイグレーションが既存の注文の送料の消費税を埋めないことも確認する。
  *
  * <p>テストごとに別のデータベースを作り、マイグレーションの前のバージョンまで流してから、適用の時点のデータを入れ、残りを流す。
  */
@@ -33,13 +34,7 @@ class CheckoutAcknowledgedOrdersMigrationTest {
      */
     private static final String BEFORE_MIGRATION = "202610211600";
 
-    // ============================== Bean ==============================
-
-    /**
-     * 統合テストの PostgreSQL
-     */
-    @Autowired
-    PostgreSQLContainer postgres;
+    // ============================== テストのデータベース ==============================
 
     /**
      * テストのデータベース
@@ -53,7 +48,7 @@ class CheckoutAcknowledgedOrdersMigrationTest {
 
     @BeforeEach
     void createDatabase() throws SQLException {
-        database = MigrationDatabase.migratedTo(postgres, BEFORE_MIGRATION);
+        database = MigrationDatabase.migratedTo(SharedContainers.POSTGRES, BEFORE_MIGRATION);
         jdbc = database.jdbc();
     }
 
@@ -73,9 +68,31 @@ class CheckoutAcknowledgedOrdersMigrationTest {
         // 操作：残りのマイグレーションを流す
         var result = database.flyway().migrate();
 
-        // 確認：適用が成功し、注文の全ての列が適用の前と同じ
+        // 確認：適用が成功し、マイグレーションの前からあった注文の列が、全て前と同じ値
         assertThat(result.success).isTrue();
-        assertThat(orders(memberId)).isEqualTo(ordersBefore);
+        var ordersAfter = orders(memberId);
+        assertThat(ordersAfter).hasSameSizeAs(ordersBefore);
+        for (var i = 0; i < ordersBefore.size(); i++) {
+            assertThat(ordersAfter.get(i)).containsAllEntriesOf(ordersBefore.get(i));
+        }
+    }
+
+    @Test
+    @DisplayName("DN-484-2 送料の消費税の列を追加するマイグレーションは、既存の注文の送料の消費税を埋めない")
+    void leavesShippingTaxOfExistingOrdersNull() {
+        // 準備：同じ会員の支払待ちの注文 2 件と、進行中の注文手続き
+        var memberId = UUID.randomUUID();
+        insertPendingOrdersAndCheckout(memberId);
+
+        // 確認（前提）：注文が 2 件ある
+        assertThat(orders(memberId)).hasSize(2);
+
+        // 操作：残りのマイグレーションを流す
+        database.flyway().migrate();
+
+        // 確認：既存の全ての注文の送料の消費税が null（埋めない）
+        assertThat(orders(memberId)).hasSize(2)
+                .allSatisfy(order -> assertThat(order).containsEntry("shipping_tax", null));
     }
 
     @Test

@@ -1,10 +1,9 @@
 package com.ecsite.module.media.domain;
 
+import com.ecsite.common.model.id.UploadId;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
-import lombok.NonNull;
 
-import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -31,23 +30,23 @@ public final class AssetKeys {
      * @param uploadId 受付 ID
      * @return {範囲}/{uploadId}
      */
-    public static String upload(@NonNull String scope, @NonNull UUID uploadId) {
+    public static String upload(String scope, UploadId uploadId) {
         if (!SCOPE.matcher(scope).matches()) {
             throw new IllegalArgumentException("範囲は英数字とハイフンで 1〜64 文字にする：" + scope);
         }
-        return scope + "/" + uploadId;
+        return scope + "/" + uploadId.value();
     }
 
     /**
      * 配信のバケットのキーを作る。
      *
-     * <p>アセット ID で作り、上書きしない
+     * <p>アセット ID から作らず、渡された乱数で作る（キーを作るのは、仮のアセットを新しく記録するときだけ）。
      *
-     * @param assetId アセット ID
-     * @param format  形式
-     * @return assets/{assetId}.{拡張子}
+     * @param random 乱数の UUID の文字列
+     * @param format 形式
+     * @return assets/{random}.{拡張子}
      */
-    public static String published(@NonNull UUID assetId, @NonNull ImageFormat format) {
-        return "assets/" + assetId + "." + format.extension();
+    public static String published(String random, ImageFormat format) {
+        return "assets/" + random + "." + format.extension();
     }
 }

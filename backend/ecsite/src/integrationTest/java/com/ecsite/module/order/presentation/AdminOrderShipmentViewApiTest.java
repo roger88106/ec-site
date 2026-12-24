@@ -1,6 +1,7 @@
 package com.ecsite.module.order.presentation;
 
 import com.ecsite.module.inventory.domain.stock.port.StockItemRepository;
+import com.ecsite.module.order.support.AdminOrderLists;
 import com.ecsite.module.payment.infrastructure.mock.TestPaymentGateway;
 import com.ecsite.module.shipping.domain.Carrier;
 import com.ecsite.module.shipping.infrastructure.mock.MockCarrier;
@@ -27,17 +28,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
-import static com.ecsite.module.order.presentation.AdminOrderLists.idsOf;
-import static com.ecsite.module.order.presentation.AdminOrderLists.itemOf;
+import static com.ecsite.jooq.payment.Tables.PAYMENT_;
+import static com.ecsite.module.order.support.AdminOrderLists.idsOf;
+import static com.ecsite.module.order.support.AdminOrderLists.itemOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * B 側の注文の一覧・詳細の、出荷と与信期限の表示と絞り込みの受け入れテスト
+ * 管理画面の注文の一覧・詳細の、出荷と与信期限の表示と絞り込みの受け入れテスト
  *
  * <p>受付・出荷済み・返送の 3 件の注文で、出荷の項目、与信期限が近い印、返金待ち、出荷と与信期限と返送の絞り込みを確認する。
  * 一覧の並びと、注文番号・状態・注文日の絞り込みは {@code AdminOrderApiTest} が確認する。
@@ -124,6 +125,11 @@ class AdminOrderShipmentViewApiTest {
     private ShippingTestData shipping;
 
     /**
+     * 商品のバリアント ID
+     */
+    private UUID variantId;
+
+    /**
      * 受付のまま（出荷待ち）の注文
      */
     private UUID accepted;
@@ -145,13 +151,13 @@ class AdminOrderShipmentViewApiTest {
         ShippingTaxCategory.ensure(dsl);
         var catalog = new CatalogTestData(mockMvc, clock);
         var product = catalog.product(catalog.taxCategory("標準", "10"), "商品", 1000).publish();
-        var variantId = product.variantIds.getFirst();
+        variantId = product.variantIds.getFirst();
         inventory.stock(variantId, product.id, 10);
         // 商品の公開で時計が進むので、注文と与信の時刻をそろえる
         clock.setInstant(NOW);
         orders = new OrderTestData(mockMvc, gateway, applicationContext);
         lists = new AdminOrderLists(mockMvc);
-        shipping = new ShippingTestData(mockMvc, mockCarrier);
+        shipping = new ShippingTestData(mockMvc, mockCarrier, applicationContext);
         accepted = orders.placeOrder(variantId, 1, "受付 太郎");
         shipped = orders.placeOrder(variantId, 1, "出荷 花子");
         returned = orders.placeOrder(variantId, 1, "返送 次郎");
@@ -241,6 +247,21 @@ class AdminOrderShipmentViewApiTest {
             detail(shipped)
                     .andExpect(jsonPath("$.payment.status").value("CAPTURED"))
                     .andExpect(jsonPath("$.payment.authorizationExpiring").value(false));
+        }
+
+        @Test
+        @DisplayName("支払のない注文の詳細は、支払を返さない")
+        void omitsPaymentWhenNoPayment() throws Exception {
+            // 準備：支払待ちの注文の支払の行を消して、決済の機能を入れる前の注文にする
+            var orderId = orders.placePendingOrder(variantId, 1);
+            assertThat(dsl.deleteFrom(PAYMENT_).where(PAYMENT_.ORDER_ID.eq(orderId)).execute()).isOne();
+
+            // 操作と確認：200 で注文を返し、支払の項目はない
+            detail(orderId)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(orderId.toString()))
+                    .andExpect(jsonPath("$.orderNumber").isNotEmpty())
+                    .andExpect(jsonPath("$.payment").doesNotExist());
         }
 
         @Test
@@ -370,6 +391,24 @@ class AdminOrderShipmentViewApiTest {
         }
 
         @Test
+        @DisplayName("AC-187 与信期限が近い注文の絞り込みと状態「受付」の絞り込みを併用すると、期限が近い受付の注文が並ぶ")
+        void combinesAuthorizationExpiringWithAccepted() throws Exception {
+            // 準備：時計を期限の 1 日前に進めて、期限がまだ近くない受付の注文を加える
+            clock.setInstant(AUTHORIZATION_DEADLINE.minus(Duration.ofDays(1)));
+            var notExpiring = orders.placeOrder(variantId, 1, "受付 次郎");
+
+            // 操作：期限が近い、かつ受付で絞り込む
+            var items = lists.listAll("authorizationExpiring", "true", "status", "ACCEPTED");
+
+            // 確認：このテストで作った注文のうち、期限が近い受付の注文だけが出て、全ての行が両方の条件を満たす
+            assertThat(idsOf(items, accepted, shipped, returned, notExpiring)).containsExactly(accepted.toString());
+            assertThat(items).allSatisfy(item -> {
+                assertThat(item.get("authorizationExpiring")).isEqualTo(true);
+                assertThat(item.get("status")).isEqualTo("ACCEPTED");
+            });
+        }
+
+        @Test
         @DisplayName("AC-187 与信期限が近いの条件に false を指定すると、絞り込まない")
         void doesNotFilterWithFalse() throws Exception {
             // 準備：期限の 1 日前にする
@@ -407,6 +446,19 @@ class AdminOrderShipmentViewApiTest {
                 assertThat(item.get("status")).isEqualTo("ACCEPTED");
             });
         }
+
+        @Test
+        @DisplayName("AC-187、189 与信期限が近いと返送の両方で絞り込むと、片方だけに当たる注文は出ない")
+        void combinesAuthorizationExpiringWithReturned() throws Exception {
+            // 準備：期限の 1 日前にする（受付の注文は期限が近いだけ、返送の注文は返送だけに当たる）
+            clock.setInstant(AUTHORIZATION_DEADLINE.minus(Duration.ofDays(1)));
+
+            // 操作：期限が近い、かつ返送で絞り込む
+            var items = lists.listAll("authorizationExpiring", "true", "returned", "true");
+
+            // 確認：自分の注文はどれも出ない
+            assertThat(idsOf(items, accepted, shipped, returned)).isEmpty();
+        }
     }
 
     // ============================== 準備の補助 ==============================
@@ -422,15 +474,12 @@ class AdminOrderShipmentViewApiTest {
     }
 
     /**
-     * 与信期限を過ぎてから受付の注文の出荷を登録して失敗させ、運営者がキャンセルする。
+     * 与信期限を過ぎてから受付の注文の売上確定を失敗させ、運営者がキャンセルする。
      */
     private void cancelAfterExpiredCapture() throws Exception {
         clock.setInstant(AUTHORIZATION_DEADLINE.plusSeconds(1));
         gateway.expireAuthorization(gateway.authorizationRefOf(orders.paidPageId(accepted)));
-        mockMvc.perform(post(BASE + "/" + accepted + "/shipment")
-                        .contentType(MediaType.APPLICATION_JSON).content("""
-                                {"carrier": "YAMATO", "trackingNumber": "333333333333"}"""))
-                .andExpect(status().isConflict());
+        shipping.failCaptureByExpiredAuthorization(accepted);
         mockMvc.perform(put(BASE + "/" + accepted + "/cancel")
                         .contentType(MediaType.APPLICATION_JSON).content("""
                                 {"reason": "与信期限切れ"}"""))

@@ -1,5 +1,6 @@
 package com.ecsite.module.order.domain.order.vo;
 
+import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 
 /**
@@ -13,5 +14,6 @@ import org.jmolecules.ddd.annotation.ValueObject;
  * @param municipalityName 市区町村名
  */
 @ValueObject
-public record AddressArea(String prefectureCode, String prefectureName, String municipalityCode, String municipalityName) {
+public record AddressArea(@NonNull String prefectureCode, @NonNull String prefectureName,
+                          @NonNull String municipalityCode, @NonNull String municipalityName) {
 }

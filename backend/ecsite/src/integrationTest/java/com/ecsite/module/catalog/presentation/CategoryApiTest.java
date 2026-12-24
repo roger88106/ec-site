@@ -401,7 +401,7 @@ class CategoryApiTest {
         }
 
         @Test
-        @DisplayName("AC-270 木の節は子のカテゴリを足せるかを持ち、いちばん深いカテゴリだけ足せない")
+        @DisplayName("AC-270 木の節は子のカテゴリを追加できるかを持ち、いちばん深いカテゴリだけ追加できない")
         void listsAddChildAction() throws Exception {
             // 準備：3 階層の木
             var root = uniqueName(CLOTHING);
@@ -409,7 +409,7 @@ class CategoryApiTest {
             var tops = createdId(TOPS, clothing);
             createdId(T_SHIRT, tops);
 
-            // 操作と確認：1・2 階層目は足せて、3 階層目は足せない
+            // 操作と確認：1・2 階層目は追加できて、3 階層目は追加できない
             var node = nodeOf(root);
             mockMvc.perform(get(BASE))
                     .andExpect(status().isOk())
@@ -560,6 +560,24 @@ class CategoryApiTest {
         }
 
         @Test
+        @DisplayName("今の並びと同じ並びで並べ替えると 204 で、並びも表示順もバージョンも変わらない（今の振る舞いを固定する）")
+        void keepsVersionWhenOrderIsUnchanged() throws Exception {
+            // 準備：今ある最上位のカテゴリの後ろに、A・B・C（全てバージョン 0）
+            var others = rootIds();
+            var abc = createAbc();
+
+            // 操作：今と同じ A・B・C の順で並べ替える
+            reorder(null, withOthers(others, abc.a(), abc.b(), abc.c())).andExpect(status().isNoContent());
+
+            // 確認：並びと表示順が変わらず、バージョンが 0・0・0 のまま
+            var roots = rootsOf(abc.a(), abc.b(), abc.c());
+            assertThat(roots).extracting(r -> r.get("id")).containsExactly(abc.a(), abc.b(), abc.c());
+            assertThat(roots).extracting(r -> r.get("displayOrder"))
+                    .containsExactly(others.size() + 1, others.size() + 2, others.size() + 3);
+            assertThat(roots).extracting(r -> r.get("version")).containsExactly(0, 0, 0);
+        }
+
+        @Test
         @DisplayName("AC-11 子カテゴリを並べ替えられる")
         void reordersChildren() throws Exception {
             // 準備：子「トップス」「ボトムス」を、この順に持つ親
@@ -625,6 +643,18 @@ class CategoryApiTest {
 
             // 操作と確認：リクエストの検証で 400
             reorder(parent)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+        }
+
+        @Test
+        @DisplayName("要素が null の並びは 400")
+        void rejectsNullElement() throws Exception {
+            // 操作と確認：リクエストの検証で 400
+            mockMvc.perform(put(BASE + "/order")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"parentId": null, "categoryIds": [null]}"""))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
         }

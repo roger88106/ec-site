@@ -1,7 +1,7 @@
 package com.ecsite.module.inventory.api;
 
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.inventory.application.StockQueryService;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -9,7 +9,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.UUID;
 
 /**
  * 在庫の有無の API
@@ -28,14 +27,14 @@ public class StockAvailabilityApi {
     /**
      * 在庫の有無を返す。
      *
-     * <p>販売可能数（在庫数 − 有効な引当）が 1 以上なら「あり」。在庫がまだないバリアントは「なし」とする。
+     * <p>販売可能数（在庫数 − 有効な引当）が 1 以上なら「あり」。在庫が作られていないバリアントは「なし」とする。
      *
      * @param variantIds バリアント ID
      * @return バリアント ID → 在庫があれば true（指定したすべてのバリアントを含む）
      */
-    public Map<UUID, Boolean> availabilityOf(@NonNull Collection<UUID> variantIds) {
+    public Map<VariantId, Boolean> availabilityOf(Collection<VariantId> variantIds) {
         var sellable = queryService.sellableQuantities(variantIds, null);
-        var availability = new LinkedHashMap<UUID, Boolean>();
+        var availability = new LinkedHashMap<VariantId, Boolean>();
         sellable.forEach((variantId, quantity) -> availability.put(variantId, quantity > 0));
         return Collections.unmodifiableMap(availability);
     }

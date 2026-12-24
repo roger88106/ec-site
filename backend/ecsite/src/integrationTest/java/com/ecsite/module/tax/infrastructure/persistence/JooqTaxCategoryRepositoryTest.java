@@ -1,12 +1,14 @@
 package com.ecsite.module.tax.infrastructure.persistence;
 
 import com.ecsite.common.error.CommonErrorCode;
+import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.module.tax.domain.TaxErrorCode;
 import com.ecsite.module.tax.domain.taxcategory.TaxCategory;
 import com.ecsite.module.tax.domain.taxcategory.TaxCategoryFactory;
 import com.ecsite.module.tax.domain.taxcategory.TaxRate;
 import com.ecsite.module.tax.domain.taxcategory.port.TaxCategoryRepository;
 import com.ecsite.module.tax.domain.taxcategory.vo.TaxRateDraft;
+import com.ecsite.module.tax.domain.taxcategory.vo.TaxRateId;
 import com.ecsite.support.config.IntegrationTest;
 import org.assertj.core.groups.Tuple;
 import org.jooq.DSLContext;
@@ -22,12 +24,14 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
-import static com.ecsite.module.tax.domain.taxcategory.TestTaxRates.draft;
-import static com.ecsite.module.tax.domain.taxcategory.TestTaxRates.newDraft;
-import static com.ecsite.module.tax.domain.taxcategory.TestTaxRates.rate;
+import static com.ecsite.module.tax.support.TestTaxRates.draft;
+import static com.ecsite.module.tax.support.TestTaxRates.newDraft;
+import static com.ecsite.module.tax.support.TestTaxRates.rate;
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 
 /**
  * 税区分のリポジトリの統合テスト
@@ -66,6 +70,20 @@ class JooqTaxCategoryRepositoryTest {
      */
     private static final String NAME = "標準";
 
+    /**
+     * 税区分の名称の上限（文字）
+     *
+     * <p>ドメインの定数は別のパッケージから見えないので、ここに置く。
+     */
+    private static final int NAME_MAX_LENGTH = 50;
+
+    /**
+     * 100% 未満で、小数第 2 位までの最大の率（%）
+     *
+     * <p>RatePercent の上限と桁数は非公開なので、ここで決める。
+     */
+    private static final String MAX_RATE_PERCENT = "99.99";
+
     // ============================== Bean ==============================
 
     @Autowired
@@ -87,7 +105,7 @@ class JooqTaxCategoryRepositoryTest {
         @DisplayName("登録した税区分を再構築できる")
         void addsAndRestores() {
             // 準備：税率のない税区分
-            var category = factory.create(NAME);
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
 
             // 操作：登録して再取得する
             repository.add(category);
@@ -103,17 +121,53 @@ class JooqTaxCategoryRepositoryTest {
         @DisplayName("存在しない税区分は見つからない")
         void returnsEmptyForUnknownId() {
             // 操作と確認：登録していない ID は空
-            assertThat(repository.findById(UUID.randomUUID())).isEmpty();
+            assertThat(repository.findById(new TaxCategoryId(UUID.randomUUID()))).isEmpty();
         }
 
         @Test
         @DisplayName("AC-1 名称が重複する税区分は登録できない")
         void rejectsDuplicatedName() {
             // 準備：同じ名称の税区分を登録済み
-            repository.add(factory.create(NAME));
+            repository.add(factory.create(new TaxCategoryId(UUID.randomUUID()), NAME));
 
             // 操作と確認：業務のエラー TAX_CATEGORY_NAME_ALREADY_EXISTS で拒否される
-            assertBusinessError(() -> repository.add(factory.create(NAME)), TaxErrorCode.TAX_CATEGORY_NAME_ALREADY_EXISTS);
+            assertBusinessError(() -> repository.add(factory.create(new TaxCategoryId(UUID.randomUUID()), NAME)), TaxErrorCode.TAX_CATEGORY_NAME_ALREADY_EXISTS);
+        }
+    }
+
+    @Nested
+    @DisplayName("上限の値の保存")
+    class MaxValues {
+
+        @Test
+        @DisplayName("名称の上限の 50 文字（サロゲートペア）を保存して、同じ値で読み戻せる")
+        void savesMaxLengthName() {
+            // 準備：サロゲートペアの文字だけの、50 文字の名称の税区分
+            var name = "𩸽".repeat(NAME_MAX_LENGTH);
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), name);
+
+            // 操作：登録して読み戻す
+            repository.add(category);
+            var restored = repository.findById(category.id()).orElseThrow();
+
+            // 確認：名称が同じ
+            assertThat(restored.name()).isEqualTo(name);
+        }
+
+        @Test
+        @DisplayName("率の上限の 99.99% を保存して、同じ値で読み戻せる")
+        void savesMaxRatePercent() {
+            // 準備：99.99%（開始・終了とも空白）を持つ税区分を保存する
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
+            repository.add(category);
+            category.replaceRates(List.of(newDraft(MAX_RATE_PERCENT, null, null)), NOW);
+            var rateId = idsOf(category).getFirst();
+
+            // 操作：保存して読み戻す
+            var restored = saveAndReload(category);
+
+            // 確認：率が 99.99% のまま再構築される
+            assertRates(restored, draft(rateId, MAX_RATE_PERCENT, null, null));
         }
     }
 
@@ -234,12 +288,13 @@ class JooqTaxCategoryRepositoryTest {
         @Test
         @DisplayName("期間が重なる税率は、排他制約で拒否され、業務のエラーになる（500 にならない）")
         void rejectsOverlapByExclusionConstraint() {
-            // 準備：ドメインの検証を通らない状態（期間の重複）を、スナップショットから直接作る
-            var category = factory.create(NAME);
+            // 準備：ドメインの検証を通らない状態（期間の重複）を、スナップショットを差し替えて作る（税区分は作る時点で検証する）
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
             repository.add(category);
-            var overlapping = factory.restore(new TaxCategory.Snapshot(category.id(), category.name(), List.of(
+            var overlapping = spy(category);
+            doReturn(new TaxCategory.Snapshot(category.id(), category.name(), List.of(
                     rate("10", null, APR_2028),
-                    rate("8", APR_2027, null)), category.version()));
+                    rate("8", APR_2027, null)), category.version())).when(overlapping).toSnapshot();
 
             // 操作と確認：業務のエラー TAX_RATE_PERIODS_OVERLAP で拒否される
             assertBusinessError(() -> repository.save(overlapping), TaxErrorCode.TAX_RATE_PERIODS_OVERLAP);
@@ -315,7 +370,7 @@ class JooqTaxCategoryRepositoryTest {
      * @return 再取得した税区分
      */
     private TaxCategory saved(TaxRateDraft... drafts) {
-        var category = factory.create(NAME);
+        var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
         repository.add(category);
         category.replaceRates(List.of(drafts), NOW);
         return saveAndReload(category);
@@ -340,7 +395,7 @@ class JooqTaxCategoryRepositoryTest {
      * @return 置き換えた税区分
      */
     private TaxCategory addedWithContinuousRates() {
-        var category = factory.create(NAME);
+        var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
         repository.add(category);
         category.replaceRates(List.of(
                 newDraft("10", null, APR_2027),
@@ -355,7 +410,7 @@ class JooqTaxCategoryRepositoryTest {
      * @param firstId 1 件目の税率の ID（保存のときに振られるので、定数にできない）
      * @return 置き換えの一覧
      */
-    private static List<TaxRateDraft> extendFirstAndReplaceSecond(UUID firstId) {
+    private static List<TaxRateDraft> extendFirstAndReplaceSecond(TaxRateId firstId) {
         return List.of(
                 draft(firstId, "10", null, APR_2028),
                 newDraft("12", APR_2028, null));
@@ -378,7 +433,7 @@ class JooqTaxCategoryRepositoryTest {
      * @param category 税区分
      * @return 税率の ID（保存や置き換えのときに振られるので、定数にできない）
      */
-    private static List<UUID> idsOf(TaxCategory category) {
+    private static List<TaxRateId> idsOf(TaxCategory category) {
         return category.rates().stream().map(TaxRate::id).toList();
     }
 }

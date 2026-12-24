@@ -40,10 +40,11 @@ class CartCleanupJob {
      *
      * <p>件数の上限ずつ、残りがなくなるまで消す。1 回ごとに別のトランザクションにする。
      */
-    // 設定の Bean の名前は「接頭辞-完全修飾名」（@EnableConfigurationProperties の決まり）
+    // 設定の Bean の名前は「接頭辞-完全修飾名」（設定の型の登録の決まり）
     @Scheduled(fixedDelayString = "#{@'ecsite.cart.cleanup-"
             + "com.ecsite.module.cart.application.job.CartCleanupProperties'.interval()}")
-    @SchedulerLock(name = "cart-cleanup")
+    // ロックを持つ時間の上限は 10 分。DB の削除だけで外部を呼ばず、通常は上限よりずっと短く終わる。止まったインスタンスのロックが長く残らない値にする
+    @SchedulerLock(name = "cart-cleanup", lockAtMostFor = "PT10M")
     void cleanUp() {
         var expiredBefore = clock.instant().minus(properties.retention());
         ExpiredDataCleanup.run(log, "期限切れのカート", properties.batchSize(),

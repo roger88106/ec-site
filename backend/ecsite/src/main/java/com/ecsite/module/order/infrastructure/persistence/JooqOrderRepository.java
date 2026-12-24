@@ -1,14 +1,21 @@
 package com.ecsite.module.order.infrastructure.persistence;
 
 import com.ecsite.common.error.CommonErrorCode;
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.error.exception.BusinessException;
 import com.ecsite.common.model.base.DomainEvents;
-import com.ecsite.common.model.base.RestoreGuard;
+import com.ecsite.common.model.id.MemberId;
+import com.ecsite.common.model.id.OperatorId;
+import com.ecsite.common.model.id.OrderId;
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.common.model.value.Operator;
 import com.ecsite.common.persistence.AdvisoryLockSpace;
 import com.ecsite.common.persistence.AdvisoryLocks;
+import com.ecsite.jooq.ordering.tables.records.SalesOrderLineRecord;
 import com.ecsite.jooq.ordering.tables.records.SalesOrderRecord;
+import com.ecsite.jooq.ordering.tables.records.SalesOrderTaxRecord;
+import com.ecsite.module.order.domain.checkout.CheckoutId;
 import com.ecsite.module.order.domain.order.Order;
 import com.ecsite.module.order.domain.order.OrderStatus;
 import com.ecsite.module.order.domain.order.port.OrderRepository;
@@ -26,7 +33,10 @@ import com.ecsite.module.order.domain.quote.AxisValue;
 import com.ecsite.module.order.domain.quote.TaxAmount;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
+import org.jooq.Field;
 import org.jooq.JSONB;
+import org.jooq.Records;
+import org.jooq.Result;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Repository;
@@ -42,6 +52,8 @@ import java.util.UUID;
 import static com.ecsite.jooq.ordering.Tables.SALES_ORDER;
 import static com.ecsite.jooq.ordering.Tables.SALES_ORDER_LINE;
 import static com.ecsite.jooq.ordering.Tables.SALES_ORDER_TAX;
+import static org.jooq.impl.DSL.multiset;
+import static org.jooq.impl.DSL.selectFrom;
 
 /**
  * 注文のリポジトリ
@@ -55,7 +67,7 @@ class JooqOrderRepository implements OrderRepository {
     /**
      * 集約の名前
      *
-     * <p>戻すときの失敗のメッセージに書く。
+     * <p>復元に失敗したときのメッセージに書く。
      */
     private static final String AGGREGATE_NAME = "order";
 
@@ -85,6 +97,26 @@ class JooqOrderRepository implements OrderRepository {
      */
     private final Clock clock;
 
+// ============================== 取得列と変換 ==============================
+
+    /**
+     * 注文の行と一緒に読む、明細の行（行番号の順）
+     */
+    private static final Field<Result<SalesOrderLineRecord>> LINES_OF_ORDER = multiset(
+            selectFrom(SALES_ORDER_LINE)
+                    .where(SALES_ORDER_LINE.ORDER_ID.eq(SALES_ORDER.ID))
+                    .orderBy(SALES_ORDER_LINE.LINE_NO));
+
+    /**
+     * 注文の行と一緒に読む、税率ごとの消費税額の行（税率の高い順）
+     */
+    private static final Field<Result<SalesOrderTaxRecord>> TAXES_OF_ORDER = multiset(
+            selectFrom(SALES_ORDER_TAX)
+                    .where(SALES_ORDER_TAX.ORDER_ID.eq(SALES_ORDER.ID))
+                    .orderBy(SALES_ORDER_TAX.RATE_PERCENT.desc()));
+
+// ============================== 保存処理 ==============================
+
     /**
      * 注文を保存する。
      *
@@ -99,14 +131,16 @@ class JooqOrderRepository implements OrderRepository {
         var now = clock.instant();
         var record = dsl.newRecord(SALES_ORDER);
         writeState(record, snapshot);
-        record.setId(snapshot.id());
+        record.setId(snapshot.id().value());
         record.setOrderNumber(snapshot.orderNumber().value());
-        record.setCheckoutId(snapshot.checkoutId());
-        record.setMemberId(snapshot.memberId());
+        record.setCheckoutId(snapshot.checkoutId().value());
+        record.setMemberId(snapshot.memberId().value());
         record.setOrderedAt(snapshot.orderedAt());
         record.setItemsTotal(snapshot.amounts().itemsTotal().yen());
         record.setShippingFee(snapshot.amounts().shippingFee().yen());
         record.setTotalAmount(snapshot.amounts().total().yen());
+        var shippingTax = snapshot.shippingTax();
+        record.setShippingTax(shippingTax == null ? null : shippingTax.yen());
         record.setEmail(snapshot.email());
 
         var address = snapshot.shippingAddress();
@@ -158,7 +192,7 @@ class JooqOrderRepository implements OrderRepository {
         record.setVersion(snapshot.version() + 1);
         record.setUpdatedAt(clock.instant());
         int updated = dsl.update(SALES_ORDER).set(record)
-                .where(SALES_ORDER.ID.eq(snapshot.id()))
+                .where(SALES_ORDER.ID.eq(snapshot.id().value()))
                 .and(SALES_ORDER.VERSION.eq(snapshot.version()))
                 .execute();
         if (updated == 0) {
@@ -167,6 +201,8 @@ class JooqOrderRepository implements OrderRepository {
         DomainEvents.publish(eventPublisher, order);
     }
 
+// ============================== 検索処理 ==============================
+
     /**
      * 注文を行ロックして取得する。
      *
@@ -174,9 +210,9 @@ class JooqOrderRepository implements OrderRepository {
      * @return 注文
      */
     @Override
-    public Optional<Order> lockById(UUID id) {
+    public Optional<Order> lockById(OrderId id) {
         return dsl.selectFrom(SALES_ORDER)
-                .where(SALES_ORDER.ID.eq(id))
+                .where(SALES_ORDER.ID.eq(id.value()))
                 .forUpdate()
                 .fetchOptional()
                 .map(this::restore);
@@ -189,9 +225,9 @@ class JooqOrderRepository implements OrderRepository {
      * @return 注文
      */
     @Override
-    public Optional<Order> findById(UUID id) {
+    public Optional<Order> findById(OrderId id) {
         return dsl.selectFrom(SALES_ORDER)
-                .where(SALES_ORDER.ID.eq(id))
+                .where(SALES_ORDER.ID.eq(id.value()))
                 .fetchOptional()
                 .map(this::restore);
     }
@@ -203,11 +239,12 @@ class JooqOrderRepository implements OrderRepository {
      * @return 注文 ID
      */
     @Override
-    public Optional<UUID> findIdByCheckoutId(UUID checkoutId) {
+    public Optional<OrderId> findIdByCheckoutId(CheckoutId checkoutId) {
         return dsl.select(SALES_ORDER.ID)
                 .from(SALES_ORDER)
-                .where(SALES_ORDER.CHECKOUT_ID.eq(checkoutId))
-                .fetchOptional(SALES_ORDER.ID);
+                .where(SALES_ORDER.CHECKOUT_ID.eq(checkoutId.value()))
+                .fetchOptional(SALES_ORDER.ID)
+                .map(OrderId::new);
     }
 
     /**
@@ -217,12 +254,25 @@ class JooqOrderRepository implements OrderRepository {
      * @return 注文 ID
      */
     @Override
-    public List<UUID> findPendingIdsByMemberId(UUID memberId) {
+    public List<OrderId> findPendingIdsByMemberId(MemberId memberId) {
         return dsl.select(SALES_ORDER.ID)
                 .from(SALES_ORDER)
-                .where(SALES_ORDER.MEMBER_ID.eq(memberId), SALES_ORDER.STATUS.eq(OrderStatus.PENDING_PAYMENT.name()))
+                .where(SALES_ORDER.MEMBER_ID.eq(memberId.value()), SALES_ORDER.STATUS.eq(OrderStatus.PENDING_PAYMENT.name()))
                 .orderBy(SALES_ORDER.ORDERED_AT.desc(), SALES_ORDER.ID)
-                .fetch(SALES_ORDER.ID);
+                .fetch(SALES_ORDER.ID).stream().map(OrderId::new).toList();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<Order> findPendingByMemberId(MemberId memberId) {
+        // 注文ごとに SQL を実行しないように、明細と税額の行も一緒に読む
+        return dsl.select(SALES_ORDER, LINES_OF_ORDER, TAXES_OF_ORDER)
+                .from(SALES_ORDER)
+                .where(SALES_ORDER.MEMBER_ID.eq(memberId.value()), SALES_ORDER.STATUS.eq(OrderStatus.PENDING_PAYMENT.name()))
+                .orderBy(SALES_ORDER.ORDERED_AT.desc(), SALES_ORDER.ID)
+                .fetch(Records.mapping(this::restoreWith));
     }
 
     /**
@@ -231,9 +281,9 @@ class JooqOrderRepository implements OrderRepository {
      * @param memberId 会員 ID
      */
     @Override
-    public void lockForMember(UUID memberId) {
+    public void lockForMember(MemberId memberId) {
         // 複数の支払待ちの注文を認めるので一意索引では防げない。トランザクションの終わりで解放される、会員 ID の advisory lock を使う
-        AdvisoryLocks.lock(dsl, AdvisoryLockSpace.ORDER, memberId);
+        AdvisoryLocks.lock(dsl, AdvisoryLockSpace.ORDER, memberId.value());
     }
 
     /**
@@ -269,7 +319,7 @@ class JooqOrderRepository implements OrderRepository {
         record.setCancellationRequestResult(request == null ? null : request.result().name());
         record.setCancellationDecidedAt(request == null ? null : request.decidedAt());
         var decidedBy = request == null ? null : request.decidedBy();
-        record.setCancellationDecidedById(decidedBy == null ? null : decidedBy.id());
+        record.setCancellationDecidedById(decidedBy == null ? null : decidedBy.id().value());
         record.setCancellationDecidedByName(decidedBy == null ? null : decidedBy.name());
     }
 
@@ -284,7 +334,7 @@ class JooqOrderRepository implements OrderRepository {
         record.setCancellationReason(cancellation == null ? null : cancellation.reason());
         record.setCancellationRestocked(cancellation == null ? null : cancellation.restocked());
         var cancelledBy = cancellation == null ? null : cancellation.cancelledBy();
-        record.setCancelledById(cancelledBy == null ? null : cancelledBy.id());
+        record.setCancelledById(cancelledBy == null ? null : cancelledBy.id().value());
         record.setCancelledByName(cancelledBy == null ? null : cancelledBy.name());
     }
 
@@ -298,7 +348,7 @@ class JooqOrderRepository implements OrderRepository {
                 SALES_ORDER_LINE.RATE_PERCENT, SALES_ORDER_LINE.UNIT_PRICE_INCL_TAX, SALES_ORDER_LINE.QUANTITY,
                 SALES_ORDER_LINE.SUBTOTAL);
         for (var line : snapshot.lines()) {
-            lines = lines.values(snapshot.id(), (short) line.lineNo(), line.variantId(),
+            lines = lines.values(snapshot.id().value(), (short) line.lineNo(), line.variantId().value(),
                     line.productCode(), line.variantCode(), line.productName(),
                     JSONB.valueOf(jsonMapper.writeValueAsString(line.axisValues())), line.unitPriceExclTax().yen(),
                     line.ratePercent(), line.unitPriceInclTax().yen(), line.quantity(), line.subtotal().yen());
@@ -310,7 +360,7 @@ class JooqOrderRepository implements OrderRepository {
             var insert = dsl.insertInto(SALES_ORDER_TAX, SALES_ORDER_TAX.ORDER_ID, SALES_ORDER_TAX.RATE_PERCENT,
                     SALES_ORDER_TAX.TAXABLE_AMOUNT, SALES_ORDER_TAX.TAX_AMOUNT);
             for (var tax : taxes) {
-                insert = insert.values(snapshot.id(), tax.ratePercent(), tax.taxableAmount().yen(),
+                insert = insert.values(snapshot.id().value(), tax.ratePercent(), tax.taxableAmount().yen(),
                         tax.taxAmount().yen());
             }
             insert.execute();
@@ -321,64 +371,88 @@ class JooqOrderRepository implements OrderRepository {
      * 注文のレコードと、その明細・税率ごとの消費税額から、注文を再構築する。
      */
     private Order restore(SalesOrderRecord record) {
-        // 例外のメッセージに DB の値が入る変換だけを、集約を戻す共通の補助で包む（金額の検証のエラーは値を持たず、今の応答のまま）
-        var lines = restoreLines(record.getId());
-        var amounts = restoreAmounts(record);
-        var area = new AddressArea(record.getPrefectureCode(), record.getPrefectureName(), record.getMunicipalityCode(),
-                record.getMunicipalityName());
-        var address = new ShippingAddress(record.getRecipientName(), record.getPostalCode(), area, record.getAddress(),
-                record.getPhone());
-        return Order.restore(new Order.Snapshot(
-                record.getId(),
-                RestoreGuard.restore(AGGREGATE_NAME, () -> OrderNumber.of(record.getOrderNumber())),
-                record.getCheckoutId(),
-                record.getMemberId(),
-                record.getOrderedAt(),
-                RestoreGuard.restore(AGGREGATE_NAME, () -> OrderStatus.valueOf(record.getStatus())),
-                lines,
-                amounts,
-                record.getEmail(),
-                address,
-                restoreBuyer(record),
-                restoreRequest(record),
-                restoreCancellation(record),
-                record.getVersion()));
-    }
-
-    /**
-     * 注文の明細を、行番号の順に読む。
-     */
-    private List<OrderLine> restoreLines(UUID orderId) {
-        return dsl.selectFrom(SALES_ORDER_LINE)
-                .where(SALES_ORDER_LINE.ORDER_ID.eq(orderId))
+        // 明細と税額の行は先に読む（DB の失敗を復元のエラーにしないため）
+        var lineRecords = dsl.selectFrom(SALES_ORDER_LINE)
+                .where(SALES_ORDER_LINE.ORDER_ID.eq(record.getId()))
                 .orderBy(SALES_ORDER_LINE.LINE_NO)
-                .fetch(line -> new OrderLine(
-                        line.getLineNo(),
-                        line.getVariantId(),
-                        line.getProductCode(),
-                        line.getVariantCode(),
-                        line.getProductName(),
-                        RestoreGuard.restore(AGGREGATE_NAME, () -> jsonMapper.readValue(line.getAxisValues().data(), AXIS_VALUES)),
-                        Money.of(line.getUnitPriceExclTax()),
-                        normalize(line.getRatePercent()),
-                        Money.of(line.getUnitPriceInclTax()),
-                        line.getQuantity(),
-                        Money.of(line.getSubtotal())));
-    }
-
-    /**
-     * 注文の金額を読む。
-     *
-     * <p>税率ごとの消費税額は別の表から、税率の高い順（の表示の順）に読む。
-     */
-    private Amounts restoreAmounts(SalesOrderRecord record) {
-        var taxes = dsl.selectFrom(SALES_ORDER_TAX)
+                .fetch();
+        var taxRecords = dsl.selectFrom(SALES_ORDER_TAX)
                 .where(SALES_ORDER_TAX.ORDER_ID.eq(record.getId()))
                 .orderBy(SALES_ORDER_TAX.RATE_PERCENT.desc())
-                .fetch(tax -> new TaxAmount(normalize(tax.getRatePercent()), Money.of(tax.getTaxableAmount()),
-                        Money.of(tax.getTaxAmount())));
+                .fetch();
+        return restoreWith(record, lineRecords, taxRecords);
+    }
+
+    /**
+     * 読み終えた注文・明細・税率ごとの消費税額の行から、注文を再構築する。
+     */
+    private Order restoreWith(SalesOrderRecord record, Result<SalesOrderLineRecord> lineRecords,
+                              Result<SalesOrderTaxRecord> taxRecords) {
+        // 集約の全体を、集約を戻す共通の補助の中で作る（不変条件の違反と、例外のメッセージに DB の値が入る変換を、復元の失敗にする）
+        return RestoreGuard.restore(AGGREGATE_NAME, () -> {
+            var area = new AddressArea(record.getPrefectureCode(), record.getPrefectureName(), record.getMunicipalityCode(),
+                    record.getMunicipalityName());
+            var address = new ShippingAddress(record.getRecipientName(), record.getPostalCode(), area, record.getAddress(),
+                    record.getPhone());
+            return Order.restore(new Order.Snapshot(
+                    new OrderId(record.getId()),
+                    OrderNumber.of(record.getOrderNumber()),
+                    new CheckoutId(record.getCheckoutId()),
+                    new MemberId(record.getMemberId()),
+                    record.getOrderedAt(),
+                    OrderStatus.valueOf(record.getStatus()),
+                    lineRecords.map(this::restoreLine),
+                    restoreAmounts(record, taxRecords),
+                    restoreShippingTax(record),
+                    record.getEmail(),
+                    address,
+                    restoreBuyer(record),
+                    restoreRequest(record),
+                    restoreCancellation(record),
+                    record.getVersion()));
+        });
+    }
+
+    /**
+     * 注文の明細を戻す。
+     */
+    private OrderLine restoreLine(SalesOrderLineRecord line) {
+        return new OrderLine(
+                line.getLineNo(),
+                new VariantId(line.getVariantId()),
+                line.getProductCode(),
+                line.getVariantCode(),
+                line.getProductName(),
+                jsonMapper.readValue(line.getAxisValues().data(), AXIS_VALUES),
+                Money.of(line.getUnitPriceExclTax()),
+                normalize(line.getRatePercent()),
+                Money.of(line.getUnitPriceInclTax()),
+                line.getQuantity(),
+                Money.of(line.getSubtotal()));
+    }
+
+    /**
+     * 注文の金額を戻す。
+     *
+     * <p>税率ごとの消費税額は、税率の高い順（の表示の順）に読んだ行から作る。
+     */
+    private static Amounts restoreAmounts(SalesOrderRecord record, List<SalesOrderTaxRecord> taxRecords) {
+        var taxes = taxRecords.stream()
+                .map(tax -> new TaxAmount(normalize(tax.getRatePercent()), Money.of(tax.getTaxableAmount()),
+                        Money.of(tax.getTaxAmount())))
+                .toList();
         return new Amounts(Money.of(record.getItemsTotal()), Money.of(record.getShippingFee()),
                 Money.of(record.getTotalAmount()), taxes);
+    }
+
+    /**
+     * 送料の消費税を読む。
+     *
+     * <p>送料の消費税を保存する前に成立した注文は null。
+     */
+    private static @Nullable Money restoreShippingTax(SalesOrderRecord record) {
+        var shippingTax = record.getShippingTax();
+        return shippingTax == null ? null : Money.of(shippingTax);
     }
 
     /**
@@ -388,8 +462,7 @@ class JooqOrderRepository implements OrderRepository {
      */
     private static BuyerProfile restoreBuyer(SalesOrderRecord record) {
         var age = record.getBuyerAge() == null ? null : record.getBuyerAge().intValue();
-        var gender = record.getBuyerGender() == null ? null
-                : RestoreGuard.restore(AGGREGATE_NAME, () -> Gender.valueOf(record.getBuyerGender()));
+        var gender = record.getBuyerGender() == null ? null : Gender.valueOf(record.getBuyerGender());
         return new BuyerProfile(age, gender);
     }
 
@@ -405,7 +478,7 @@ class JooqOrderRepository implements OrderRepository {
         return new CancellationRequest(
                 record.getCancellationRequestedAt(),
                 record.getCancellationRequestReason(),
-                RestoreGuard.restore(AGGREGATE_NAME, () -> CancellationRequest.Result.valueOf(record.getCancellationRequestResult())),
+                CancellationRequest.Result.valueOf(record.getCancellationRequestResult()),
                 record.getCancellationDecidedAt(),
                 operatorOf(record.getCancellationDecidedById(), record.getCancellationDecidedByName()));
     }
@@ -421,7 +494,7 @@ class JooqOrderRepository implements OrderRepository {
         }
         return new Cancellation(
                 record.getCancelledAt(),
-                RestoreGuard.restore(AGGREGATE_NAME, () -> CancellationKind.valueOf(record.getCancellationKind())),
+                CancellationKind.valueOf(record.getCancellationKind()),
                 record.getCancellationReason(),
                 operatorOf(record.getCancelledById(), record.getCancelledByName()),
                 record.getCancellationRestocked());
@@ -441,6 +514,6 @@ class JooqOrderRepository implements OrderRepository {
      * <p>記録を始める前の行は空なので null。
      */
     private static @Nullable Operator operatorOf(@Nullable UUID id, String name) {
-        return id == null ? null : new Operator(id, name);
+        return id == null ? null : new Operator(new OperatorId(id), name);
     }
 }

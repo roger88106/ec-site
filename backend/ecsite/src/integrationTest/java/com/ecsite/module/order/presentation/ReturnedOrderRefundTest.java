@@ -3,8 +3,8 @@ package com.ecsite.module.order.presentation;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.module.inventory.domain.stock.port.StockItemRepository;
 import com.ecsite.module.order.event.OrderStatusChanged;
-import com.ecsite.module.payment.application.PaymentRequests;
 import com.ecsite.module.payment.infrastructure.mock.TestPaymentGateway;
+import com.ecsite.module.payment.support.PaymentRequests;
 import com.ecsite.module.shipping.domain.Carrier;
 import com.ecsite.module.shipping.infrastructure.mock.MockCarrier;
 import com.ecsite.support.MutableClock;
@@ -133,12 +133,9 @@ class ReturnedOrderRefundTest {
         // コミットするので、他のテストとカートを共有しないよう、テストごとの会員で注文する
         email = "returned-" + UUID.randomUUID() + "@example.com";
         var owner = TestTokens.member().subject(UUID.randomUUID()).email(email);
-        orderId = new OrderTestData(mockMvc, gateway, applicationContext, owner.bearer()).placeOrder(variantId, ORDERED);
-        // コミットするので、支払うとリスナーが非同期で注文を受け付け直す。終わる前に出荷やキャンセルをすると、
-        // 楽観ロックで衝突することがある
-        asyncEvents.awaitHandled(OrderTestData.paymentAuthorized(orderId));
+        orderId = new OrderTestData(mockMvc, gateway, applicationContext, owner.bearer()).acceptedOrder(variantId, ORDERED);
         var trackingNumber = ShippingTestData.trackingNumber();
-        var shipping = new ShippingTestData(mockMvc, mockCarrier);
+        var shipping = new ShippingTestData(mockMvc, mockCarrier, applicationContext);
         shipping.ship(orderId, Carrier.YAMATO, trackingNumber);
         shipping.notifyStatus(Carrier.YAMATO, trackingNumber, "返品");
     }
@@ -184,7 +181,7 @@ class ReturnedOrderRefundTest {
         // 操作：キャンセルし、キャンセルのイベントのリスナーと返金が終わるのを待つ
         cancel();
         asyncEvents.awaitPublishedThenHandled(event -> event instanceof OrderStatusChanged changed
-                && changed.orderId().equals(orderId) && changed.to() == OrderStatusChanged.Status.CANCELLED);
+                && changed.orderId().value().equals(orderId) && changed.to() == OrderStatusChanged.Status.CANCELLED);
         await().atMost(TIMEOUT).until(() -> paymentStatus().equals("REFUNDED"));
 
         // 確認：キャンセルのリスナーが終わった後も、この注文の連絡先へのメールは出荷通知の 1 通のまま

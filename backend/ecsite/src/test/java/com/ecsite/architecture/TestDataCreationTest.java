@@ -37,6 +37,7 @@ class TestDataCreationTest {
     private static final Map<Rule, Set<String>> ALLOWED = Map.of(
             Rule.STOCK, Set.of(
                     "com.ecsite.support.data.InventoryTestData",
+                    "com.ecsite.module.inventory.application.handler.CatalogEventHandlerTest",
                     "com.ecsite.module.inventory.infrastructure.persistence.JooqStockItemRepositoryTest"),
             Rule.PAYMENT, Set.of(
                     "com.ecsite.support.data.PaymentTestData",
@@ -77,8 +78,7 @@ class TestDataCreationTest {
      */
     private static List<String> violations(JavaClasses classes) {
         return classes.stream()
-                .flatMap(javaClass -> Stream.concat(
-                        javaClass.getMethodCallsFromSelf().stream(), javaClass.getMethodReferencesFromSelf().stream()))
+                .flatMap(MethodAccesses::fromSelf)
                 .flatMap(access -> Stream.of(Rule.values())
                         .filter(rule -> rule.matches(access))
                         .filter(rule -> !ALLOWED.get(rule).contains(ProductionClasses.outermostName(access.getOriginOwner())))

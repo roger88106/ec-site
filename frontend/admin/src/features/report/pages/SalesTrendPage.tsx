@@ -1,4 +1,4 @@
-import { formatYen } from '@ec-site/shared/lib/format'
+import { formatNumber, formatYen } from '@ec-site/shared/lib/format'
 import { keepPreviousData } from '@tanstack/react-query'
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts'
 import { useTranslations } from 'use-intl'
@@ -98,7 +98,7 @@ function SalesTrendResult({ condition, report }: { condition: ReportCondition; r
             <TableRow key={row.start}>
               <TableCell>{row.label}</TableCell>
               <TableCell className="text-right tabular-nums">{formatYen(row.amount)}</TableCell>
-              <TableCell className="text-right tabular-nums">{row.quantity}</TableCell>
+              <TableCell className="text-right tabular-nums">{formatNumber(row.quantity)}</TableCell>
             </TableRow>
           ))}
         </TableBody>

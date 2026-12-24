@@ -34,17 +34,48 @@ public final class LockWaits {
     }
 
     /**
+     * このトランザクションのロックを、別のセッションが、直接または他の待ちを通して、指定の数だけ待ち始めるまで待つ
+     *
+     * <p>別のテストのセッションの待ちは数えない。同じ会員のロックを取る処理が、先に在庫の行を待つ処理の後ろに並ぶ場合も数えられる。
+     *
+     * @param dsl      このトランザクションの接続で動く DSLContext
+     * @param sessions 待つセッションの数
+     */
+    public static void awaitBlockedByThisTransaction(DSLContext dsl, int sessions) {
+        var pid = dsl.fetchValue("select pg_backend_pid()");
+        await().atMost(AsyncEvents.TIMEOUT).until(() -> dsl.fetchValue("""
+                select count(distinct l.pid) from pg_locks l
+                where not l.granted and (? = any(pg_blocking_pids(l.pid))
+                    or exists (select 1 from pg_locks m
+                               where not m.granted and ? = any(pg_blocking_pids(m.pid)) and m.pid = any(pg_blocking_pids(l.pid))))""",
+                pid, pid) instanceof Number waiting && waiting.intValue() >= sessions);
+    }
+
+    /**
      * 会員のアドバイザリロック（JooqOrderRepository.lockForMember と同じキー）を、未取得のまま待つセッションが現れるまで待つ
      *
      * @param dsl      DSLContext
      * @param memberId 会員 ID
      */
     public static void awaitMemberLockWaiter(DSLContext dsl, UUID memberId) {
+        awaitAdvisoryLockWaiter(dsl, AdvisoryLockSpace.ORDER, memberId);
+    }
+
+    /**
+     * 用途と ID のアドバイザリロック（{@link AdvisoryLocks#lock} と同じキー）を、未取得のまま待つセッションが現れるまで待つ
+     *
+     * <p>用途か ID が違うロックを待つセッションは数えない。
+     *
+     * @param dsl   DSLContext
+     * @param space 用途
+     * @param id    ID
+     */
+    public static void awaitAdvisoryLockWaiter(DSLContext dsl, AdvisoryLockSpace space, UUID id) {
         // 2 つの int のキーは、classid と objid に符号なしで入る（objsubid は 2）
-        var space = Integer.toUnsignedLong(AdvisoryLockSpace.ORDER.key());
-        var hash = Integer.toUnsignedLong(AdvisoryLocks.hash(memberId));
+        var classId = Integer.toUnsignedLong(space.key());
+        var objectId = Integer.toUnsignedLong(AdvisoryLocks.hash(id));
         await().atMost(AsyncEvents.TIMEOUT).until(() -> dsl.fetchExists(dsl.selectOne().from("pg_locks")
                 .where("locktype = 'advisory' and not granted and objsubid = 2 and classid::bigint = ? and objid::bigint = ?",
-                        space, hash)));
+                        classId, objectId)));
     }
 }

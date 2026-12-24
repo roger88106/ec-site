@@ -38,7 +38,7 @@ class TraceIdResolver {
                 .map(Span::context)
                 .map(TraceContext::traceId)
                 .filter(traceId -> !traceId.isBlank())
-                .orElseGet(TraceIdResolver::newTraceId);
+                .orElseGet(this::newTraceId);
     }
 
     /**
@@ -48,7 +48,7 @@ class TraceIdResolver {
      *
      * @return トレース ID
      */
-    private static String newTraceId() {
+    private String newTraceId() {
         return UUID.randomUUID().toString().replace("-", "");
     }
 }

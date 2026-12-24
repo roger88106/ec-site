@@ -91,7 +91,7 @@ public enum ProductErrorCode implements ErrorCodeProvider {
      */
     PRODUCT_DISCONTINUED(ErrorType.BUSINESS_RULE_ERROR),
     /**
-     * C 側に表示されたことのある商品・バリアントを削除しようとした
+     * 店舗に表示されたことのある商品・バリアントを削除しようとした
      */
     PRODUCT_ALREADY_SHOWN(ErrorType.BUSINESS_RULE_ERROR),
     ;

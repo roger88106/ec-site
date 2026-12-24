@@ -1,5 +1,7 @@
 package com.ecsite.module.catalog.domain.product;
 
+import com.ecsite.common.model.id.TaxCategoryId;
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.catalog.domain.ProductErrorCode;
 import com.ecsite.module.catalog.domain.product.vo.PriceExclTax;
 import com.ecsite.module.catalog.domain.product.vo.ProductActions;
@@ -17,6 +19,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.ecsite.module.catalog.support.ProductTestIds.newProductId;
+import static com.ecsite.module.catalog.support.ProductTestIds.newVariantId;
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -42,7 +46,7 @@ class ProductActionsTest {
      *
      * <p>税モジュールの ID なので、存在しなくてよい。
      */
-    private static final UUID TAX_CATEGORY_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final TaxCategoryId TAX_CATEGORY_ID = new TaxCategoryId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
 
     /**
      * 商品の生成
@@ -62,7 +66,7 @@ class ProductActionsTest {
             var product = productWithVariant();
 
             // 操作と確認：公開・非公開・販売終了の順に、できる・できない・できる
-            assertThat(product.actions(NOW))
+            assertThat(actionsOf(product, NOW))
                     .extracting(ProductActions::publish, ProductActions::unpublish, ProductActions::discontinue)
                     .containsExactly(true, false, true);
         }
@@ -75,7 +79,7 @@ class ProductActionsTest {
             product.publish(NOW);
 
             // 操作と確認：公開・非公開・販売終了の順に、できない・できる・できる
-            assertThat(product.actions(NOW))
+            assertThat(actionsOf(product, NOW))
                     .extracting(ProductActions::publish, ProductActions::unpublish, ProductActions::discontinue)
                     .containsExactly(false, true, true);
         }
@@ -89,7 +93,7 @@ class ProductActionsTest {
             product.discontinue(NOW);
 
             // 操作と確認：どれもできない
-            assertThat(product.actions(NOW))
+            assertThat(actionsOf(product, NOW))
                     .extracting(ProductActions::publish, ProductActions::unpublish, ProductActions::discontinue)
                     .containsExactly(false, false, false);
         }
@@ -106,8 +110,8 @@ class ProductActionsTest {
             var product = productWithVariant();
 
             // 確認：商品とバリアントの削除のフラグが立つ
-            assertThat(product.actions(NOW).delete()).isTrue();
-            assertThat(product.actions(NOW).deleteVariants()).isTrue();
+            assertThat(actionsOf(product, NOW).delete()).isTrue();
+            assertThat(actionsOf(product, NOW).deleteVariants()).isTrue();
 
             // 操作と確認：集約も商品の削除を受け付ける
             assertThatCode(() -> product.delete(NOW)).doesNotThrowAnyException();
@@ -122,8 +126,8 @@ class ProductActionsTest {
             product.publish(NOW);
 
             // 確認：商品とバリアントの削除のフラグが立つ
-            assertThat(product.actions(NOW).delete()).isTrue();
-            assertThat(product.actions(NOW).deleteVariants()).isTrue();
+            assertThat(actionsOf(product, NOW).delete()).isTrue();
+            assertThat(actionsOf(product, NOW).deleteVariants()).isTrue();
 
             // 操作と確認：集約も商品の削除を受け付ける
             assertThatCode(() -> product.delete(NOW)).doesNotThrowAnyException();
@@ -146,17 +150,17 @@ class ProductActionsTest {
             var product = shownAtNow();
 
             // 操作と確認：1 秒前の時点では、削除のフラグが立つ
-            assertThat(product.actions(NOW.minusSeconds(1)).delete()).isTrue();
+            assertThat(actionsOf(product, NOW.minusSeconds(1)).delete()).isTrue();
         }
 
         @Test
-        @DisplayName("AC-269 C 側に表示されたことのある商品は、削除できない理由に「表示済み」を返す")
+        @DisplayName("AC-269 店舗に表示されたことのある商品は、削除できない理由に「表示済み」を返す")
         void returnsBlockedReasonWhenShown() {
             // 準備：公開開始日時が今で、今公開した商品
             var product = shownAtNow();
 
             // 操作と確認：理由が「表示済み」
-            assertThat(product.actions(NOW).deleteBlockedReason()).isEqualTo(DeleteBlockedReason.ALREADY_SHOWN);
+            assertThat(actionsOf(product, NOW).deleteBlockedReason()).isEqualTo(DeleteBlockedReason.ALREADY_SHOWN);
         }
 
         @Test
@@ -166,7 +170,7 @@ class ProductActionsTest {
             var product = productWithVariant();
 
             // 操作と確認：理由がない
-            assertThat(product.actions(NOW).deleteBlockedReason()).isNull();
+            assertThat(actionsOf(product, NOW).deleteBlockedReason()).isNull();
         }
     }
 
@@ -181,7 +185,7 @@ class ProductActionsTest {
             var product = productWithAxes("色");
 
             // 操作と確認：追加のフラグが立つ
-            assertThat(product.actions(NOW).addVariant()).isTrue();
+            assertThat(actionsOf(product, NOW).addVariant()).isTrue();
         }
 
         @Test
@@ -189,10 +193,10 @@ class ProductActionsTest {
         void withAxesAndVariant() {
             // 準備：軸が色で、バリアントを 1 つ持つ商品
             var product = productWithAxes("色");
-            product.addVariant(VariantCode.of("ABC-001-BK"), List.of("黒"), NOW);
+            product.addVariant(newVariantId(), VariantCode.of("ABC-001-BK"), List.of("黒"), NOW);
 
             // 操作と確認：追加のフラグが立つ
-            assertThat(product.actions(NOW).addVariant()).isTrue();
+            assertThat(actionsOf(product, NOW).addVariant()).isTrue();
         }
 
         @Test
@@ -202,7 +206,7 @@ class ProductActionsTest {
             var product = productWithAxes();
 
             // 操作と確認：追加のフラグが立つ
-            assertThat(product.actions(NOW).addVariant()).isTrue();
+            assertThat(actionsOf(product, NOW).addVariant()).isTrue();
         }
 
         @Test
@@ -210,18 +214,31 @@ class ProductActionsTest {
         void withoutAxesAndVariant() {
             // 準備：軸がなく、バリアントを 1 つ持つ商品
             var product = productWithAxes();
-            product.addVariant(VariantCode.of("ABC-001"), List.of(), NOW);
+            product.addVariant(newVariantId(), VariantCode.of("ABC-001"), List.of(), NOW);
 
             // 確認：追加のフラグが立たない
-            assertThat(product.actions(NOW).addVariant()).isFalse();
+            assertThat(actionsOf(product, NOW).addVariant()).isFalse();
 
             // 操作と確認：集約も、業務のエラー SINGLE_VARIANT_ONLY で追加を拒む
-            assertBusinessError(() -> product.addVariant(VariantCode.of("ABC-002"), List.of(), NOW),
+            assertBusinessError(() -> product.addVariant(newVariantId(), VariantCode.of("ABC-002"), List.of(), NOW),
                     ProductErrorCode.SINGLE_VARIANT_ONLY);
         }
     }
 
     // ============================== 確認の補助 ==============================
+
+    /**
+     * 商品の保存されている値から、できる操作を求める。
+     *
+     * @param product 商品
+     * @param now     現在時刻
+     * @return できる操作
+     */
+    private static ProductActions actionsOf(Product product, Instant now) {
+        var snapshot = product.toSnapshot();
+        return Product.actionsOf(snapshot.status(), snapshot.firstShownAt(), snapshot.axes().size(),
+                snapshot.variants().size(), now);
+    }
 
     /**
      * 商品とバリアントを削除できないことを、フラグと集約の両方で確認する。
@@ -237,9 +254,9 @@ class ProductActionsTest {
      * @param product   確認する商品
      * @param variantId 商品のバリアントの ID（集約が振るので、定数にできない）
      */
-    private static void assertNotDeletable(Product product, UUID variantId) {
-        assertThat(product.actions(NOW).delete()).isFalse();
-        assertThat(product.actions(NOW).deleteVariants()).isFalse();
+    private static void assertNotDeletable(Product product, VariantId variantId) {
+        assertThat(actionsOf(product, NOW).delete()).isFalse();
+        assertThat(actionsOf(product, NOW).deleteVariants()).isFalse();
         assertBusinessError(() -> product.delete(NOW), ProductErrorCode.PRODUCT_ALREADY_SHOWN);
         assertBusinessError(() -> product.deleteVariant(variantId, NOW), ProductErrorCode.PRODUCT_ALREADY_SHOWN);
     }
@@ -253,7 +270,7 @@ class ProductActionsTest {
      * @return 非公開の商品（バリアントなし）
      */
     private Product productWithAxes(String... axes) {
-        return factory.create(ProductCode.of("ABC-001"), "T シャツ", "", TAX_CATEGORY_ID, PriceExclTax.of(1000),
+        return factory.create(newProductId(), ProductCode.of("ABC-001"), "T シャツ", "", TAX_CATEGORY_ID, PriceExclTax.of(1000),
                 Set.of(), List.of(axes));
     }
 
@@ -264,14 +281,14 @@ class ProductActionsTest {
      */
     private Product productWithVariant() {
         var product = productWithAxes();
-        product.addVariant(VariantCode.of("ABC-001"), List.of(), NOW.minus(Duration.ofDays(1)));
+        product.addVariant(newVariantId(), VariantCode.of("ABC-001"), List.of(), NOW.minus(Duration.ofDays(1)));
         return product;
     }
 
     /**
      * 公開開始日時を今にして、今公開した商品を作る。
      *
-     * <p>初回表示日時が今になるので、今の時点で C 側に表示されたことになる。
+     * <p>初回表示日時が今になるので、今の時点で店舗に表示されたことになる。
      *
      * @return 公開中の商品
      */

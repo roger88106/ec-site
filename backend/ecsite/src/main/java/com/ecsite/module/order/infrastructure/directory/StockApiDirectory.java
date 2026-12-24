@@ -1,7 +1,11 @@
 package com.ecsite.module.order.infrastructure.directory;
 
+import com.ecsite.common.model.id.OrderId;
+import com.ecsite.common.model.id.ReservationHolderId;
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.inventory.api.StockReservationApi;
 import com.ecsite.module.order.application.port.StockDirectory;
+import com.ecsite.module.order.domain.checkout.CheckoutId;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -10,12 +14,11 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * 在庫の腐敗防止層
  *
- * <p>在庫モジュールの API を呼ぶ。
+ * <p>在庫モジュールの API を呼ぶ。引当の持ち主には、注文手続きの ID を、引当の持ち主の識別子に変換して渡す。
  */
 @Component
 @RequiredArgsConstructor
@@ -27,42 +30,55 @@ class StockApiDirectory implements StockDirectory {
     private final StockReservationApi stockReservationApi;
 
     /**
-     * バリアントの販売可能数を返す。
+     * {@inheritDoc}
      */
     @Override
-    public Map<UUID, Integer> sellableQuantities(Collection<UUID> variantIds, @Nullable UUID excludedHolderId) {
-        return stockReservationApi.sellableQuantities(variantIds, excludedHolderId);
+    public Map<VariantId, Integer> sellableQuantities(Collection<VariantId> variantIds, @Nullable CheckoutId excludedHolderId) {
+        var holderId = excludedHolderId == null ? null : toHolderId(excludedHolderId);
+        return stockReservationApi.sellableQuantities(variantIds, holderId);
     }
 
     /**
-     * 在庫を引き当てる。
+     * {@inheritDoc}
      */
     @Override
-    public Set<UUID> reserve(UUID holderId, Map<UUID, Integer> quantities, Instant expiresAt) {
-        return stockReservationApi.reserve(holderId, quantities, expiresAt);
+    public Set<VariantId> reserve(CheckoutId holderId, Map<VariantId, Integer> quantities, Instant expiresAt) {
+        return stockReservationApi.reserve(toHolderId(holderId), quantities, expiresAt);
     }
 
     /**
-     * 引当を解放する。
+     * {@inheritDoc}
      */
     @Override
-    public void release(UUID holderId) {
-        stockReservationApi.release(holderId);
+    public void release(Collection<CheckoutId> holderIds) {
+        stockReservationApi.release(holderIds.stream().map(StockApiDirectory::toHolderId).toList());
     }
 
     /**
-     * 引当を確定して出庫する。
+     * {@inheritDoc}
      */
     @Override
-    public Set<UUID> commit(UUID holderId, Map<UUID, Integer> quantities, UUID orderId, String orderNumber) {
-        return stockReservationApi.commit(holderId, quantities, orderId, orderNumber);
+    public Set<VariantId> commit(CheckoutId holderId, Map<VariantId, Integer> quantities, OrderId orderId, String orderNumber) {
+        return stockReservationApi.commit(toHolderId(holderId), quantities, orderId, orderNumber);
     }
 
     /**
-     * 出庫した在庫を戻す。
+     * {@inheritDoc}
      */
     @Override
-    public void restore(Map<UUID, Integer> quantities, UUID orderId, String orderNumber) {
+    public void restore(Map<VariantId, Integer> quantities, OrderId orderId, String orderNumber) {
         stockReservationApi.restore(quantities, orderId, orderNumber);
+    }
+
+// ============================== プライベートメソッド ==============================
+
+    /**
+     * 注文手続きの ID を、引当の持ち主の識別子に変換する。
+     *
+     * @param checkoutId 注文手続き ID
+     * @return 引当の持ち主の識別子（値は注文手続き ID と同じ）
+     */
+    private static ReservationHolderId toHolderId(CheckoutId checkoutId) {
+        return new ReservationHolderId(checkoutId.value());
     }
 }

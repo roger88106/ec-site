@@ -1,14 +1,18 @@
 package com.ecsite.module.catalog.application.model.view;
 
+import com.ecsite.common.model.id.CategoryId;
+import com.ecsite.common.model.id.ProductId;
+import com.ecsite.common.model.id.TaxCategoryId;
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.model.value.Money;
-import com.ecsite.module.catalog.domain.product.PublicationStatus;
 import com.ecsite.module.catalog.domain.product.vo.ProductActions;
+import com.ecsite.module.catalog.domain.product.vo.ProductImageId;
+import com.ecsite.module.catalog.domain.product.vo.PublicationStatus;
 import org.jspecify.annotations.Nullable;
 
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * 商品の詳細のビュー
@@ -30,30 +34,17 @@ import java.util.UUID;
  * @param publishEnd    公開終了日時
  * @param images        画像（表示順。先頭が代表画像）
  * @param variants      バリアント（表示順）
- * @param actions       できる操作。現在時刻で決める前は null
+ * @param actions       できる操作
  * @param version       バージョン
  * @param createdAt     登録日時
  * @param updatedAt     更新日時
  */
-public record ProductDetailView(UUID id, String productCode, String name, String description, UUID taxCategoryId,
-                                Money priceExclTax, @Nullable Money priceInclTax, List<UUID> categoryIds,
+public record ProductDetailView(ProductId id, String productCode, String name, String description, TaxCategoryId taxCategoryId,
+                                Money priceExclTax, @Nullable Money priceInclTax, List<CategoryId> categoryIds,
                                 List<String> axes, PublicationStatus status, @Nullable Instant firstShownAt,
                                 @Nullable Instant publishStart, @Nullable Instant publishEnd,
-                                List<ImageView> images, List<VariantView> variants, @Nullable ProductActions actions,
+                                List<ImageView> images, List<VariantView> variants, ProductActions actions,
                                 long version, Instant createdAt, Instant updatedAt) {
-
-    /**
-     * 現時点の税込価格と、できる操作を設定したビューを返す。
-     *
-     * @param priceInclTax 税込価格。なければ null
-     * @param actions      できる操作
-     * @return ビュー
-     */
-    public ProductDetailView withCurrentState(@Nullable Money priceInclTax, ProductActions actions) {
-        return new ProductDetailView(id, productCode, name, description, taxCategoryId, priceExclTax, priceInclTax,
-                categoryIds, axes, status, firstShownAt, publishStart, publishEnd, images, variants, actions, version,
-                createdAt, updatedAt);
-    }
 
     /**
      * バリアントのビュー
@@ -64,8 +55,8 @@ public record ProductDetailView(UUID id, String productCode, String name, String
      * @param salesSuspended 販売停止
      * @param imageId        指定した画像。なければ null
      */
-    public record VariantView(UUID id, String variantCode, List<String> axisValues, boolean salesSuspended,
-                              @Nullable UUID imageId) {
+    public record VariantView(VariantId id, String variantCode, List<String> axisValues, boolean salesSuspended,
+                              @Nullable ProductImageId imageId) {
     }
 
     /**
@@ -74,6 +65,6 @@ public record ProductDetailView(UUID id, String productCode, String name, String
      * @param id  画像 ID
      * @param url 配信の URL
      */
-    public record ImageView(UUID id, @Nullable URI url) {
+    public record ImageView(ProductImageId id, @Nullable URI url) {
     }
 }

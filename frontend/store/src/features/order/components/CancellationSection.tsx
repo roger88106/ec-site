@@ -4,6 +4,12 @@ import type { Order } from '@/api/types'
 import { CancellationRequestForm } from '@/features/order/components/CancellationRequestForm'
 import { cancellationState } from '@/features/order/orderState'
 
+/** キャンセルの欄が使う注文の項目 */
+export type CancellationSectionOrder = Pick<
+  Order,
+  'id' | 'orderNumber' | 'status' | 'actions' | 'cancellation' | 'cancellationRequest'
+>
+
 /**
  * 注文のキャンセル
  *
@@ -12,10 +18,16 @@ import { cancellationState } from '@/features/order/orderState'
 export function CancellationSection({
   order,
   contactEmail,
+  action,
+  pending,
 }: {
-  order: Order
+  order: CancellationSectionOrder
   /** 問い合わせ先のメールアドレス */
   contactEmail: string
+  /** 申請する操作（`useActionState` が返すもの。結果は呼ぶ側が持つ） */
+  action: (formData: FormData) => void
+  /** 申請する操作の送信中か */
+  pending: boolean
 }) {
   const t = useTranslations('order.cancellation')
   const request = order.cancellationRequest
@@ -24,7 +36,7 @@ export function CancellationSection({
       return (
         <div className="space-y-3">
           <p className="text-sm">{t('requestable') /* 申請できる */}</p>
-          <CancellationRequestForm orderId={order.id} />
+          <CancellationRequestForm action={action} orderId={order.id} pending={pending} />
         </div>
       )
     case 'PENDING':

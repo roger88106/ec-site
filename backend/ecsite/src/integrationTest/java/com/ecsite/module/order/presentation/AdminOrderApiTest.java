@@ -1,6 +1,7 @@
 package com.ecsite.module.order.presentation;
 
 import com.ecsite.module.inventory.domain.stock.port.StockItemRepository;
+import com.ecsite.module.order.support.AdminOrderLists;
 import com.ecsite.module.payment.infrastructure.mock.TestPaymentGateway;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
@@ -31,8 +32,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.ecsite.module.order.presentation.AdminOrderLists.idsOf;
-import static com.ecsite.module.order.presentation.AdminOrderLists.itemOf;
+import static com.ecsite.module.order.support.AdminOrderLists.idsOf;
+import static com.ecsite.module.order.support.AdminOrderLists.itemOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -40,12 +41,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * B 側の注文の一覧・詳細の受け入れテスト
+ * 管理画面の注文の一覧・詳細の受け入れテスト
  *
  * <p>一覧の並びと項目、絞り込み、ページ、詳細の項目を確認する。出荷と与信期限の表示と絞り込みは
  * {@code AdminOrderShipmentViewApiTest} が確認する。
  *
- * <p>注文は C 側の API で作る。一覧は他のテストの注文も含むので、自分の注文を ID で選んで確認する（{@link AdminOrderLists}）。
+ * <p>注文は店舗 API で作る。一覧は他のテストの注文も含むので、自分の注文を ID で選んで確認する（{@link AdminOrderLists}）。
  * テストごとにロールバックする。
  */
 @IntegrationTest
@@ -392,6 +393,51 @@ class AdminOrderApiTest {
             assertThat(items).allSatisfy(item -> assertThat(orderedDate(item))
                     .isBetween(LocalDate.of(2026, 12, 8), LocalDate.of(2026, 12, 9)));
         }
+
+        @Test
+        @DisplayName("AC-98 キャンセル申請中の状態で絞り込める")
+        void filtersByCancellationRequested() throws Exception {
+            // 準備：12 月 9 日の受付の注文に、消費者がキャンセルを申請する
+            clock.setInstant(DEC_9);
+            var requested = orders.placeOrder(variantId, 1);
+            orders.requestCancellation(requested, REQUEST_REASON);
+
+            // 操作：キャンセル申請中で絞り込む
+            var items = lists.listAll("status", "CANCELLATION_REQUESTED");
+
+            // 確認：申請した注文だけで、全ての行がキャンセル申請中
+            assertThat(idsOf(items, dec8, dec9, requested)).containsExactly(requested.toString());
+            assertThat(items).allSatisfy(item -> assertThat(item.get("status")).isEqualTo("CANCELLATION_REQUESTED"));
+        }
+
+        @Test
+        @DisplayName("AC-98 状態と注文日を組み合わせると、両方に合う注文だけになる")
+        void combinesStatusAndOrderedDate() throws Exception {
+            // 操作：状態をキャンセルにして、12 月 9 日以降と 12 月 8 日以前の 2 通りに絞り込む
+            var fromDec9 = lists.listAll("status", "CANCELLED", "orderedFrom", "2026-12-09");
+            var toDec8 = lists.listAll("status", "CANCELLED", "orderedTo", "2026-12-08");
+
+            // 確認：キャンセルの注文は 12 月 9 日のものだけなので、前者はそれ 1 件、後者はこのテストで作った注文を含まない
+            assertThat(idsOf(fromDec9, dec8, dec9)).containsExactly(dec9.toString());
+            assertThat(idsOf(toDec8, dec8, dec9)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("AC-98 状態・注文日・注文番号を組み合わせると、全てに合う注文だけになる")
+        void combinesStatusDateAndOrderNumber() throws Exception {
+            // 準備：12 月 9 日のキャンセルの注文の番号
+            var number = orderNumber(dec9);
+
+            // 操作：全ての条件が合う絞り込みと、状態だけが合わない絞り込み
+            var matching = lists.listAll("status", "CANCELLED", "orderedFrom", "2026-12-09",
+                    "orderedTo", "2026-12-09", "orderNumber", number);
+            var otherStatus = lists.listAll("status", "ACCEPTED", "orderedFrom", "2026-12-09",
+                    "orderedTo", "2026-12-09", "orderNumber", number);
+
+            // 確認：全てが合えばその注文だけ、状態が違えばこのテストで作った注文を含まない
+            assertThat(idsOf(matching, dec8, dec9)).containsExactly(dec9.toString());
+            assertThat(idsOf(otherStatus, dec8, dec9)).isEmpty();
+        }
     }
 
     @Nested
@@ -409,17 +455,14 @@ class AdminOrderApiTest {
             clock.setInstant(DEC_8_LATE);
             orderId = orders.placeOrder(variantId, 2);
             clock.setInstant(DEC_9);
-            mockMvc.perform(put("/api/store/orders/" + orderId + "/cancellation-request")
-                            .contentType(MediaType.APPLICATION_JSON).content("""
-                                    {"reason": "%s"}""".formatted(REQUEST_REASON)))
-                    .andExpect(status().isNoContent());
+            orders.requestCancellation(orderId, REQUEST_REASON);
             cancel(orderId);
         }
 
         @Test
         @DisplayName("AC-100 注文番号と注文日時を返す")
         void showsOrderNumberAndOrderedAt() throws Exception {
-            // 操作と確認：C 側の注文番号と、注文した日時
+            // 操作と確認：店舗 API で取得した注文番号と、注文した日時
             detail(orderId)
                     .andExpect(jsonPath("$.orderNumber").value(orderNumber(orderId)))
                     .andExpect(jsonPath("$.orderedAt").value(DEC_8_LATE.toString()));
@@ -512,7 +555,7 @@ class AdminOrderApiTest {
      *   <li>氏名がお届け先の氏名</li>
      *   <li>総額が、税込単価 × 2 に送料を加えた額</li>
      *   <li>状態が受付</li>
-     *   <li>注文番号が C 側の注文番号</li>
+     *   <li>注文番号が店舗 API で取得した注文番号</li>
      *   <li>注文日時が 12 月 9 日 00:00（日本時間）</li>
      * </ul>
      *
@@ -633,7 +676,7 @@ class AdminOrderApiTest {
     }
 
     /**
-     * 注文番号を C 側の API で取得する。
+     * 注文番号を店舗 API で取得する。
      *
      * @param orderId 注文 ID
      * @return 注文番号

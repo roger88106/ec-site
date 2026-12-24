@@ -1,6 +1,6 @@
 package com.ecsite.module.catalog.infrastructure.persistence;
 
-import com.ecsite.module.catalog.domain.product.PublicationStatus;
+import com.ecsite.module.catalog.domain.product.vo.PublicationStatus;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.jooq.Condition;
@@ -10,9 +10,9 @@ import java.time.Instant;
 import static com.ecsite.jooq.catalog.Tables.PRODUCT;
 
 /**
- * C 側に表示される条件の SQL
+ * 店舗に表示される条件の SQL
  *
- * <p>ドメインの {@code Product#isVisibleAt} と同じ条件。
+ * <p>公開状態と公開期間による表示の条件は、ここだけに書く。
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ProductVisibility {

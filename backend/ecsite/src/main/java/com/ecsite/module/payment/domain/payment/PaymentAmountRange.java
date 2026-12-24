@@ -1,0 +1,33 @@
+package com.ecsite.module.payment.domain.payment;
+
+import com.ecsite.common.model.value.Money;
+import lombok.NonNull;
+import org.jmolecules.ddd.annotation.ValueObject;
+
+/**
+ * 支払 1 回の金額の範囲
+ *
+ * <p>決済サービスが 1 回の支払で受け付ける金額の範囲である。
+ *
+ * @param min 下限（この金額を含む）
+ * @param max 上限（この金額を含む）
+ */
+@ValueObject
+public record PaymentAmountRange(@NonNull Money min, @NonNull Money max) {
+
+    /**
+     * 決済で受け付ける支払 1 回の金額の範囲
+     */
+    public static final PaymentAmountRange STANDARD = new PaymentAmountRange(Money.of(50), Money.of(99_999_999));
+
+    /**
+     * コンストラクタ
+     *
+     * <p>下限が上限以下であることを検査する。
+     */
+    public PaymentAmountRange {
+        if (min.yen() > max.yen()) {
+            throw new IllegalArgumentException("支払 1 回の金額の下限は、上限以下にする");
+        }
+    }
+}

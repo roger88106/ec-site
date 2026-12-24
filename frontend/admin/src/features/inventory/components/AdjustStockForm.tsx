@@ -1,5 +1,7 @@
+import { formatNumber } from '@ec-site/shared/lib/format'
 import { Button } from '@ec-site/shared/ui/button'
 import { Input } from '@ec-site/shared/ui/input'
+import { Textarea } from '@ec-site/shared/ui/textarea'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { useTranslations } from 'use-intl'
 import { setServerFieldErrors } from '@/api/formErrors'
@@ -11,7 +13,6 @@ import { ErrorMessage } from '@/components/ErrorMessage'
 import { OptionSelect } from '@/components/OptionSelect'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
-import { Textarea } from '@/components/ui/textarea'
 import { formatDelta } from '@/features/inventory/delta'
 import { stockAdjustmentReasonLabel } from '@/features/inventory/labels'
 
@@ -39,7 +40,8 @@ export function AdjustStockForm({ variantId }: { variantId: string }) {
   }))
   const form = useForm<Values>({ defaultValues: EMPTY })
   const mutation = useApiMutation('post', '/inventory/variants/{variantId}/adjustments', {
-    success: (adjustment) => t('applied', { delta: formatDelta(adjustment.delta), quantity: adjustment.quantityAfter }), // 反映の知らせ
+    success: (adjustment) =>
+      t('applied', { delta: formatDelta(adjustment.delta), quantity: formatNumber(adjustment.quantityAfter) }), // 反映の知らせ
     invalidate: ['/inventory'],
     onSuccess: () => form.reset(EMPTY),
     onError: (error) => setServerFieldErrors(error, form.setError, FIELD_NAMES),

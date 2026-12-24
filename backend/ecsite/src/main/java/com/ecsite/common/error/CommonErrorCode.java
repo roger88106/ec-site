@@ -42,6 +42,14 @@ public enum CommonErrorCode implements ErrorCodeProvider {
      */
     RESTORE_ERROR(ErrorType.RESTORE_ERROR),
     /**
+     * DB のロックを待てなかった（ロック待ちのタイムアウト）。しばらくしてからやり直せる
+     */
+    RESOURCE_BUSY(ErrorType.SERVICE_UNAVAILABLE_ERROR),
+    /**
+     * IdP に届かず、token を検証できなかった。しばらくしてからやり直せる
+     */
+    AUTHENTICATION_UNAVAILABLE(ErrorType.SERVICE_UNAVAILABLE_ERROR),
+    /**
      * システムエラー
      */
     SYSTEM_ERROR(ErrorType.SYSTEM_ERROR);

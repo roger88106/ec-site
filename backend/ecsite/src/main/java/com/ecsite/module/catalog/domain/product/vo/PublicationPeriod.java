@@ -2,7 +2,6 @@ package com.ecsite.module.catalog.domain.product.vo;
 
 import com.ecsite.common.error.exception.BusinessException;
 import com.ecsite.module.catalog.domain.ProductErrorCode;
-import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 import org.jspecify.annotations.Nullable;
 
@@ -11,7 +10,7 @@ import java.time.Instant;
 /**
  * 公開期間
  *
- * <p>公開状態でも、C 側に表示する期間を限る。開始を含み、終了を含まない。null は無限。
+ * <p>公開状態でも、店舗に表示する期間を限る。開始を含み、終了を含まない。null は無限。
  *
  * @param publishStart 公開開始日時。null は開始を限らない
  * @param publishEnd   公開終了日時。null は無期限
@@ -48,17 +47,5 @@ public record PublicationPeriod(@Nullable Instant publishStart, @Nullable Instan
      */
     public static PublicationPeriod of(@Nullable Instant publishStart, @Nullable Instant publishEnd) {
         return new PublicationPeriod(publishStart, publishEnd);
-    }
-
-    /**
-     * 時点を含むかを返す。
-     *
-     * @param instant 時点
-     * @return 含めば true
-     */
-    public boolean contains(@NonNull Instant instant) {
-        // 空白の側は限りなしとする。開始の時点は含み、終了の時点は含まない
-        return (publishStart == null || !instant.isBefore(publishStart))
-                && (publishEnd == null || instant.isBefore(publishEnd));
     }
 }

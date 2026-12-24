@@ -1,12 +1,15 @@
 package com.ecsite.module.payment.infrastructure.persistence;
 
 import com.ecsite.common.error.CommonErrorCode;
+import com.ecsite.common.error.RestoreGuard;
 import com.ecsite.common.error.exception.BusinessException;
 import com.ecsite.common.model.base.DomainEvents;
-import com.ecsite.common.model.base.RestoreGuard;
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.model.value.Money;
+import com.ecsite.common.persistence.EntityIds;
 import com.ecsite.jooq.payment.tables.records.PaymentRecord;
 import com.ecsite.module.payment.domain.payment.Payment;
+import com.ecsite.module.payment.domain.payment.PaymentId;
 import com.ecsite.module.payment.domain.payment.PaymentPage;
 import com.ecsite.module.payment.domain.payment.PaymentStatus;
 import com.ecsite.module.payment.domain.payment.port.PaymentRepository;
@@ -17,11 +20,9 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Repository;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 import static com.ecsite.jooq.payment.Tables.PAYMENT_;
 
@@ -61,8 +62,8 @@ class JooqPaymentRepository implements PaymentRepository {
         var now = clock.instant();
         var record = dsl.newRecord(PAYMENT_);
         writeState(record, snapshot);
-        record.setId(snapshot.id());
-        record.setOrderId(snapshot.orderId());
+        record.setId(snapshot.id().value());
+        record.setOrderId(snapshot.orderId().value());
         record.setAmount(snapshot.amount().yen());
         record.setDeadline(snapshot.deadline());
         record.setVersion(snapshot.version());
@@ -96,7 +97,7 @@ class JooqPaymentRepository implements PaymentRepository {
         record.setVersion(snapshot.version() + 1);
         record.setUpdatedAt(clock.instant());
         int updated = dsl.update(PAYMENT_).set(record)
-                .where(PAYMENT_.ID.eq(snapshot.id()))
+                .where(PAYMENT_.ID.eq(snapshot.id().value()))
                 .and(PAYMENT_.VERSION.eq(snapshot.version()))
                 .execute();
         if (updated == 0) {
@@ -109,16 +110,16 @@ class JooqPaymentRepository implements PaymentRepository {
      * {@inheritDoc}
      */
     @Override
-    public Optional<Payment> lockById(UUID id) {
-        return lock(PAYMENT_.ID.eq(id));
+    public Optional<Payment> lockById(PaymentId id) {
+        return lock(PAYMENT_.ID.eq(id.value()));
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public Optional<Payment> lockByOrderId(UUID orderId) {
-        return lock(PAYMENT_.ORDER_ID.eq(orderId));
+    public Optional<Payment> lockByOrderId(OrderId orderId) {
+        return lock(PAYMENT_.ORDER_ID.eq(orderId.value()));
     }
 
     /**
@@ -133,9 +134,9 @@ class JooqPaymentRepository implements PaymentRepository {
      * {@inheritDoc}
      */
     @Override
-    public Optional<Payment> findById(UUID id) {
+    public Optional<Payment> findById(PaymentId id) {
         return dsl.selectFrom(PAYMENT_)
-                .where(PAYMENT_.ID.eq(id))
+                .where(PAYMENT_.ID.eq(id.value()))
                 .fetchOptional()
                 .map(JooqPaymentRepository::restore);
     }
@@ -144,9 +145,9 @@ class JooqPaymentRepository implements PaymentRepository {
      * {@inheritDoc}
      */
     @Override
-    public Optional<Payment> findByOrderId(UUID orderId) {
+    public Optional<Payment> findByOrderId(OrderId orderId) {
         return dsl.selectFrom(PAYMENT_)
-                .where(PAYMENT_.ORDER_ID.eq(orderId))
+                .where(PAYMENT_.ORDER_ID.eq(orderId.value()))
                 .fetchOptional()
                 .map(JooqPaymentRepository::restore);
     }
@@ -155,40 +156,12 @@ class JooqPaymentRepository implements PaymentRepository {
      * {@inheritDoc}
      */
     @Override
-    public List<Payment> findByOrderIds(Collection<UUID> orderIds) {
+    public List<Payment> findByOrderIds(Collection<OrderId> orderIds) {
         if (orderIds.isEmpty()) {
             return List.of();
         }
         return dsl.selectFrom(PAYMENT_)
-                .where(PAYMENT_.ORDER_ID.in(orderIds))
-                .fetch(JooqPaymentRepository::restore);
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public List<Payment> findUnpaidPastDeadline(Instant now, int limit) {
-        return dsl.selectFrom(PAYMENT_)
-                .where(PAYMENT_.STATUS.eq(PaymentStatus.UNPAID.name()))
-                .and(PAYMENT_.DEADLINE.le(now))
-                // 与信の反映を待つ支払がたまっても、それより新しい支払を処理できるように除く
-                .and(PAYMENT_.AWAITING_AUTHORIZATION_SINCE.isNull())
-                .orderBy(PAYMENT_.DEADLINE)
-                .limit(limit)
-                .fetch(JooqPaymentRepository::restore);
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public List<Payment> findUnpaidAwaitingAuthorization(int limit) {
-        return dsl.selectFrom(PAYMENT_)
-                .where(PAYMENT_.STATUS.eq(PaymentStatus.UNPAID.name()))
-                .and(PAYMENT_.AWAITING_AUTHORIZATION_SINCE.isNotNull())
-                .orderBy(PAYMENT_.AWAITING_AUTHORIZATION_SINCE)
-                .limit(limit)
+                .where(PAYMENT_.ORDER_ID.in(EntityIds.toUuids(orderIds)))
                 .fetch(JooqPaymentRepository::restore);
     }
 
@@ -206,7 +179,7 @@ class JooqPaymentRepository implements PaymentRepository {
     }
 
     /**
-     * 変わりうる項目（状態、支払画面、与信の参照、与信の時刻、与信の反映を待ち始めた時刻）をレコードに書く。
+     * 変わりうる項目（状態、支払画面、与信の参照、与信の時刻、与信の反映を待ち始めた時刻、売上確定を求めた時刻）をレコードに書く。
      */
     private static void writeState(PaymentRecord record, Payment.Snapshot snapshot) {
         record.setStatus(snapshot.status().name());
@@ -216,23 +189,29 @@ class JooqPaymentRepository implements PaymentRepository {
         record.setAuthorizationRef(snapshot.authorizationRef());
         record.setAuthorizedAt(snapshot.authorizedAt());
         record.setAwaitingAuthorizationSince(snapshot.awaitingAuthorizationSince());
+        record.setCaptureRequestedAt(snapshot.captureRequestedAt());
     }
 
     /**
      * レコードから支払を再構築する。
+     *
+     * <p>列挙にない状態、URL のない支払画面、状態と項目が整合しない行は、復元の失敗にする。
      */
     private static Payment restore(PaymentRecord record) {
-        var page = record.getPageId() == null ? null : new PaymentPage(record.getPageId(), record.getPageUrl());
-        return Payment.restore(new Payment.Snapshot(
-                record.getId(),
-                record.getOrderId(),
-                Money.of(record.getAmount()),
-                record.getDeadline(),
-                RestoreGuard.restore("payment", () -> PaymentStatus.valueOf(record.getStatus())),
-                page,
-                record.getAuthorizationRef(),
-                record.getAuthorizedAt(),
-                record.getAwaitingAuthorizationSince(),
-                record.getVersion()));
+        return RestoreGuard.restore("payment", () -> {
+            var page = record.getPageId() == null ? null : new PaymentPage(record.getPageId(), record.getPageUrl());
+            return Payment.restore(new Payment.Snapshot(
+                    new PaymentId(record.getId()),
+                    new OrderId(record.getOrderId()),
+                    Money.of(record.getAmount()),
+                    record.getDeadline(),
+                    PaymentStatus.valueOf(record.getStatus()),
+                    page,
+                    record.getAuthorizationRef(),
+                    record.getAuthorizedAt(),
+                    record.getAwaitingAuthorizationSince(),
+                    record.getCaptureRequestedAt(),
+                    record.getVersion()));
+        });
     }
 }

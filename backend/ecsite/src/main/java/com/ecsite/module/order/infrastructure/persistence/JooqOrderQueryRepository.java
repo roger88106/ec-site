@@ -1,9 +1,11 @@
 package com.ecsite.module.order.infrastructure.persistence;
 
-import com.ecsite.common.model.base.RestoreGuard;
+import com.ecsite.common.error.RestoreGuard;
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.common.paging.PageRequest;
 import com.ecsite.common.paging.PageResult;
+import com.ecsite.common.persistence.EntityIds;
 import com.ecsite.module.order.application.model.view.OrderSummaryView;
 import com.ecsite.module.order.application.port.OrderQueryRepository;
 import com.ecsite.module.order.domain.order.OrderStatus;
@@ -21,6 +23,13 @@ import static com.ecsite.jooq.ordering.Tables.SALES_ORDER;
 @Repository
 @RequiredArgsConstructor
 class JooqOrderQueryRepository implements OrderQueryRepository {
+
+    /**
+     * 集約の名前
+     *
+     * <p>復元に失敗したときのメッセージに書く。
+     */
+    private static final String AGGREGATE_NAME = "order";
 
     /**
      * jOOQ DSL Context
@@ -41,14 +50,14 @@ class JooqOrderQueryRepository implements OrderQueryRepository {
                         SALES_ORDER.RECIPIENT_NAME, SALES_ORDER.TOTAL_AMOUNT, SALES_ORDER.STATUS)
                 .from(SALES_ORDER)
                 .where(where)
-                // 同じ日時なら ID の順にし、ページをまたいでも重複・欠落が出ないようにする（API の規約）
+                // 同じ日時なら ID の順にし、ページをまたいでも重複・欠落が出ないようにする
                 .orderBy(SALES_ORDER.ORDERED_AT.desc(), SALES_ORDER.ID)
                 .limit(request.size())
                 .offset(request.offset())
-                .fetch(row -> new OrderSummaryView(row.get(SALES_ORDER.ID), row.get(SALES_ORDER.ORDER_NUMBER),
+                .fetch(row -> new OrderSummaryView(new OrderId(row.get(SALES_ORDER.ID)), row.get(SALES_ORDER.ORDER_NUMBER),
                         row.get(SALES_ORDER.ORDERED_AT), row.get(SALES_ORDER.RECIPIENT_NAME),
                         Money.of(row.get(SALES_ORDER.TOTAL_AMOUNT)),
-                        RestoreGuard.restore("order", () -> OrderStatus.valueOf(row.get(SALES_ORDER.STATUS)))));
+                        RestoreGuard.restore(AGGREGATE_NAME, () -> OrderStatus.valueOf(row.get(SALES_ORDER.STATUS)))));
         return PageResult.of(items, request, dsl.fetchCount(SALES_ORDER, where));
     }
 
@@ -60,7 +69,7 @@ class JooqOrderQueryRepository implements OrderQueryRepository {
     private static Condition where(Filter filter) {
         var where = DSL.noCondition();
         if (filter.memberId() != null) {
-            where = where.and(SALES_ORDER.MEMBER_ID.eq(filter.memberId()));
+            where = where.and(SALES_ORDER.MEMBER_ID.eq(filter.memberId().value()));
         }
         if (filter.orderNumberPrefix() != null) {
             where = where.and(SALES_ORDER.ORDER_NUMBER.startsWith(filter.orderNumberPrefix()));
@@ -75,7 +84,7 @@ class JooqOrderQueryRepository implements OrderQueryRepository {
             where = where.and(SALES_ORDER.ORDERED_AT.lt(filter.orderedUntil()));
         }
         if (filter.orderIds() != null) {
-            where = where.and(filter.orderIds().isEmpty() ? DSL.falseCondition() : SALES_ORDER.ID.in(filter.orderIds()));
+            where = where.and(filter.orderIds().isEmpty() ? DSL.falseCondition() : SALES_ORDER.ID.in(EntityIds.toUuids(filter.orderIds())));
         }
         return where;
     }

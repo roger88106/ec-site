@@ -50,7 +50,7 @@ export function VariantRow({
   first: boolean
   /** 最後の行（下へ移せない） */
   last: boolean
-  /** 削除できる（C 側に表示されたことのない商品） */
+  /** 削除できる（店舗に表示されたことのない商品） */
   deletable: boolean
   /** ほかの操作を待っている */
   pending: boolean
@@ -104,7 +104,7 @@ export function VariantRow({
         >
           <ArrowDownIcon />
         </Button>
-        {/* 販売停止のバリアントも C 側の選択肢に出るが、選べない */}
+        {/* 販売停止のバリアントも店舗画面の選択肢に出るが、選べない */}
         {variant.salesSuspended ? (
           <Button
             aria-label={t('resumeLabel', { code: variant.variantCode }) /* 販売を再開 */}
@@ -126,7 +126,7 @@ export function VariantRow({
             {t('suspend') /* 販売停止 */}
           </Button>
         )}
-        {/* C 側に表示されたことのある商品のバリアントは削除できない */}
+        {/* 店舗に表示されたことのある商品のバリアントは削除できない */}
         {deletable && (
           <ConfirmDialog
             confirmLabel={tApp('deleteConfirm') /* 削除する */}

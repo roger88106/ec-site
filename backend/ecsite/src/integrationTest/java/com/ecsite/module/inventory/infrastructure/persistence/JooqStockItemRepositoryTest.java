@@ -2,6 +2,9 @@ package com.ecsite.module.inventory.infrastructure.persistence;
 
 import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.error.exception.BusinessException;
+import com.ecsite.common.model.id.ProductId;
+import com.ecsite.common.model.id.ReservationHolderId;
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.common.paging.PageRequest;
 import com.ecsite.common.paging.PageResult;
 import com.ecsite.module.inventory.application.model.view.StockAdjustmentView;
@@ -10,9 +13,13 @@ import com.ecsite.module.inventory.domain.InventoryErrorCode;
 import com.ecsite.module.inventory.domain.stock.StockAdjustment;
 import com.ecsite.module.inventory.domain.stock.StockAdjustmentReason;
 import com.ecsite.module.inventory.domain.stock.port.StockItemRepository;
+import com.ecsite.module.inventory.domain.stock.port.StockReservationRepository;
+import com.ecsite.module.inventory.domain.stock.vo.StockAdjustmentId;
+import com.ecsite.module.inventory.domain.stock.vo.StockItemId;
 import com.ecsite.support.async.Concurrently;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.security.TestTokens;
+import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -21,15 +28,18 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import static com.ecsite.jooq.inventory.Tables.STOCK_ITEM;
+import static com.ecsite.jooq.inventory.Tables.STOCK_RESERVATION;
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 在庫の調整の統合テスト
+ * 在庫の調整と削除の統合テスト
  *
  * <p>並行調整を確認するため、調整ごとにコミットする。ロールバックしない。
  */
@@ -59,17 +69,29 @@ class JooqStockItemRepositoryTest {
     StockQueryRepository queryRepository;
 
     @Autowired
+    StockReservationRepository reservationRepository;
+
+    @Autowired
     TransactionTemplate transactionTemplate;
+
+    @Autowired
+    DSLContext dsl;
 
     /**
      * 調整するバリアントの ID
      */
-    private UUID variantId;
+    private VariantId variantId;
+
+    /**
+     * 調整するバリアントの商品 ID
+     */
+    private ProductId productId;
 
     @BeforeEach
     void createStock() {
-        variantId = UUID.randomUUID();
-        repository.createIfAbsent(variantId, UUID.randomUUID());
+        variantId = new VariantId(UUID.randomUUID());
+        productId = new ProductId(UUID.randomUUID());
+        repository.createIfAbsent(variantId, productId);
     }
 
     // ============================== テスト ==============================
@@ -110,14 +132,14 @@ class JooqStockItemRepositoryTest {
         }
 
         @Test
-        @DisplayName("在庫がまだないバリアントへの調整は見つからない")
+        @DisplayName("在庫が作られていないバリアントへの調整は見つからない")
         void rejectsUnknownVariant() {
             // 準備：運営者の調整
-            var adjustment = StockAdjustment.create(1, StockAdjustmentReason.ARRIVAL, null, TestTokens.OPERATOR, NOW);
+            var adjustment = StockAdjustment.create(new StockAdjustmentId(UUID.randomUUID()), 1, StockAdjustmentReason.ARRIVAL, null, TestTokens.OPERATOR, NOW);
 
             // 操作と確認：在庫のないバリアントへの調整は NOT_FOUND
             assertBusinessError(() -> transactionTemplate.executeWithoutResult(
-                    status -> repository.adjust(UUID.randomUUID(), adjustment)), CommonErrorCode.NOT_FOUND);
+                    status -> repository.adjust(new VariantId(UUID.randomUUID()), adjustment)), CommonErrorCode.NOT_FOUND);
         }
     }
 
@@ -292,14 +314,59 @@ class JooqStockItemRepositoryTest {
         }
 
         @Test
-        @DisplayName("在庫がまだないバリアントの履歴は見つからない")
+        @DisplayName("在庫が作られていないバリアントの履歴は見つからない")
         void returnsEmptyHistoryForUnknownVariant() {
             // 操作と確認：空
-            assertThat(queryRepository.findAdjustments(UUID.randomUUID(), PageRequest.of(1, 20))).isEmpty();
+            assertThat(queryRepository.findAdjustments(new VariantId(UUID.randomUUID()), PageRequest.of(1, 20))).isEmpty();
         }
     }
 
+    @Nested
+    @DisplayName("在庫の削除")
+    class DeleteByProduct {
+
+        @Test
+        @DisplayName("引当のある在庫を削除すると、その引当も削除される")
+        void deletesReservationsWithStock() {
+            // 準備：在庫に持ち主の引当を作る
+            var holder = new ReservationHolderId(UUID.randomUUID());
+            transactionTemplate.executeWithoutResult(status ->
+                    reservationRepository.insert(holder, Map.of(stockItemId(), 2), NOW.plusSeconds(60), NOW));
+
+            // 確認（前提）：持ち主の引当が 1 件ある
+            assertThat(countReservations(holder)).isEqualTo(1);
+
+            // 操作：商品の在庫を削除する
+            repository.deleteByProductId(productId);
+
+            // 確認：引当も削除される
+            assertThat(countReservations(holder)).isZero();
+        }
+    }
+
+    // ============================== 確認の補助 ==============================
+
+    /**
+     * 持ち主の引当の行数を数える。
+     *
+     * @param holder 持ち主 ID
+     * @return 引当の行数
+     */
+    private int countReservations(ReservationHolderId holder) {
+        return dsl.fetchCount(STOCK_RESERVATION, STOCK_RESERVATION.HOLDER_ID.eq(holder.value()));
+    }
+
     // ============================== 準備の補助 ==============================
+
+    /**
+     * 調整するバリアントの在庫 ID を取得する。
+     *
+     * @return 在庫 ID
+     */
+    private StockItemId stockItemId() {
+        return new StockItemId(dsl.select(STOCK_ITEM.ID).from(STOCK_ITEM).where(STOCK_ITEM.VARIANT_ID.eq(variantId.value()))
+                .fetchSingle(STOCK_ITEM.ID));
+    }
 
     /**
      * 調整をコミットするトランザクションで行う。
@@ -312,7 +379,7 @@ class JooqStockItemRepositoryTest {
      */
     private int adjust(int delta, StockAdjustmentReason reason) {
         var memo = reason == StockAdjustmentReason.OTHER ? MEMO : null;
-        var adjustment = StockAdjustment.create(delta, reason, memo, TestTokens.OPERATOR, NOW);
+        var adjustment = StockAdjustment.create(new StockAdjustmentId(UUID.randomUUID()), delta, reason, memo, TestTokens.OPERATOR, NOW);
         return transactionTemplate.execute(status -> repository.adjust(variantId, adjustment));
     }
 
@@ -323,7 +390,7 @@ class JooqStockItemRepositoryTest {
      * @param adjustedAt 調整日時
      */
     private void adjustAt(int delta, Instant adjustedAt) {
-        var adjustment = StockAdjustment.create(delta, StockAdjustmentReason.ARRIVAL, null, TestTokens.OPERATOR, adjustedAt);
+        var adjustment = StockAdjustment.create(new StockAdjustmentId(UUID.randomUUID()), delta, StockAdjustmentReason.ARRIVAL, null, TestTokens.OPERATOR, adjustedAt);
         transactionTemplate.execute(status -> repository.adjust(variantId, adjustment));
     }
 

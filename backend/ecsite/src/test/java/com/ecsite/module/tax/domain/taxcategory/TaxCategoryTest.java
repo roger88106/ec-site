@@ -1,6 +1,9 @@
 package com.ecsite.module.tax.domain.taxcategory;
 
+import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.module.tax.domain.TaxErrorCode;
+import com.ecsite.module.tax.domain.taxcategory.vo.TaxRateId;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -10,12 +13,13 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import static com.ecsite.module.tax.domain.taxcategory.TestTaxRates.draft;
-import static com.ecsite.module.tax.domain.taxcategory.TestTaxRates.newDraft;
-import static com.ecsite.module.tax.domain.taxcategory.TestTaxRates.rate;
+import static com.ecsite.module.tax.support.TestTaxRates.draft;
+import static com.ecsite.module.tax.support.TestTaxRates.newDraft;
+import static com.ecsite.module.tax.support.TestTaxRates.rate;
 import static com.ecsite.support.BusinessErrorAssertions.assertBusinessError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * 税区分の単体テスト
@@ -62,7 +66,17 @@ class TaxCategoryTest {
     /**
      * 復元する税区分の ID
      */
-    private static final UUID CATEGORY_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final TaxCategoryId CATEGORY_ID = new TaxCategoryId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+
+    /**
+     * 登録する税区分の ID
+     */
+    private static final TaxCategoryId NEW_ID = new TaxCategoryId(UUID.fromString("00000000-0000-0000-0000-0000000000d1"));
+
+    /**
+     * 新しい税率に使う ID
+     */
+    private static final TaxRateId NEW_RATE_ID = new TaxRateId(UUID.fromString("00000000-0000-0000-0000-0000000000d2"));
 
     /**
      * 税区分の名称
@@ -72,7 +86,7 @@ class TaxCategoryTest {
     /**
      * 名称の最大の文字数
      */
-    private static final int NAME_MAX_LENGTH = 50;
+    private static final int NAME_MAX_LENGTH = TaxCategory.NAME_MAX_LENGTH;
 
     /**
      * 基本の税率（%）
@@ -83,6 +97,11 @@ class TaxCategoryTest {
      * 期間限定の税率（%）
      */
     private static final String LIMITED_RATE = "8";
+
+    /**
+     * 復元する税区分のバージョン
+     */
+    private static final long RESTORED_VERSION = 3;
 
     /**
      * 税区分の生成
@@ -99,10 +118,10 @@ class TaxCategoryTest {
         @DisplayName("AC-1 名称で登録できる")
         void createsWithName() {
             // 操作：名称で登録する
-            var category = factory.create(NAME);
+            var category = factory.create(NEW_ID, NAME);
 
-            // 確認：ID が振られ、名称を持つ
-            assertThat(category.id()).isNotNull();
+            // 確認：渡した ID と名称を持つ
+            assertThat(category.id()).isEqualTo(NEW_ID);
             assertThat(category.name()).isEqualTo(NAME);
         }
 
@@ -110,7 +129,7 @@ class TaxCategoryTest {
         @DisplayName("AC-1 登録したばかりの税区分は、税率を持たない")
         void hasNoRatesWhenCreated() {
             // 操作：名称で登録する
-            var category = factory.create(NAME);
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
 
             // 確認：税率がない
             assertThat(category.rates()).isEmpty();
@@ -120,7 +139,7 @@ class TaxCategoryTest {
         @DisplayName("登録したばかりの税区分のバージョンは 0")
         void startsAtVersionZero() {
             // 操作：名称で登録する
-            var category = factory.create(NAME);
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
 
             // 確認：バージョンが 0
             assertThat(category.version()).isZero();
@@ -130,28 +149,28 @@ class TaxCategoryTest {
         @DisplayName("名称は 1 文字でも登録できる")
         void acceptsOneCharacterName() {
             // 操作と確認：1 文字の名称は拒否されない
-            assertThatCode(() -> factory.create("あ")).doesNotThrowAnyException();
+            assertThatCode(() -> factory.create(new TaxCategoryId(UUID.randomUUID()), "あ")).doesNotThrowAnyException();
         }
 
         @Test
         @DisplayName("名称は 50 文字まで登録できる")
         void acceptsNameUpToMaxLength() {
             // 操作と確認：50 文字の名称は拒否されない
-            assertThatCode(() -> factory.create("あ".repeat(NAME_MAX_LENGTH))).doesNotThrowAnyException();
+            assertThatCode(() -> factory.create(new TaxCategoryId(UUID.randomUUID()), "あ".repeat(NAME_MAX_LENGTH))).doesNotThrowAnyException();
         }
 
         @Test
         @DisplayName("51 文字以上の名称は拒否される")
         void rejectsNameOverMaxLength() {
             // 操作と確認：業務のエラー INVALID_TAX_CATEGORY_NAME で拒否される
-            assertBusinessError(() -> factory.create("あ".repeat(NAME_MAX_LENGTH + 1)), TaxErrorCode.INVALID_TAX_CATEGORY_NAME);
+            assertBusinessError(() -> factory.create(new TaxCategoryId(UUID.randomUUID()), "あ".repeat(NAME_MAX_LENGTH + 1)), TaxErrorCode.INVALID_TAX_CATEGORY_NAME);
         }
 
         @Test
         @DisplayName("名称が空白なら拒否される")
         void rejectsBlankName() {
             // 操作と確認：業務のエラー INVALID_TAX_CATEGORY_NAME で拒否される
-            assertBusinessError(() -> factory.create(" "), TaxErrorCode.INVALID_TAX_CATEGORY_NAME);
+            assertBusinessError(() -> factory.create(new TaxCategoryId(UUID.randomUUID()), " "), TaxErrorCode.INVALID_TAX_CATEGORY_NAME);
         }
     }
 
@@ -163,7 +182,7 @@ class TaxCategoryTest {
         @DisplayName("AC-3 期間が連続し、最後が無期限の一覧は受け付けられる")
         void acceptsContinuousList() {
             // 準備：税率のない税区分
-            var category = factory.create(NAME);
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
 
             // 操作と確認：期間が連続し、最後が無期限の一覧は拒否されない
             assertThatCode(() -> category.replaceRates(List.of(
@@ -173,10 +192,23 @@ class TaxCategoryTest {
         }
 
         @Test
+        @DisplayName("AC-3 ID のない税率は、案が持つ新しい ID で加わる")
+        void usesNewIdOfDraft() {
+            // 準備：税率のない税区分
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
+
+            // 操作：新しい ID を決めた、ID のない税率で置き換える
+            category.replaceRates(List.of(newDraft(NEW_RATE_ID, "10", null, null)), NOW);
+
+            // 確認：税率の ID が案の新しい ID
+            assertThat(category.rates()).extracting(TaxRate::id).containsExactly(NEW_RATE_ID);
+        }
+
+        @Test
         @DisplayName("AC-3 受け付けた一覧は、開始の古い順に並ぶ")
         void sortsByStart() {
             // 準備：税率のない税区分
-            var category = factory.create(NAME);
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
 
             // 操作：開始の新しい順に並べた一覧で置き換える
             category.replaceRates(List.of(
@@ -193,7 +225,7 @@ class TaxCategoryTest {
         @DisplayName("AC-3 期間が重複する一覧は拒否される")
         void rejectsOverlap() {
             // 準備：税率のない税区分
-            var category = factory.create(NAME);
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
 
             // 操作と確認：業務のエラー TAX_RATE_PERIODS_OVERLAP で拒否される
             assertBusinessError(() -> category.replaceRates(List.of(
@@ -205,7 +237,7 @@ class TaxCategoryTest {
         @DisplayName("AC-3 開始が空白の税率が 2 つある一覧は、重複として拒否される")
         void rejectsTwoUnboundedStarts() {
             // 準備：税率のない税区分
-            var category = factory.create(NAME);
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
 
             // 操作と確認：業務のエラー TAX_RATE_PERIODS_OVERLAP で拒否される
             assertBusinessError(() -> category.replaceRates(List.of(
@@ -217,7 +249,7 @@ class TaxCategoryTest {
         @DisplayName("AC-3 終了が空白の税率の後に税率がある一覧は、重複として拒否される")
         void rejectsRateAfterUnboundedEnd() {
             // 準備：税率のない税区分
-            var category = factory.create(NAME);
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
 
             // 操作と確認：無期限の税率と、2027-04-01 からの税率は、業務のエラー TAX_RATE_PERIODS_OVERLAP で拒否される
             assertBusinessError(() -> category.replaceRates(List.of(
@@ -229,7 +261,7 @@ class TaxCategoryTest {
         @DisplayName("AC-3 期間の間に途切れがある一覧は拒否される")
         void rejectsGap() {
             // 準備：税率のない税区分
-            var category = factory.create(NAME);
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
 
             // 操作と確認：1 分の途切れがあれば、業務のエラー TAX_RATE_PERIODS_GAP で拒否される
             assertBusinessError(() -> category.replaceRates(List.of(
@@ -241,7 +273,7 @@ class TaxCategoryTest {
         @DisplayName("AC-3 最後の税率の終了が空白でない一覧は拒否される")
         void rejectsBoundedLast() {
             // 準備：税率のない税区分
-            var category = factory.create(NAME);
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
 
             // 操作と確認：業務のエラー TAX_RATE_LAST_PERIOD_NOT_OPEN_ENDED で拒否される
             assertBusinessError(() -> category.replaceRates(List.of(
@@ -253,7 +285,7 @@ class TaxCategoryTest {
         @DisplayName("AC-3 空の一覧は拒否される")
         void rejectsEmpty() {
             // 準備：税率のない税区分
-            var category = factory.create(NAME);
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
 
             // 操作と確認：業務のエラー TAX_RATES_REQUIRED で拒否される
             assertBusinessError(() -> category.replaceRates(List.of(), NOW), TaxErrorCode.TAX_RATES_REQUIRED);
@@ -272,7 +304,7 @@ class TaxCategoryTest {
                     newDraft("8", APR_2027, APR_2028)), NOW), TaxErrorCode.TAX_RATE_LAST_PERIOD_NOT_OPEN_ENDED);
 
             // 確認：税率の一覧は元のまま
-            assertThat(category.rates()).containsExactly(existing);
+            assertThat(category.rates()).usingRecursiveFieldByFieldElementComparator().containsExactly(existing);
         }
     }
 
@@ -290,8 +322,11 @@ class TaxCategoryTest {
             // 操作：基本の税率に終了を入れ、期間限定の税率と戻りの税率を追加する
             switchToLimitedTimeRate(category, base.id());
 
-            // 確認：切り替えの前後の各時点の税率
-            assertRatesAroundLimitedTime(category);
+            // 確認：基本の税率（〜2027-04-01）、期間限定の税率（2027-04-01〜2028-04-01）、基本の税率（2028-04-01〜）の一覧になる
+            assertRates(category,
+                    tuple(BASE_RATE, null, APR_2027),
+                    tuple(LIMITED_RATE, APR_2027, APR_2028),
+                    tuple(BASE_RATE, APR_2028, null));
         }
 
         @Test
@@ -308,26 +343,6 @@ class TaxCategoryTest {
             assertThat(category.rates().getFirst().id()).isEqualTo(base.id());
         }
 
-        @Test
-        @DisplayName("AC-4 その時点を含む税率がなければ、税率はない")
-        void noRateWhenNotCovered() {
-            // 準備：2027-04-01 から始まる税率だけを持つ税区分
-            var category = factory.create(NAME);
-            category.replaceRates(List.of(newDraft("10", APR_2027, null)), NOW);
-
-            // 確認（前提）：開始の時点には税率がある
-            assertThat(category.rateAt(APR_2027)).isPresent();
-
-            // 操作と確認：開始より前の現在には税率がない
-            assertThat(category.rateAt(NOW)).isEmpty();
-        }
-
-        @Test
-        @DisplayName("AC-4 税率がない税区分は、どの時点でも税率がない")
-        void noRateWithoutRates() {
-            // 操作と確認：登録したばかりの税区分には、現在の税率がない
-            assertThat(factory.create(NAME).rateAt(NOW)).isEmpty();
-        }
     }
 
     @Nested
@@ -338,7 +353,7 @@ class TaxCategoryTest {
         @DisplayName("AC-5 現在より前の日時を、新しい税率の開始として設定できない")
         void rejectsPastStartForNewRate() {
             // 準備：税率のない税区分
-            var category = factory.create(NAME);
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
 
             // 操作と確認：業務のエラー TAX_RATE_PAST_DATETIME で拒否される
             assertBusinessError(() -> category.replaceRates(List.of(
@@ -349,7 +364,7 @@ class TaxCategoryTest {
         @DisplayName("AC-5 現在より前の日時を、新しい税率の終了として設定できない")
         void rejectsPastEndForNewRate() {
             // 準備：税率のない税区分
-            var category = factory.create(NAME);
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
 
             // 操作と確認：一覧の形の誤り（最後が無期限でない）より先に、業務のエラー TAX_RATE_PAST_DATETIME で拒否される
             assertBusinessError(() -> category.replaceRates(List.of(
@@ -357,10 +372,32 @@ class TaxCategoryTest {
         }
 
         @Test
+        @DisplayName("AC-5 現在ちょうどの日時を、新しい税率の開始として設定できない")
+        void rejectsNowStartForNewRate() {
+            // 準備：税率のない税区分
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
+
+            // 操作と確認：業務のエラー TAX_RATE_PAST_DATETIME で拒否される
+            assertBusinessError(() -> category.replaceRates(List.of(
+                    newDraft("10", NOW, null)), NOW), TaxErrorCode.TAX_RATE_PAST_DATETIME);
+        }
+
+        @Test
+        @DisplayName("AC-5 現在ちょうどの日時を、新しい税率の終了として設定できない")
+        void rejectsNowEndForNewRate() {
+            // 準備：税率のない税区分
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
+
+            // 操作と確認：一覧の形の誤り（最後が無期限でない）より先に、業務のエラー TAX_RATE_PAST_DATETIME で拒否される
+            assertBusinessError(() -> category.replaceRates(List.of(
+                    newDraft("10", null, NOW)), NOW), TaxErrorCode.TAX_RATE_PAST_DATETIME);
+        }
+
+        @Test
         @DisplayName("AC-5 新しい税率の開始・終了は空白にできる")
         void acceptsBlankForNewRate() {
             // 準備：税率のない税区分
-            var category = factory.create(NAME);
+            var category = factory.create(new TaxCategoryId(UUID.randomUUID()), NAME);
 
             // 操作と確認：開始・終了とも空白の税率は拒否されない
             assertThatCode(() -> category.replaceRates(List.of(newDraft("10", null, null)), NOW))
@@ -421,8 +458,10 @@ class TaxCategoryTest {
                     draft(started.id(), "10", null, APR_2027),
                     draft(following.id(), "8", APR_2027, null)), NOW);
 
-            // 確認：2027-04-01 から後の税率になる
-            assertThat(rateAt(category, APR_2027)).isEqualTo("8");
+            // 確認：10%（〜2027-04-01）、8%（2027-04-01〜）の一覧になる
+            assertRates(category,
+                    tuple("10", null, APR_2027),
+                    tuple("8", APR_2027, null));
         }
 
         @Test
@@ -436,8 +475,8 @@ class TaxCategoryTest {
             // 操作：開始済みの税率の終了を空白にし、後の税率を削除する
             category.replaceRates(List.of(draft(started.id(), "10", null, null)), NOW);
 
-            // 確認：2028-04-01 も開始済みの税率のまま
-            assertThat(rateAt(category, APR_2028)).isEqualTo("10");
+            // 確認：10%（開始・終了とも空白）だけの一覧になる
+            assertRates(category, tuple("10", null, null));
         }
 
         @Test
@@ -514,7 +553,7 @@ class TaxCategoryTest {
                     newDraft("12", APR_2027, null)), NOW);
 
             // 確認：3 件になり、先頭は終了済みの税率のまま
-            assertThat(category.rates()).hasSize(3).first().isEqualTo(ended);
+            assertThat(category.rates()).hasSize(3).first().usingRecursiveComparison().isEqualTo(ended);
         }
     }
 
@@ -535,9 +574,10 @@ class TaxCategoryTest {
                     draft(started.id(), "10", null, APR_2028),
                     draft(future.id(), "12", APR_2028, null)), NOW);
 
-            // 確認：2028-04-01 の前は開始済みの税率、2028-04-01 から変えた率
-            assertThat(rateAt(category, APR_2027)).isEqualTo("10");
-            assertThat(rateAt(category, APR_2028)).isEqualTo("12");
+            // 確認：10%（〜2028-04-01）、12%（2028-04-01〜）の一覧になる
+            assertRates(category,
+                    tuple("10", null, APR_2028),
+                    tuple("12", APR_2028, null));
         }
 
         @Test
@@ -582,14 +622,14 @@ class TaxCategoryTest {
 
             // 操作と確認：業務のエラー INVALID_TAX_RATE_ID で拒否される
             assertBusinessError(() -> category.replaceRates(List.of(
-                    draft(UUID.randomUUID(), "10", null, null)), NOW), TaxErrorCode.INVALID_TAX_RATE_ID);
+                    draft(new TaxRateId(UUID.randomUUID()), "10", null, null)), NOW), TaxErrorCode.INVALID_TAX_RATE_ID);
         }
 
         @Test
         @DisplayName("同じ税率の ID を 2 回指定すると拒否される")
         void rejectsDuplicatedId() {
             // 準備：税率を 1 つ持つ税区分
-            var started = rate("10", null, APR_2027);
+            var started = rate("10", null, null);
             var category = restore(started);
 
             // 操作と確認：業務のエラー INVALID_TAX_RATE_ID で拒否される
@@ -599,37 +639,63 @@ class TaxCategoryTest {
         }
     }
 
+    @Nested
+    @DisplayName("スナップショット")
+    class ToSnapshot {
+
+        @Test
+        @DisplayName("スナップショットは、ID・名称・税率一覧・バージョンを、税区分の値のまま持つ")
+        void holdsAllValues() {
+            // 準備：10%（〜2027-04-01）と 8%（2027-04-01〜）を持つ、復元した税区分
+            var first = rate(BASE_RATE, null, APR_2027);
+            var second = rate(LIMITED_RATE, APR_2027, null);
+            var category = restore(first, second);
+
+            // 操作：スナップショットを取得する
+            var snapshot = category.toSnapshot();
+
+            // 確認：全ての項目が、復元に使った値と同じ（税率は開始の古い順）
+            assertThat(snapshot).usingRecursiveComparison()
+                    .isEqualTo(new TaxCategory.Snapshot(CATEGORY_ID, NAME, List.of(first, second), RESTORED_VERSION));
+        }
+
+        @Test
+        @DisplayName("税率を置き換えた後のスナップショットは、置き換えた税率の一覧を持つ")
+        void reflectsReplacedRates() {
+            // 準備：10%（開始・終了とも空白）を持つ税区分を復元し、期間限定の税率に切り替える
+            var base = rate(BASE_RATE, null, null);
+            var category = restore(base);
+            switchToLimitedTimeRate(category, base.id());
+
+            // 操作：スナップショットを取得する
+            var snapshot = category.toSnapshot();
+
+            // 確認：税率の一覧が、置き換えた 3 件（10%、8%、10%）
+            assertThat(snapshot.rates()).extracting(r -> r.ratePercent().value().toPlainString())
+                    .containsExactly(BASE_RATE, LIMITED_RATE, BASE_RATE);
+        }
+    }
+
     // ============================== 確認の補助 ==============================
 
     /**
-     * 期間限定の税率に切り替えた税区分の、各時点の税率を確認する。
+     * 税区分の税率の一覧が、期待する率と適用期間の並びであることを確認する。
      *
      * <p>確認すること：
      * <ul>
-     *   <li>2027-03-31 23:59 は基本の税率</li>
-     *   <li>2027-04-01 00:00 は期間限定の税率</li>
-     *   <li>2028-03-31 23:59 は期間限定の税率</li>
-     *   <li>2028-04-01 00:00 は基本の税率</li>
+     *   <li>税率の件数と並び順（開始の古い順）が期待と同じ</li>
+     *   <li>各税率の率（%）、適用の開始、適用の終了が期待と同じ（空白は null）</li>
      * </ul>
      *
      * @param category 確認する税区分
+     * @param expected 期待する税率（率、開始、終了の順の tuple）
      */
-    private static void assertRatesAroundLimitedTime(TaxCategory category) {
-        assertThat(rateAt(category, APR_2027.minus(ONE_MINUTE))).isEqualTo(BASE_RATE);
-        assertThat(rateAt(category, APR_2027)).isEqualTo(LIMITED_RATE);
-        assertThat(rateAt(category, APR_2028.minus(ONE_MINUTE))).isEqualTo(LIMITED_RATE);
-        assertThat(rateAt(category, APR_2028)).isEqualTo(BASE_RATE);
-    }
-
-    /**
-     * 指定した時点の率を、比べやすい文字列（例：10）で返す。
-     *
-     * @param category 税区分
-     * @param at       時点
-     * @return 率（%）
-     */
-    private static String rateAt(TaxCategory category, Instant at) {
-        return category.rateAt(at).orElseThrow().ratePercent().value().toPlainString();
+    private static void assertRates(TaxCategory category, Tuple... expected) {
+        assertThat(category.rates()).extracting(
+                        r -> r.ratePercent().value().toPlainString(),
+                        r -> r.period().effectiveFrom(),
+                        r -> r.period().effectiveTo())
+                .containsExactly(expected);
     }
 
     // ============================== 準備の補助 ==============================
@@ -641,7 +707,7 @@ class TaxCategoryTest {
      * @return 税区分
      */
     private TaxCategory restore(TaxRate... rates) {
-        return factory.restore(new TaxCategory.Snapshot(CATEGORY_ID, NAME, List.of(rates), 3));
+        return factory.restore(new TaxCategory.Snapshot(CATEGORY_ID, NAME, List.of(rates), RESTORED_VERSION));
     }
 
     /**
@@ -652,7 +718,7 @@ class TaxCategoryTest {
      * @param category 基本の税率だけを持つ税区分
      * @param baseId   基本の税率の ID
      */
-    private static void switchToLimitedTimeRate(TaxCategory category, UUID baseId) {
+    private static void switchToLimitedTimeRate(TaxCategory category, TaxRateId baseId) {
         category.replaceRates(List.of(
                 draft(baseId, BASE_RATE, null, APR_2027),
                 newDraft(LIMITED_RATE, APR_2027, APR_2028),

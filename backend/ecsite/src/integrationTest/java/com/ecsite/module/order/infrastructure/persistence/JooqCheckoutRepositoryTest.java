@@ -1,8 +1,13 @@
 package com.ecsite.module.order.infrastructure.persistence;
 
+import com.ecsite.common.model.id.CartId;
+import com.ecsite.common.model.id.MemberId;
 import com.ecsite.module.order.domain.checkout.Checkout;
+import com.ecsite.module.order.domain.checkout.CheckoutId;
 import com.ecsite.module.order.domain.checkout.port.CheckoutRepository;
 import com.ecsite.support.config.IntegrationTest;
+import com.ecsite.support.persistence.QueryPlans;
+import org.jooq.DSLContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -57,6 +62,9 @@ class JooqCheckoutRepositoryTest {
     @Autowired
     CheckoutRepository repository;
 
+    @Autowired
+    DSLContext dsl;
+
     // ============================== テスト ==============================
 
     @Nested
@@ -67,22 +75,22 @@ class JooqCheckoutRepositoryTest {
         @DisplayName("注文手続きを保存すると、カートのバージョンと期限を含めて ID から再構築できる")
         void savesAndRestoresCheckout() {
             // 準備：カートのバージョン 7 の注文手続き
-            var checkout = Checkout.start(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), CART_VERSION, STARTED_AT, TTL, Set.of());
+            var checkout = Checkout.start(new CheckoutId(UUID.randomUUID()), new MemberId(UUID.randomUUID()), new CartId(UUID.randomUUID()), CART_VERSION, STARTED_AT, TTL, Set.of());
 
             // 操作：保存する
             repository.insert(checkout);
 
             // 確認：読むときも、ロックして読むときも、保存したものと等しい
-            assertThat(repository.findById(checkout.id())).contains(checkout);
-            assertThat(repository.lockById(checkout.id())).contains(checkout);
+            assertThat(repository.findById(checkout.id())).get().usingRecursiveComparison().isEqualTo(checkout);
+            assertThat(repository.lockById(checkout.id())).get().usingRecursiveComparison().isEqualTo(checkout);
         }
 
         @Test
         @DisplayName("ない ID には空を返す")
         void returnsEmptyForUnknownId() {
             // 操作と確認：読むときも、ロックして読むときも空
-            assertThat(repository.findById(UUID.randomUUID())).isEmpty();
-            assertThat(repository.lockById(UUID.randomUUID())).isEmpty();
+            assertThat(repository.findById(new CheckoutId(UUID.randomUUID()))).isEmpty();
+            assertThat(repository.lockById(new CheckoutId(UUID.randomUUID()))).isEmpty();
         }
     }
 
@@ -94,23 +102,23 @@ class JooqCheckoutRepositoryTest {
         @DisplayName("カートの注文手続きの ID を全て引け、ほかのカートの注文手続きは含まない")
         void findsIdsByCart() {
             // 準備：同じカートの 2 つと、ほかのカートの 1 つ
-            var cartId = UUID.randomUUID();
+            var cartId = new CartId(UUID.randomUUID());
             var first = checkout(cartId, STARTED_AT);
             var second = checkout(cartId, STARTED_AT.plusSeconds(60));
             repository.insert(first);
             repository.insert(second);
-            repository.insert(checkout(UUID.randomUUID(), STARTED_AT));
+            repository.insert(checkout(new CartId(UUID.randomUUID()), STARTED_AT));
 
             // 操作と確認：同じカートの 2 つだけを引け、注文手続きのないカートは空
             assertThat(repository.findIdsByCartId(cartId)).containsExactlyInAnyOrder(first.id(), second.id());
-            assertThat(repository.findIdsByCartId(UUID.randomUUID())).isEmpty();
+            assertThat(repository.findIdsByCartId(new CartId(UUID.randomUUID()))).isEmpty();
         }
 
         @Test
         @DisplayName("カートの最新の注文手続きの ID は、作成が最も新しいもの")
         void findsLatestIdByCart() {
             // 準備：同じカートの 2 つを、新しい方から保存する
-            var cartId = UUID.randomUUID();
+            var cartId = new CartId(UUID.randomUUID());
             var older = checkout(cartId, STARTED_AT);
             var newer = checkout(cartId, STARTED_AT.plusSeconds(60));
             repository.insert(newer);
@@ -124,7 +132,7 @@ class JooqCheckoutRepositoryTest {
         @DisplayName("注文手続きのないカートの最新の注文手続きの ID は空")
         void findsNoLatestIdForCartWithoutCheckout() {
             // 操作と確認：空
-            assertThat(repository.findLatestIdByCartId(UUID.randomUUID())).isEmpty();
+            assertThat(repository.findLatestIdByCartId(new CartId(UUID.randomUUID()))).isEmpty();
         }
     }
 
@@ -133,20 +141,20 @@ class JooqCheckoutRepositoryTest {
     class DeleteExpired {
 
         @Test
-        @DisplayName("期限が指定した時刻より前の注文手続きだけを消す。ちょうどの時刻のものは残る")
+        @DisplayName("期限が指定した時刻より前の注文手続きだけを削除する。ちょうどの時刻のものは残る")
         void deletesOnlyCheckoutsExpiredBefore() {
             // 準備：期限が、指定する時刻の前、ちょうど、後の 3 つ
-            var expired = checkout(UUID.randomUUID(), OLD_STARTED_AT);
-            var onBoundary = checkout(UUID.randomUUID(), OLD_STARTED_AT.plusSeconds(60));
-            var alive = checkout(UUID.randomUUID(), OLD_STARTED_AT.plusSeconds(120));
+            var expired = checkout(new CartId(UUID.randomUUID()), OLD_STARTED_AT);
+            var onBoundary = checkout(new CartId(UUID.randomUUID()), OLD_STARTED_AT.plusSeconds(60));
+            var alive = checkout(new CartId(UUID.randomUUID()), OLD_STARTED_AT.plusSeconds(120));
             repository.insert(expired);
             repository.insert(onBoundary);
             repository.insert(alive);
 
-            // 操作：ちょうどの注文手続きの期限を指定して消す
+            // 操作：ちょうどの注文手続きの期限を指定して削除する
             var deleted = repository.deleteExpiredBefore(onBoundary.expiresAt(), 10);
 
-            // 確認：前の 1 つだけが消え、ちょうどと後は残る
+            // 確認：前の 1 つだけが削除され、ちょうどと後は残る
             assertThat(deleted).isEqualTo(1);
             assertThat(repository.findById(expired.id())).isEmpty();
             assertThat(repository.findById(onBoundary.id())).isPresent();
@@ -154,18 +162,52 @@ class JooqCheckoutRepositoryTest {
         }
 
         @Test
-        @DisplayName("期限切れの注文手続きは、件数の上限までしか消さない")
+        @DisplayName("期限切れの注文手続きは、件数の上限までしか削除しない")
         void deletesUpToLimit() {
             // 準備：期限切れの 3 つ
             for (int i = 0; i < 3; i++) {
-                repository.insert(checkout(UUID.randomUUID(), OLD_STARTED_AT.plusSeconds(i)));
+                repository.insert(checkout(new CartId(UUID.randomUUID()), OLD_STARTED_AT.plusSeconds(i)));
             }
             var cutoff = OLD_STARTED_AT.plus(TTL).plusSeconds(10);
 
-            // 操作と確認：上限 2 件で消すと、2 件、1 件、0 件の順に消える
+            // 操作と確認：上限 2 件で削除すると、2 件、1 件、0 件の順に削除される
             assertThat(repository.deleteExpiredBefore(cutoff, 2)).isEqualTo(2);
             assertThat(repository.deleteExpiredBefore(cutoff, 2)).isEqualTo(1);
             assertThat(repository.deleteExpiredBefore(cutoff, 2)).isZero();
+        }
+
+        @Test
+        @DisplayName("件数の上限まで削除するときは、期限の古い注文手続きから削除する")
+        void deletesOldestFirst() {
+            // 準備：期限切れの 3 つを、期限の新しい順に保存する
+            var newest = checkout(new CartId(UUID.randomUUID()), OLD_STARTED_AT.plusSeconds(2));
+            var middle = checkout(new CartId(UUID.randomUUID()), OLD_STARTED_AT.plusSeconds(1));
+            var oldest = checkout(new CartId(UUID.randomUUID()), OLD_STARTED_AT);
+            repository.insert(newest);
+            repository.insert(middle);
+            repository.insert(oldest);
+
+            // 操作：上限 1 件で削除する
+            repository.deleteExpiredBefore(OLD_STARTED_AT.plus(TTL).plusSeconds(10), 1);
+
+            // 確認：期限の最も古い 1 つだけが削除される
+            assertThat(repository.findById(oldest.id())).isEmpty();
+            assertThat(repository.findById(middle.id())).isPresent();
+            assertThat(repository.findById(newest.id())).isPresent();
+        }
+
+        @Test
+        @DisplayName("選ぶ行を再評価する計画でも、期限切れの注文手続きは、件数の上限までしか削除しない")
+        void deletesUpToLimitEvenIfSubqueryIsRescanned() {
+            // 準備：期限切れの 3 つと、選ぶ行を外側の行ごとに再評価する計画
+            for (int i = 0; i < 3; i++) {
+                repository.insert(checkout(new CartId(UUID.randomUUID()), OLD_STARTED_AT.plusSeconds(i)));
+            }
+            var cutoff = OLD_STARTED_AT.plus(TTL).plusSeconds(10);
+            QueryPlans.forceSubqueryRescan(dsl);
+
+            // 操作と確認：上限 2 件で削除すると、2 件だけ削除される
+            assertThat(repository.deleteExpiredBefore(cutoff, 2)).isEqualTo(2);
         }
     }
 
@@ -178,7 +220,7 @@ class JooqCheckoutRepositoryTest {
      * @param startedAt 始めた時刻
      * @return 注文手続き（保存しない）
      */
-    private static Checkout checkout(UUID cartId, Instant startedAt) {
-        return Checkout.start(UUID.randomUUID(), UUID.randomUUID(), cartId, 1, startedAt, TTL, Set.of());
+    private static Checkout checkout(CartId cartId, Instant startedAt) {
+        return Checkout.start(new CheckoutId(UUID.randomUUID()), new MemberId(UUID.randomUUID()), cartId, 1, startedAt, TTL, Set.of());
     }
 }

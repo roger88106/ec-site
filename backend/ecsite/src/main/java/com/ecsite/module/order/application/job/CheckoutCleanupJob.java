@@ -1,7 +1,7 @@
 package com.ecsite.module.order.application.job;
 
 import com.ecsite.common.scheduling.ExpiredDataCleanup;
-import com.ecsite.module.order.application.checkout.CheckoutService;
+import com.ecsite.module.order.application.checkout.CheckoutCommandService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -25,7 +25,7 @@ class CheckoutCleanupJob {
     /**
      * 注文手続きのサービス
      */
-    private final CheckoutService service;
+    private final CheckoutCommandService service;
 
     /**
      * 注文手続きの片付けの設定
@@ -40,10 +40,11 @@ class CheckoutCleanupJob {
     /**
      * 期限から保存期間を過ぎた注文手続きを消す。
      */
-    // 設定の Bean の名前は「接頭辞-完全修飾名」（@EnableConfigurationProperties の決まり）
+    // 設定の Bean の名前は「接頭辞-完全修飾名」（設定の型の登録の決まり）
     @Scheduled(fixedDelayString = "#{@'ecsite.order.cleanup-"
             + "com.ecsite.module.order.application.job.CheckoutCleanupProperties'.interval()}")
-    @SchedulerLock(name = "checkout-cleanup")
+    // ロックを持つ時間の上限は 10 分。DB の削除だけで外部を呼ばず、通常は上限よりずっと短く終わる。止まったインスタンスのロックが長く残らない値にする
+    @SchedulerLock(name = "checkout-cleanup", lockAtMostFor = "PT10M")
     void cleanUp() {
         var expiredBefore = clock.instant().minus(properties.retention());
         ExpiredDataCleanup.run(log, "期限切れの注文手続き", properties.batchSize(),

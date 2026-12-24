@@ -1,6 +1,8 @@
 package com.ecsite.module.cart.domain;
 
 import com.ecsite.common.error.CommonErrorCode;
+import com.ecsite.common.model.id.CartId;
+import com.ecsite.common.model.id.VariantId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -41,17 +43,22 @@ class CartTest {
     /**
      * カートの品目の数の上限
      */
-    private static final int MAX_ITEMS = 30;
+    private static final int MAX_ITEMS = Cart.MAX_ITEMS;
+
+    /**
+     * 数量の下限（本番の Cart は下限を定数にせず直書きしているため、テストの中で決める）
+     */
+    private static final int QUANTITY_MIN = 1;
 
     /**
      * 白のバリアント ID
      */
-    private static final UUID WHITE = UUID.randomUUID();
+    private static final VariantId WHITE = new VariantId(UUID.randomUUID());
 
     /**
      * 黒のバリアント ID
      */
-    private static final UUID BLACK = UUID.randomUUID();
+    private static final VariantId BLACK = new VariantId(UUID.randomUUID());
 
     // ============================== テスト ==============================
 
@@ -128,9 +135,9 @@ class CartTest {
     class QuantityLimit {
 
         @ParameterizedTest(name = "「{0}」")
-        @ValueSource(ints = {0, -1, 11})
-        @DisplayName("AC-75 1〜10 の外の数量は拒否される")
-        void rejectsQuantityOutOfRange(int quantity) {
+        @ValueSource(ints = {QUANTITY_MIN - 1, QUANTITY_MIN - 2})
+        @DisplayName("AC-75 下限の 1 より少ない数量は拒否される")
+        void rejectsQuantityBelowMin(int quantity) {
             // 準備：空のカート
             var cart = newCart();
 
@@ -138,18 +145,40 @@ class CartTest {
             assertBusinessError(() -> cart.add(WHITE, quantity, NOW), CartErrorCode.INVALID_CART_QUANTITY);
         }
 
-        @ParameterizedTest(name = "「{0}」")
-        @ValueSource(ints = {1, 10})
-        @DisplayName("AC-75 範囲の端の数量は入れられる")
-        void acceptsQuantityAtBoundary(int quantity) {
+        @Test
+        @DisplayName("AC-75 上限の 10 を 1 つ超える数量 11 は拒否される")
+        void rejectsQuantityOneOverMax() {
             // 準備：空のカート
             var cart = newCart();
 
-            // 操作：白を入れる
-            cart.add(WHITE, quantity, NOW);
+            // 操作と確認：業務のエラー INVALID_CART_QUANTITY で拒否される
+            assertBusinessError(() -> cart.add(WHITE, Cart.MAX_QUANTITY + 1, NOW), CartErrorCode.INVALID_CART_QUANTITY);
+        }
 
-            // 確認：入れた数量になる
-            assertThat(cart.itemsAt(NOW).getFirst().quantity()).isEqualTo(quantity);
+        @Test
+        @DisplayName("AC-75 下限ちょうどの数量 1 は入れられる")
+        void acceptsQuantityAtMin() {
+            // 準備：空のカート
+            var cart = newCart();
+
+            // 操作：白を 1 個入れる
+            cart.add(WHITE, QUANTITY_MIN, NOW);
+
+            // 確認：1 個になる
+            assertThat(cart.itemsAt(NOW).getFirst().quantity()).isEqualTo(QUANTITY_MIN);
+        }
+
+        @Test
+        @DisplayName("AC-75 上限ちょうどの数量 10 は入れられる")
+        void acceptsQuantityAtMax() {
+            // 準備：空のカート
+            var cart = newCart();
+
+            // 操作：白を 10 個入れる
+            cart.add(WHITE, Cart.MAX_QUANTITY, NOW);
+
+            // 確認：上限と同じ個数になる
+            assertThat(cart.itemsAt(NOW).getFirst().quantity()).isEqualTo(Cart.MAX_QUANTITY);
         }
 
         @Test
@@ -215,10 +244,10 @@ class CartTest {
         void rejects31stItem() {
             // 準備：30 品目のカート
             var cart = newCart();
-            fill(cart, UUID.randomUUID());
+            fill(cart, new VariantId(UUID.randomUUID()));
 
             // 操作と確認：業務のエラー TOO_MANY_CART_ITEMS で拒否される
-            assertBusinessError(() -> cart.add(UUID.randomUUID(), 1, NOW), CartErrorCode.TOO_MANY_CART_ITEMS);
+            assertBusinessError(() -> cart.add(new VariantId(UUID.randomUUID()), 1, NOW), CartErrorCode.TOO_MANY_CART_ITEMS);
         }
 
         @Test
@@ -226,7 +255,7 @@ class CartTest {
         void mergesExistingItemWhenFull() {
             // 準備：30 品目のカート
             var cart = newCart();
-            var first = UUID.randomUUID();
+            var first = new VariantId(UUID.randomUUID());
             fill(cart, first);
 
             // 操作：カートにあるバリアントを入れる
@@ -296,9 +325,9 @@ class CartTest {
         }
 
         @ParameterizedTest(name = "「{0}」")
-        @ValueSource(ints = {0, -1, 11})
-        @DisplayName("AC-78 1〜10 の外の数量への変更は拒否される")
-        void rejectsChangingOutOfRange(int quantity) {
+        @ValueSource(ints = {QUANTITY_MIN - 1, QUANTITY_MIN - 2})
+        @DisplayName("AC-78 下限の 1 より少ない数量への変更は拒否される")
+        void rejectsChangingBelowMin(int quantity) {
             // 準備：白 2 個、黒 1 個のカート
             var cart = whiteAndBlack();
 
@@ -306,20 +335,44 @@ class CartTest {
             assertBusinessError(() -> cart.changeQuantity(WHITE, quantity, NOW), CartErrorCode.INVALID_CART_QUANTITY);
         }
 
-        @ParameterizedTest(name = "「{0}」")
-        @ValueSource(ints = {1, 10})
-        @DisplayName("AC-78 範囲の端の数量へは変更できる")
-        void changesToQuantityAtBoundary(int quantity) {
+        @Test
+        @DisplayName("AC-78 上限の 10 を 1 つ超える数量 11 への変更は拒否される")
+        void rejectsChangingOneOverMax() {
             // 準備：白 2 個、黒 1 個のカート
             var cart = whiteAndBlack();
 
-            // 操作：白の数量を変える
-            cart.changeQuantity(WHITE, quantity, NOW);
-
-            // 確認：白が変えた数量になる
-            assertThat(cart.itemsAt(NOW)).filteredOn(item -> item.variantId().equals(WHITE))
-                    .singleElement().extracting(CartItem::quantity).isEqualTo(quantity);
+            // 操作と確認：業務のエラー INVALID_CART_QUANTITY で拒否される
+            assertBusinessError(() -> cart.changeQuantity(WHITE, Cart.MAX_QUANTITY + 1, NOW), CartErrorCode.INVALID_CART_QUANTITY);
         }
+
+        @Test
+        @DisplayName("AC-78 下限ちょうどの数量 1 へは変更できる")
+        void changesToMinQuantity() {
+            // 準備：白 2 個、黒 1 個のカート
+            var cart = whiteAndBlack();
+
+            // 操作：白の数量を 1 にする
+            cart.changeQuantity(WHITE, QUANTITY_MIN, NOW);
+
+            // 確認：白が 1 個になる
+            assertThat(cart.itemsAt(NOW)).filteredOn(item -> item.variantId().equals(WHITE))
+                    .singleElement().extracting(CartItem::quantity).isEqualTo(QUANTITY_MIN);
+        }
+
+        @Test
+        @DisplayName("AC-78 上限ちょうどの数量 10 へは変更できる")
+        void changesToMaxQuantity() {
+            // 準備：白 2 個、黒 1 個のカート
+            var cart = whiteAndBlack();
+
+            // 操作：白の数量を 10 にする
+            cart.changeQuantity(WHITE, Cart.MAX_QUANTITY, NOW);
+
+            // 確認：白が 10 個になる
+            assertThat(cart.itemsAt(NOW)).filteredOn(item -> item.variantId().equals(WHITE))
+                    .singleElement().extracting(CartItem::quantity).isEqualTo(Cart.MAX_QUANTITY);
+        }
+
     }
 
     @Nested
@@ -331,11 +384,11 @@ class CartTest {
         void removesOnlyGivenItems() {
             // 準備：白、黒、他の 3 品目のカート
             var cart = newCart();
-            var other = UUID.randomUUID();
+            var other = new VariantId(UUID.randomUUID());
             addThree(cart, other);
 
             // 操作：白と黒を一度に除く
-            cart.removeAll(List.of(WHITE, BLACK), NOW);
+            cart.removeAll(List.of(WHITE, BLACK), NOW, NOW);
 
             // 確認：他の品目だけ
             assertThat(cart.itemsAt(NOW)).extracting(CartItem::variantId).containsExactly(other);
@@ -346,10 +399,10 @@ class CartTest {
         void incrementsVersionOnce() {
             // 準備：3 品目を入れて、バージョンが 3 のカート
             var cart = newCart();
-            addThree(cart, UUID.randomUUID());
+            addThree(cart, new VariantId(UUID.randomUUID()));
 
             // 操作：白と黒を一度に除く
-            cart.removeAll(List.of(WHITE, BLACK), NOW);
+            cart.removeAll(List.of(WHITE, BLACK), NOW, NOW);
 
             // 確認：1 だけ上がる（保存の楽観ロックは、1 つ前のバージョンと比べるため）
             assertThat(cart.version()).isEqualTo(4);
@@ -360,14 +413,44 @@ class CartTest {
         void keepsVersionWithoutChange() {
             // 準備：白と黒を除いて、バージョンが 4 のカート
             var cart = newCart();
-            addThree(cart, UUID.randomUUID());
-            cart.removeAll(List.of(WHITE, BLACK), NOW);
+            addThree(cart, new VariantId(UUID.randomUUID()));
+            cart.removeAll(List.of(WHITE, BLACK), NOW, NOW);
 
             // 操作：もうない白と、入れていないバリアントを除く
-            cart.removeAll(List.of(WHITE, UUID.randomUUID()), NOW);
+            cart.removeAll(List.of(WHITE, new VariantId(UUID.randomUUID())), NOW, NOW);
 
             // 確認：4 のまま
             assertThat(cart.version()).isEqualTo(4);
+        }
+
+        @Test
+        @DisplayName("入れた日時が上限より後の品目は除かず、上限と同じ時刻の品目は除く")
+        void keepsItemsAddedAfterLimit() {
+            // 準備：NOW に白、1 秒後に黒を入れたカート
+            var cart = newCart();
+            cart.add(WHITE, 1, NOW);
+            cart.add(BLACK, 1, NOW.plusSeconds(1));
+
+            // 操作：上限を NOW にして、白と黒を除く
+            cart.removeAll(List.of(WHITE, BLACK), NOW, NOW.plusSeconds(2));
+
+            // 確認：上限と同じ時刻の白は除かれ、後に入れた黒は残る
+            assertThat(cart.itemsAt(NOW.plusSeconds(2))).extracting(CartItem::variantId).containsExactly(BLACK);
+        }
+
+        @Test
+        @DisplayName("上限より前に入れた品目は、上限の後に数量を変えていても除く")
+        void removesItemWhoseQuantityChangedAfterLimit() {
+            // 準備：NOW に白を入れ、1 秒後に数量を変えたカート
+            var cart = newCart();
+            cart.add(WHITE, 1, NOW);
+            cart.changeQuantity(WHITE, 3, NOW.plusSeconds(1));
+
+            // 操作：上限を NOW にして、白を除く
+            cart.removeAll(List.of(WHITE), NOW, NOW.plusSeconds(2));
+
+            // 確認：入れた日時は変わらないので、除かれる
+            assertThat(cart.itemsAt(NOW.plusSeconds(2))).isEmpty();
         }
     }
 
@@ -513,7 +596,7 @@ class CartTest {
             var cart = whiteAndBlack();
 
             // 操作：30 日たってから白と黒を一度に除く
-            cart.removeAll(List.of(WHITE, BLACK), NOW.plus(EXPIRY));
+            cart.removeAll(List.of(WHITE, BLACK), NOW, NOW.plus(EXPIRY));
 
             // 確認：期限の前から見た品目は白・黒のままで、バージョンは 2 のまま
             assertThat(cart.itemsAt(NOW)).extracting(CartItem::variantId).containsExactly(WHITE, BLACK);
@@ -536,7 +619,7 @@ class CartTest {
      * @return カート
      */
     private static Cart newCart() {
-        return Cart.create(UUID.randomUUID(), NOW);
+        return Cart.create(new CartId(UUID.randomUUID()), NOW);
     }
 
     /**
@@ -557,7 +640,7 @@ class CartTest {
      * @param cart  入れるカート
      * @param other 他のバリアント ID（実行ごとに作るので、定数にできない）
      */
-    private static void addThree(Cart cart, UUID other) {
+    private static void addThree(Cart cart, VariantId other) {
         cart.add(WHITE, 1, NOW);
         cart.add(BLACK, 2, NOW);
         cart.add(other, 1, NOW);
@@ -569,7 +652,7 @@ class CartTest {
      * @param cart  入れるカート
      * @param first 先頭のバリアント ID（実行ごとに作るので、定数にできない）
      */
-    private static void fill(Cart cart, UUID first) {
+    private static void fill(Cart cart, VariantId first) {
         cart.add(first, 1, NOW);
         addDistinct(cart, MAX_ITEMS - 1);
     }
@@ -582,7 +665,7 @@ class CartTest {
      */
     private static void addDistinct(Cart cart, int count) {
         for (int i = 0; i < count; i++) {
-            cart.add(UUID.randomUUID(), 1, NOW);
+            cart.add(new VariantId(UUID.randomUUID()), 1, NOW);
         }
     }
 }

@@ -2,9 +2,13 @@ package com.ecsite.module.order.domain.order;
 
 import com.ecsite.common.error.exception.BusinessException;
 import com.ecsite.common.model.base.AggregateRoot;
+import com.ecsite.common.model.id.MemberId;
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.model.value.BoundedText;
+import com.ecsite.common.model.value.Money;
 import com.ecsite.common.model.value.Operator;
 import com.ecsite.module.order.domain.OrderErrorCode;
+import com.ecsite.module.order.domain.checkout.CheckoutId;
 import com.ecsite.module.order.domain.order.vo.BuyerProfile;
 import com.ecsite.module.order.domain.order.vo.Cancellation;
 import com.ecsite.module.order.domain.order.vo.CancellationKind;
@@ -17,6 +21,7 @@ import com.ecsite.module.order.domain.quote.Quote;
 import com.ecsite.module.order.domain.quote.QuoteItem;
 import com.ecsite.module.order.event.OrderShipped;
 import com.ecsite.module.order.event.OrderStatusChanged;
+import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NonNull;
 import lombok.experimental.Accessors;
@@ -27,7 +32,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -39,6 +43,7 @@ import java.util.regex.Pattern;
  */
 @Getter
 @Accessors(fluent = true)
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
 @org.jmolecules.ddd.annotation.AggregateRoot
 public class Order extends AggregateRoot {
 
@@ -65,7 +70,8 @@ public class Order extends AggregateRoot {
      * 注文 ID
      */
     @Identity
-    private final UUID id;
+    @EqualsAndHashCode.Include
+    private final OrderId id;
 
     /**
      * 注文番号
@@ -75,12 +81,12 @@ public class Order extends AggregateRoot {
     /**
      * 注文手続き ID（注文手続き 1 つにつき注文は 1 つ）
      */
-    private final UUID checkoutId;
+    private final CheckoutId checkoutId;
 
     /**
      * 会員 ID（注文した会員）
      */
-    private final UUID memberId;
+    private final MemberId memberId;
 
     /**
      * 注文日時（価格と税率を判定した時点）
@@ -101,6 +107,14 @@ public class Order extends AggregateRoot {
      * 金額の内訳
      */
     private final Amounts amounts;
+
+    /**
+     * 送料の消費税
+     *
+     * <p>注文の成立のときに、送料だけを課税対象として求めた額。送料の消費税を保存する前に成立した注文は null。
+     */
+    @Nullable
+    private final Money shippingTax;
 
     /**
      * メールアドレス
@@ -144,12 +158,37 @@ public class Order extends AggregateRoot {
 
     /**
      * 全属性コンストラクタ
+     *
+     * <p>メールアドレスと、状態と取消の情報（申請、キャンセル）の整合を検査する。
+     *
+     * @param id                  注文 ID
+     * @param orderNumber         注文番号
+     * @param checkoutId          注文手続き ID
+     * @param memberId            会員 ID
+     * @param orderedAt           注文日時
+     * @param status              状態
+     * @param lines               明細
+     * @param amounts             金額の内訳
+     * @param shippingTax         送料の消費税（保存する前に成立した注文は null）
+     * @param email               メールアドレス（null なら拒否する）
+     * @param shippingAddress     お届け先
+     * @param buyerProfile        注文時の年齢と性別
+     * @param cancellationRequest キャンセルの申請
+     * @param cancellation        キャンセル
+     * @param version             バージョン
+     * @throws BusinessException メールアドレスの形が違う（{@code INVALID_EMAIL}）
      */
-    private Order(@NonNull UUID id, @NonNull OrderNumber orderNumber, @NonNull UUID checkoutId, @NonNull UUID memberId,
+    private Order(@NonNull OrderId id, @NonNull OrderNumber orderNumber, @NonNull CheckoutId checkoutId, @NonNull MemberId memberId,
                   @NonNull Instant orderedAt, @NonNull OrderStatus status, @NonNull List<OrderLine> lines,
-                  @NonNull Amounts amounts, @NonNull String email, @NonNull ShippingAddress shippingAddress,
+                  @NonNull Amounts amounts, @Nullable Money shippingTax, @Nullable String email,
+                  @NonNull ShippingAddress shippingAddress,
                   @NonNull BuyerProfile buyerProfile, @Nullable CancellationRequest cancellationRequest,
                   @Nullable Cancellation cancellation, long version) {
+        // メールアドレスは、空でなく、長さの上限以内で、形式に合うこと
+        if (email == null || email.length() > EMAIL_MAX_LENGTH || !EMAIL.matcher(email).matches()) {
+            throw BusinessException.of(OrderErrorCode.INVALID_EMAIL);
+        }
+        verifyCancellation(status, cancellationRequest, cancellation);
         this.id = id;
         this.orderNumber = orderNumber;
         this.checkoutId = checkoutId;
@@ -158,6 +197,7 @@ public class Order extends AggregateRoot {
         this.status = status;
         this.lines = List.copyOf(lines);
         this.amounts = amounts;
+        this.shippingTax = shippingTax;
         this.email = email;
         this.shippingAddress = shippingAddress;
         this.buyerProfile = buyerProfile;
@@ -183,15 +223,11 @@ public class Order extends AggregateRoot {
      * @return 注文
      * @throws BusinessException メールアドレスの形が違う（{@code INVALID_EMAIL}）
      */
-    public static Order place(UUID id, OrderNumber orderNumber, UUID checkoutId, UUID memberId, Instant orderedAt,
-                              @NonNull Quote quote,
+    public static Order place(OrderId id, OrderNumber orderNumber, CheckoutId checkoutId, MemberId memberId, Instant orderedAt,
+                              Quote quote,
                               @Nullable String email, ShippingAddress shippingAddress, BuyerProfile buyerProfile) {
         if (!quote.orderable()) {
             throw new IllegalArgumentException("注文できない見積もりからは注文を作れません");
-        }
-        // メールアドレスは、空でなく、長さの上限以内で、形式に合うこと
-        if (email == null || email.length() > EMAIL_MAX_LENGTH || !EMAIL.matcher(email).matches()) {
-            throw BusinessException.of(OrderErrorCode.INVALID_EMAIL);
         }
         // 行番号は 1 から、見積もりの品目の並びで振る
         var lines = new ArrayList<OrderLine>();
@@ -199,21 +235,12 @@ public class Order extends AggregateRoot {
             lines.add(toLine(lines.size() + 1, item));
         }
         var order = new Order(id, orderNumber, checkoutId, memberId, orderedAt, OrderStatus.PENDING_PAYMENT, lines, quote.amounts(),
-                email, shippingAddress, buyerProfile, null, null, 0);
+                quote.shippingTax(), email, shippingAddress, buyerProfile, null, null, 0);
         order.registerEvent(OrderStatusChanged.of(orderedAt, id, null, OrderStatusChanged.Status.PENDING_PAYMENT, null, null));
         return order;
     }
 
 // ============================== ドメインの振る舞い ==============================
-
-    /**
-     * 支払待ちかを返す。
-     *
-     * @return 「支払待ち」なら true
-     */
-    public boolean isAwaitingPayment() {
-        return status == OrderStatus.PENDING_PAYMENT;
-    }
 
     /**
      * 出荷できるかを返す。
@@ -292,7 +319,7 @@ public class Order extends AggregateRoot {
      * @param now 現在時刻
      * @return 受付にしたら true。支払待ちでなければ false
      */
-    public boolean acceptPayment(@NonNull Instant now) {
+    public boolean acceptPayment(Instant now) {
         if (status != OrderStatus.PENDING_PAYMENT) {
             return false;
         }
@@ -308,7 +335,7 @@ public class Order extends AggregateRoot {
      * @param now 現在時刻
      * @return キャンセルにしたら true。支払待ちでなければ false
      */
-    public boolean expirePayment(@NonNull Instant now) {
+    public boolean expirePayment(Instant now) {
         if (status != OrderStatus.PENDING_PAYMENT) {
             return false;
         }
@@ -326,12 +353,12 @@ public class Order extends AggregateRoot {
      * @param now            現在時刻（出荷日時）
      * @throws BusinessException 受付でない（{@code ORDER_NOT_SHIPPABLE}）
      */
-    public void ship(@NonNull Carrier carrier, @NonNull String trackingNumber, @NonNull Instant now) {
+    public void ship(Carrier carrier, String trackingNumber, Instant now) {
         if (!isShippable()) {
             throw BusinessException.of(OrderErrorCode.ORDER_NOT_SHIPPABLE);
         }
         changeStatus(OrderStatus.SHIPPED, now);
-        registerEvent(OrderShipped.of(now, id, orderNumber.value(), email, carrier.toEventCarrier(),
+        registerEvent(OrderShipped.of(now, id, orderNumber.value(), carrier.toEventCarrier(),
                 trackingNumber));
     }
 
@@ -342,12 +369,13 @@ public class Order extends AggregateRoot {
      *
      * @param reason 理由（任意、{@value #REASON_MAX_LENGTH} 文字まで）。空白だけなら理由なし
      * @param now    現在時刻
+     * @return 申請中にしたら true。すでに申請中なら false
      * @throws BusinessException 申請できない注文（{@code CANCELLATION_NOT_REQUESTABLE}）
      * @throws BusinessException 理由が {@value #REASON_MAX_LENGTH} 文字を超える（{@code INVALID_CANCELLATION_REASON}）
      */
-    public void requestCancellation(@Nullable String reason, @NonNull Instant now) {
+    public boolean requestCancellation(@Nullable String reason, Instant now) {
         if (status == OrderStatus.CANCELLATION_REQUESTED) {
-            return;
+            return false;
         }
         // 申請は 1 回だけ ※却下済み・キャンセル済みも申請できない
         if (!isCancellationRequestable()) {
@@ -356,6 +384,7 @@ public class Order extends AggregateRoot {
         cancellationRequest = new CancellationRequest(now, optionalReason(reason), CancellationRequest.Result.PENDING,
                 null, null);
         changeStatus(OrderStatus.CANCELLATION_REQUESTED, now);
+        return true;
     }
 
     /**
@@ -368,7 +397,7 @@ public class Order extends AggregateRoot {
      * @return キャンセルにしたら true。すでにキャンセルなら false
      * @throws BusinessException キャンセル申請中でない（{@code CANCELLATION_NOT_PENDING}）
      */
-    public boolean approveCancellation(@NonNull Operator operator, @NonNull Instant now) {
+    public boolean approveCancellation(Operator operator, Instant now) {
         if (status == OrderStatus.CANCELLED) {
             return false;
         }
@@ -389,7 +418,7 @@ public class Order extends AggregateRoot {
      * @param now      現在時刻
      * @throws BusinessException キャンセル申請中でない（{@code CANCELLATION_NOT_PENDING}）
      */
-    public void rejectCancellation(@NonNull Operator operator, @NonNull Instant now) {
+    public void rejectCancellation(Operator operator, Instant now) {
         if (!isCancellationPending()) {
             throw BusinessException.of(OrderErrorCode.CANCELLATION_NOT_PENDING);
         }
@@ -416,7 +445,7 @@ public class Order extends AggregateRoot {
      * @throws BusinessException 出荷済みで在庫に戻すかの指定がない（{@code RESTOCK_CHOICE_REQUIRED}）
      */
     public boolean cancelByOperator(@Nullable String reason, @Nullable Boolean restock, boolean returned,
-                                    @NonNull Operator operator, @NonNull Instant now) {
+                                    Operator operator, Instant now) {
         // 理由の確認
         var required = optionalReason(reason);
         if (required == null) {
@@ -454,6 +483,45 @@ public class Order extends AggregateRoot {
     }
 
 // ============================== プライベートメソッド ==============================
+
+    /**
+     * 状態と、キャンセルの申請・キャンセルが整合するかを検査する。
+     *
+     * <p>メッセージには状態の名前だけを書き、申請とキャンセルの値を書かない（DB から戻した値が入るため）。
+     *
+     * @param status              状態
+     * @param cancellationRequest キャンセルの申請
+     * @param cancellation        キャンセル
+     */
+    private static void verifyCancellation(OrderStatus status, @Nullable CancellationRequest cancellationRequest,
+                                           @Nullable Cancellation cancellation) {
+        var result = cancellationRequest == null ? null : cancellationRequest.result();
+        switch (status) {
+            // 支払待ちは申請できない
+            case PENDING_PAYMENT -> {
+                if (result != null || cancellation != null) {
+                    throw new IllegalArgumentException("支払待ちの注文は、申請とキャンセルを持たない");
+                }
+            }
+            // 申請していないか、申請を却下して受付に戻した注文と、そこから出荷した注文
+            case ACCEPTED, SHIPPED -> {
+                if ((result != null && result != CancellationRequest.Result.REJECTED) || cancellation != null) {
+                    throw new IllegalArgumentException("受付と出荷済みの注文は、申請がないか却下した申請を持ち、キャンセルを持たない");
+                }
+            }
+            case CANCELLATION_REQUESTED -> {
+                if (result != CancellationRequest.Result.PENDING || cancellation != null) {
+                    throw new IllegalArgumentException("申請中の注文は、申請中の申請を持ち、キャンセルを持たない");
+                }
+            }
+            // 申請中からのキャンセルは申請を承認にし、受付・出荷済みからのキャンセルは申請を変えない
+            case CANCELLED -> {
+                if (result == CancellationRequest.Result.PENDING || cancellation == null) {
+                    throw new IllegalArgumentException("キャンセル済みの注文は、キャンセルを持ち、申請中の申請を持たない");
+                }
+            }
+        }
+    }
 
     /**
      * 申請に結果を記録する。
@@ -533,6 +601,7 @@ public class Order extends AggregateRoot {
      * @param status              状態
      * @param lines               明細
      * @param amounts             金額の内訳
+     * @param shippingTax         送料の消費税（保存する前に成立した注文は null）
      * @param email               メールアドレス
      * @param shippingAddress     お届け先
      * @param buyerProfile        注文時の年齢と性別
@@ -540,9 +609,11 @@ public class Order extends AggregateRoot {
      * @param cancellation        キャンセル
      * @param version             バージョン
      */
-    public record Snapshot(UUID id, OrderNumber orderNumber, UUID checkoutId, UUID memberId, Instant orderedAt, OrderStatus status,
-                           List<OrderLine> lines, Amounts amounts, String email, ShippingAddress shippingAddress,
-                           BuyerProfile buyerProfile, @Nullable CancellationRequest cancellationRequest, @Nullable Cancellation cancellation,
+    public record Snapshot(@NonNull OrderId id, @NonNull OrderNumber orderNumber, @NonNull CheckoutId checkoutId, @NonNull MemberId memberId,
+                           @NonNull Instant orderedAt, @NonNull OrderStatus status,
+                           @NonNull List<OrderLine> lines, @NonNull Amounts amounts, @Nullable Money shippingTax, String email,
+                           @NonNull ShippingAddress shippingAddress,
+                           @NonNull BuyerProfile buyerProfile, @Nullable CancellationRequest cancellationRequest, @Nullable Cancellation cancellation,
                            long version) {
     }
 
@@ -552,8 +623,8 @@ public class Order extends AggregateRoot {
      * @return 注文のスナップショット
      */
     public Snapshot toSnapshot() {
-        return new Snapshot(id, orderNumber, checkoutId, memberId, orderedAt, status, lines, amounts, email, shippingAddress,
-                buyerProfile, cancellationRequest, cancellation, version);
+        return new Snapshot(id, orderNumber, checkoutId, memberId, orderedAt, status, lines, amounts, shippingTax, email,
+                shippingAddress, buyerProfile, cancellationRequest, cancellation, version);
     }
 
     /**
@@ -564,7 +635,8 @@ public class Order extends AggregateRoot {
      */
     public static Order restore(Snapshot snapshot) {
         return new Order(snapshot.id(), snapshot.orderNumber(), snapshot.checkoutId(), snapshot.memberId(), snapshot.orderedAt(),
-                snapshot.status(), snapshot.lines(), snapshot.amounts(), snapshot.email(), snapshot.shippingAddress(), snapshot.buyerProfile(),
+                snapshot.status(), snapshot.lines(), snapshot.amounts(), snapshot.shippingTax(), snapshot.email(),
+                snapshot.shippingAddress(), snapshot.buyerProfile(),
                 snapshot.cancellationRequest(), snapshot.cancellation(), snapshot.version());
     }
 }

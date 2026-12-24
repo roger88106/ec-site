@@ -90,11 +90,13 @@ async function errorCodeOf(response: Response): Promise<string | null> {
 /**
  * 店舗 API（store.yaml）の公開の口（店舗画面の構成の「API の呼び出し」）
  *
- * token を付けない。接続先は環境変数 STORE_API_BASE_URL。結果は Next.js の fetch のキャッシュで REVALIDATE_SECONDS の秒数まで使い回す。
+ * token を付けない。接続先は環境変数 STORE_API_BASE_URL。GET の結果は Next.js の fetch のキャッシュで REVALIDATE_SECONDS の秒数まで使い回す。
+ * キャッシュの指定は GET だけに付ける。200 を返す更新の操作が加わったときに、古い応答を使わないため。
  */
 const api = createClient<paths>({
   baseUrl: BASE_URL,
-  requestInitExt: { next: { revalidate: REVALIDATE_SECONDS } },
+  fetch: (request: Request) =>
+    request.method === 'GET' ? fetch(request, { next: { revalidate: REVALIDATE_SECONDS } }) : fetch(request),
 })
 api.use(timeout, trace, serverErrorLog)
 

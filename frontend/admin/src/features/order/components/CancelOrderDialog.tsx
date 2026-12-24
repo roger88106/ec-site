@@ -1,4 +1,5 @@
 import { Button } from '@ec-site/shared/ui/button'
+import { Textarea } from '@ec-site/shared/ui/textarea'
 import { useForm, useWatch } from 'react-hook-form'
 import { useTranslations } from 'use-intl'
 import { setServerFieldErrors } from '@/api/formErrors'
@@ -13,7 +14,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
-import { Textarea } from '@/components/ui/textarea'
 
 /** 理由の長さの上限 */
 const REASON_MAX_LENGTH = schemas.CancelOrderRequest.reason.maxLength

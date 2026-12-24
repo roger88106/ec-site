@@ -34,6 +34,12 @@ describe('一覧の商品のカード', () => {
     expect(view.getByText('在庫なし')).toBeInTheDocument()
   })
 
+  test('AC-681-10 カードの画像は、画面の外にあるものを読み込まないよう、遅延読み込みにする', () => {
+    const view = renderStatic(<ProductCard product={product()} />)
+
+    expect(view.getByRole('img', { name: '商品の画像' })).toHaveAttribute('loading', 'lazy')
+  })
+
   test('画像がなければ、画像を出さずに商品名を出す', () => {
     const view = renderStatic(<ProductCard product={product({ imageUrl: null })} />)
 

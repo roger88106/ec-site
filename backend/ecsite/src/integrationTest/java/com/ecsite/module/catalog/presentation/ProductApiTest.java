@@ -1,5 +1,6 @@
 package com.ecsite.module.catalog.presentation;
 
+import com.ecsite.module.catalog.support.ProductRequests;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.data.CatalogTestData;
@@ -21,9 +22,9 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-import static com.ecsite.module.catalog.presentation.ProductRequests.BASE;
-import static com.ecsite.module.catalog.presentation.ProductRequests.productJson;
-import static com.ecsite.module.catalog.presentation.ProductRequests.updateJson;
+import static com.ecsite.module.catalog.support.ProductRequests.BASE;
+import static com.ecsite.module.catalog.support.ProductRequests.productJson;
+import static com.ecsite.module.catalog.support.ProductRequests.updateJson;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -283,7 +284,7 @@ class ProductApiTest {
             // 操作：商品を登録する
             var id = products.createdId(fullProductJson());
 
-            // 確認：非公開で、C 側に表示されたことがない
+            // 確認：非公開で、店舗に表示されたことがない
             products.getProduct(id)
                     .andExpect(jsonPath("$.status").value("UNPUBLISHED"))
                     .andExpect(jsonPath("$.firstShownAt").value(nullValue()));
@@ -330,11 +331,35 @@ class ProductApiTest {
         @Test
         @DisplayName("AC-13 軸が 4 つ以上なら 400")
         void rejectsFourAxes() throws Exception {
-            // 操作と確認：軸を 4 つ指定すると、リクエストの誤りで拒否される
+            // 操作と確認：軸を 4 つ指定すると、400 で拒否される
             products.create("""
                             {"productCode": "%s", "name": "%s", "description": "", "taxCategoryId": "%s",
                              "priceExclTax": %d, "axes": ["%s", "%s", "%s", "柄"]}"""
                             .formatted(PRODUCT_CODE, NAME, standard, PRICE_EXCL_TAX, AXIS_COLOR, AXIS_SIZE, AXIS_MATERIAL))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+        }
+
+        @Test
+        @DisplayName("所属カテゴリの要素が null なら 400")
+        void rejectsNullCategoryId() throws Exception {
+            // 操作と確認：400 で拒否される
+            products.create("""
+                            {"productCode": "%s", "name": "%s", "description": "", "taxCategoryId": "%s",
+                             "priceExclTax": %d, "categoryIds": [null]}"""
+                            .formatted(PRODUCT_CODE, NAME, standard, PRICE_EXCL_TAX))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+        }
+
+        @Test
+        @DisplayName("軸の要素が null なら 400")
+        void rejectsNullAxis() throws Exception {
+            // 操作と確認：400 で拒否される
+            products.create("""
+                            {"productCode": "%s", "name": "%s", "description": "", "taxCategoryId": "%s",
+                             "priceExclTax": %d, "axes": [null]}"""
+                            .formatted(PRODUCT_CODE, NAME, standard, PRICE_EXCL_TAX))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
         }
@@ -355,7 +380,7 @@ class ProductApiTest {
         @ValueSource(strings = {"abc-001", "-ABC", "ABC-", "ABC--1"})
         @DisplayName("AC-15 商品品番の形式が違えば 400")
         void rejectsInvalidProductCode(String code) throws Exception {
-            // 操作と確認：リクエストの誤りで拒否される
+            // 操作と確認：400 で拒否される
             products.create(productJson(code, standard, PRICE_EXCL_TAX))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -364,7 +389,7 @@ class ProductApiTest {
         @Test
         @DisplayName("AC-16 税区分がなければ 400")
         void rejectsMissingTaxCategory() throws Exception {
-            // 操作と確認：税区分を省くと、リクエストの誤りで拒否される
+            // 操作と確認：税区分を省くと、400 で拒否される
             products.create("""
                             {"productCode": "%s", "name": "%s", "description": "", "priceExclTax": %d}"""
                             .formatted(PRODUCT_CODE, NAME, PRICE_EXCL_TAX))
@@ -404,7 +429,7 @@ class ProductApiTest {
         @Test
         @DisplayName("AC-25 税抜価格が 1 円未満なら 400")
         void rejectsPriceLessThanOneYen() throws Exception {
-            // 操作と確認：0 円は、リクエストの誤りで拒否される
+            // 操作と確認：0 円は、400 で拒否される
             products.create(productJson(PRODUCT_CODE, standard, 0))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -413,7 +438,7 @@ class ProductApiTest {
         @Test
         @DisplayName("AC-25 税抜価格が 9,999,999 円を超えれば 400")
         void rejectsPriceOverMaximum() throws Exception {
-            // 操作と確認：10,000,000 円は、リクエストの誤りで拒否される
+            // 操作と確認：10,000,000 円は、400 で拒否される
             products.create(productJson(PRODUCT_CODE, standard, 10_000_000))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -458,7 +483,7 @@ class ProductApiTest {
         @ValueSource(ints = {0, NAME_MAX_LENGTH + 1})
         @DisplayName("商品名が範囲の外の文字数なら 400")
         void rejectsNameOutOfRange(int length) throws Exception {
-            // 操作と確認：リクエストの誤りで拒否される
+            // 操作と確認：400 で拒否される
             products.create(createJson(PRODUCT_CODE, "あ".repeat(length), "", AXIS_COLOR))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -478,7 +503,7 @@ class ProductApiTest {
         @Test
         @DisplayName("説明が上限を 1 文字超えれば 400")
         void rejectsDescriptionOverMaximum() throws Exception {
-            // 操作と確認：リクエストの誤りで拒否される
+            // 操作と確認：400 で拒否される
             products.create(createJson(PRODUCT_CODE, NAME, "あ".repeat(DESCRIPTION_MAX_LENGTH + 1), AXIS_COLOR))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -499,7 +524,7 @@ class ProductApiTest {
         @ValueSource(ints = {0, AXIS_NAME_MAX_LENGTH + 1})
         @DisplayName("軸の名前が範囲の外の文字数なら 400")
         void rejectsAxisNameOutOfRange(int length) throws Exception {
-            // 操作と確認：リクエストの誤りで拒否される
+            // 操作と確認：400 で拒否される
             products.create(createJson(PRODUCT_CODE, NAME, "", "あ".repeat(length)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -520,7 +545,7 @@ class ProductApiTest {
         @ValueSource(ints = {0, CODE_MAX_LENGTH + 1})
         @DisplayName("商品品番が範囲の外の文字数なら 400")
         void rejectsProductCodeOutOfRange(int length) throws Exception {
-            // 操作と確認：リクエストの誤りで拒否される
+            // 操作と確認：400 で拒否される
             products.create(createJson("A".repeat(length), NAME, "", AXIS_COLOR))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -552,7 +577,7 @@ class ProductApiTest {
             // 準備：商品
             var id = products.product(PRODUCT_CODE);
 
-            // 操作と確認：リクエストの誤りで拒否される
+            // 操作と確認：400 で拒否される
             products.update(id, nameAndDescriptionJson("あ".repeat(length), ""))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -578,7 +603,7 @@ class ProductApiTest {
             // 準備：商品
             var id = products.product(PRODUCT_CODE);
 
-            // 操作と確認：リクエストの誤りで拒否される
+            // 操作と確認：400 で拒否される
             products.update(id, nameAndDescriptionJson(NAME, "あ".repeat(DESCRIPTION_MAX_LENGTH + 1)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -757,12 +782,26 @@ class ProductApiTest {
         }
 
         @Test
+        @DisplayName("所属カテゴリの要素が null なら 400")
+        void rejectsNullCategoryIdOnUpdate() throws Exception {
+            // 準備：所属カテゴリのない商品
+            var id = products.product(PRODUCT_CODE);
+
+            // 操作と確認：400 で拒否される
+            products.update(id, """
+                            {"name": "%s", "description": "", "taxCategoryId": "%s", "priceExclTax": %d,
+                             "categoryIds": [null], "version": 0}""".formatted(NEW_NAME, standard, NEW_PRICE_EXCL_TAX))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
+        }
+
+        @Test
         @DisplayName("AC-25 税抜価格が 1 円未満なら 400")
         void rejectsPriceLessThanOneYen() throws Exception {
             // 準備：商品
             var id = products.product(PRODUCT_CODE);
 
-            // 操作と確認：0 円は、リクエストの誤りで拒否される
+            // 操作と確認：0 円は、400 で拒否される
             products.update(id, updateJson(standard, 0, 0))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -774,7 +813,7 @@ class ProductApiTest {
             // 準備：商品
             var id = products.product(PRODUCT_CODE);
 
-            // 操作と確認：10,000,000 円は、リクエストの誤りで拒否される
+            // 操作と確認：10,000,000 円は、400 で拒否される
             products.update(id, updateJson(standard, 10_000_000, 0))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));

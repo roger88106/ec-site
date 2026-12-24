@@ -1,8 +1,12 @@
 package com.ecsite.module.payment.api;
 
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.model.value.Money;
+import com.ecsite.module.payment.api.model.AmountRange;
 import com.ecsite.module.payment.api.model.PaymentSummary;
 import com.ecsite.module.payment.application.port.PaymentNotificationReceiver;
+import com.ecsite.module.payment.domain.payment.PaymentAmountRange;
+import com.ecsite.module.payment.domain.payment.port.PaymentRepository;
 import com.ecsite.module.payment.event.PaymentAuthorized;
 import com.ecsite.module.payment.event.PaymentExpired;
 import com.ecsite.module.payment.infrastructure.mock.MockPaymentGateway;
@@ -18,8 +22,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,6 +34,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static com.ecsite.jooq.payment.Tables.PAYMENT_;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 /**
@@ -84,6 +93,12 @@ class PaymentApiTest {
     MutableClock clock;
 
     /**
+     * 支払のバージョンを読むリポジトリ
+     */
+    @Autowired
+    PaymentRepository paymentRepository;
+
+    /**
      * 支払の行を数える DB
      */
     @Autowired
@@ -96,13 +111,19 @@ class PaymentApiTest {
     ApplicationEvents events;
 
     /**
+     * トランザクションの前提を確認するため、呼び出しを包むテンプレート
+     */
+    @Autowired
+    TransactionTemplate transactionTemplate;
+
+    /**
      * 支払を進める補助
      */
     PaymentTestData payments;
 
     @BeforeEach
     void setUp() {
-        payments = new PaymentTestData(paymentApi, gateway);
+        payments = new PaymentTestData(paymentApi, gateway, paymentRepository, transactionTemplate);
         clock.setInstant(ORDERED_AT);
     }
 
@@ -119,11 +140,11 @@ class PaymentApiTest {
             var orderId = UUID.randomUUID();
 
             // 操作：支払を作る
-            paymentApi.create(orderId, AMOUNT, ORDERED_AT);
+            create(orderId);
 
             // 確認：未払いで、期限は注文日時の 30 分後
-            assertThat(paymentApi.find(List.of(orderId))).containsExactly(
-                    new PaymentSummary(orderId, PaymentSummary.Status.UNPAID, DEADLINE));
+            assertThat(paymentApi.find(List.of(new OrderId(orderId)))).containsExactly(
+                    new PaymentSummary(new OrderId(orderId), PaymentSummary.Status.UNPAID, DEADLINE));
         }
 
         @Test
@@ -133,13 +154,13 @@ class PaymentApiTest {
             var orderId = UUID.randomUUID();
 
             // 操作：同じ注文で 2 回作る
-            paymentApi.create(orderId, AMOUNT, ORDERED_AT);
-            paymentApi.create(orderId, AMOUNT, ORDERED_AT);
+            create(orderId);
+            create(orderId);
 
             // 確認：支払の行が 1 つで、読める支払も 1 つ
             assertThat(dsl.fetchCount(PAYMENT_, PAYMENT_.ORDER_ID.eq(orderId))).isEqualTo(1);
-            assertThat(paymentApi.find(List.of(orderId))).containsExactly(
-                    new PaymentSummary(orderId, PaymentSummary.Status.UNPAID, DEADLINE));
+            assertThat(paymentApi.find(List.of(new OrderId(orderId)))).containsExactly(
+                    new PaymentSummary(new OrderId(orderId), PaymentSummary.Status.UNPAID, DEADLINE));
         }
     }
 
@@ -154,8 +175,8 @@ class PaymentApiTest {
             var orderId = payments.created(ORDERED_AT);
 
             // 操作：URL を 2 回求める
-            var first = paymentApi.pageUrl(orderId);
-            var second = paymentApi.pageUrl(orderId);
+            var first = paymentApi.pageUrl(new OrderId(orderId));
+            var second = paymentApi.pageUrl(new OrderId(orderId));
 
             // 確認：同じ画面
             assertThat(first).isPresent();
@@ -169,8 +190,8 @@ class PaymentApiTest {
             var orderId = payments.created(ORDERED_AT);
 
             // 操作：URL を 2 回求める
-            paymentApi.pageUrl(orderId);
-            paymentApi.pageUrl(orderId);
+            paymentApi.pageUrl(new OrderId(orderId));
+            paymentApi.pageUrl(new OrderId(orderId));
 
             // 確認：決済サービスで作った画面は 1 つ
             assertThat(gateway.openedPages()).isEqualTo(1);
@@ -184,7 +205,7 @@ class PaymentApiTest {
             clock.setInstant(DEADLINE);
 
             // 操作：支払画面の URL を求める
-            var url = paymentApi.pageUrl(orderId);
+            var url = paymentApi.pageUrl(new OrderId(orderId));
 
             // 確認：URL を返さず、決済サービスで画面を作らない
             assertThat(url).isEmpty();
@@ -197,10 +218,10 @@ class PaymentApiTest {
             // 準備：未払いの支払と、画面の作成の最中に同じ注文の画面を求めるリクエスト
             var orderId = payments.created(ORDERED_AT);
             var concurrent = new AtomicReference<Optional<String>>();
-            gateway.duringNextOpen(() -> concurrent.set(paymentApi.pageUrl(orderId)));
+            gateway.duringNextOpen(() -> concurrent.set(paymentApi.pageUrl(new OrderId(orderId))));
 
             // 操作：支払画面の URL を求める
-            var url = paymentApi.pageUrl(orderId);
+            var url = paymentApi.pageUrl(new OrderId(orderId));
 
             // 確認：両方が先に覚えた画面を返し、後から覚えようとした画面は閉じている
             var lost = gateway.openedPageIds().getFirst();
@@ -219,7 +240,7 @@ class PaymentApiTest {
             gateway.duringNextOpen(() -> clock.setInstant(DEADLINE));
 
             // 操作：支払画面の URL を求める
-            var url = paymentApi.pageUrl(orderId);
+            var url = paymentApi.pageUrl(new OrderId(orderId));
 
             // 確認：URL を返さず、作った画面は閉じている
             assertThat(url).isEmpty();
@@ -231,7 +252,7 @@ class PaymentApiTest {
         @DisplayName("支払のない注文には、支払画面の URL を返さない")
         void noPageForUnknownOrder() {
             // 操作と確認：支払のない注文の URL を求めると、ない
-            assertThat(paymentApi.pageUrl(UUID.randomUUID())).isEmpty();
+            assertThat(paymentApi.pageUrl(new OrderId(UUID.randomUUID()))).isEmpty();
         }
     }
 
@@ -265,7 +286,7 @@ class PaymentApiTest {
 
             // 確認：与信の成功のイベントが、この注文に 1 件
             assertThat(authorizedEvents(orderId)).singleElement()
-                    .satisfies(event -> assertThat(event.orderId()).isEqualTo(orderId));
+                    .satisfies(event -> assertThat(event.orderId()).isEqualTo(new OrderId(orderId)));
         }
 
         @Test
@@ -295,6 +316,40 @@ class PaymentApiTest {
 
             // 確認：与信の成功のイベントは 1 件のまま
             assertThat(authorizedEvents(orderId)).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("与信の成功の通知が重ねて届いても、支払のバージョンは進まない")
+        void keepsVersionOnDuplicateNotification() {
+            // 準備：通知が 1 回届いていて、そのときの支払のバージョンを読む
+            var orderId = payments.created(ORDERED_AT);
+            var pageId = payments.openPage(orderId);
+            gateway.pay(pageId);
+            var versionAfterFirst = payments.versionOf(orderId);
+
+            // 操作：同じ通知がもう一度届く
+            gateway.notifyAuthorized(pageId);
+
+            // 確認：リポジトリから再取得した支払のバージョンが同じ
+            assertThat(payments.versionOf(orderId)).isEqualTo(versionAfterFirst);
+        }
+
+        @Test
+        @DisplayName("未登録の支払画面についての与信成功の通知は、例外にならず、どの支払も変えずに無視する")
+        void ignoresUnknownPage() {
+            // 準備：支払画面を開いた未払いの支払
+            var orderId = payments.created(ORDERED_AT);
+            payments.openPage(orderId);
+            var versionBefore = payments.versionOf(orderId);
+
+            // 操作：未登録の支払画面の与信成功の通知が届く
+            var unknownPageId = "cs_unknown_" + UUID.randomUUID();
+            assertThatCode(() -> receiver.authorized(unknownPageId, "pi_test_unknown")).doesNotThrowAnyException();
+
+            // 確認：開いた支払は未払いのままで、バージョンも進まず、イベントも出ない
+            assertThat(payments.statusOf(orderId)).isEqualTo(PaymentSummary.Status.UNPAID);
+            assertThat(payments.versionOf(orderId)).isEqualTo(versionBefore);
+            assertThat(authorizedEvents(orderId)).isEmpty();
         }
     }
 
@@ -397,12 +452,134 @@ class PaymentApiTest {
             payments.pay(authorized);
 
             // 操作：支払のない注文を加えて読む
-            var summaries = paymentApi.find(List.of(unpaid, authorized, UUID.randomUUID()));
+            var summaries = paymentApi.find(List.of(new OrderId(unpaid), new OrderId(authorized), new OrderId(UUID.randomUUID())));
 
             // 確認：支払のある 2 件だけ
             assertThat(summaries).extracting(PaymentSummary::orderId, PaymentSummary::status).containsExactlyInAnyOrder(
-                    tuple(unpaid, PaymentSummary.Status.UNPAID),
-                    tuple(authorized, PaymentSummary.Status.AUTHORIZED));
+                    tuple(new OrderId(unpaid), PaymentSummary.Status.UNPAID),
+                    tuple(new OrderId(authorized), PaymentSummary.Status.AUTHORIZED));
+        }
+
+        @Test
+        @DisplayName("支払える（未払いで期限前の）注文だけを返し、支払のない注文は含まない")
+        void findsPayableOrderIds() {
+            // 準備：未払いの支払、与信済みの支払、支払のない注文
+            var unpaid = payments.created(ORDERED_AT);
+            var authorized = payments.authorized(ORDERED_AT);
+            var unknown = UUID.randomUUID();
+
+            // 操作：まとめて探す
+            var payable = paymentApi.findPayableOrderIds(List.of(new OrderId(unpaid), new OrderId(authorized), new OrderId(unknown)));
+
+            // 確認：未払いの注文だけ
+            assertThat(payable).containsExactly(new OrderId(unpaid));
+        }
+
+        @Test
+        @DisplayName("支払の期限ちょうどの未払いの注文は、支払えない")
+        void excludesUnpaidAtDeadline() {
+            // 準備：未払いの支払と、期限ちょうどの時計
+            var orderId = payments.created(ORDERED_AT);
+            clock.setInstant(DEADLINE);
+
+            // 操作と確認：期限ちょうどなら、返さない
+            assertThat(paymentApi.findPayableOrderIds(List.of(new OrderId(orderId)))).isEmpty();
+        }
+
+        @Test
+        @DisplayName("期限の 1 マイクロ秒前の未払いの注文は、支払える")
+        void includesUnpaidOneMicroBeforeDeadline() {
+            // 準備：未払いの支払と、期限の 1 マイクロ秒前の時計
+            var orderId = payments.created(ORDERED_AT);
+            clock.setInstant(DEADLINE.minus(1, ChronoUnit.MICROS));
+
+            // 操作と確認：期限の前なら、返す
+            assertThat(paymentApi.findPayableOrderIds(List.of(new OrderId(orderId)))).containsExactly(new OrderId(orderId));
+        }
+
+        @Test
+        @DisplayName("注文 ID がなければ、空を返す")
+        void returnsEmptyForEmptyInput() {
+            // 操作と確認：空の入力には、空
+            assertThat(paymentApi.findPayableOrderIds(List.of())).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("支払 1 回の金額の範囲")
+    class AmountRangeQuery {
+
+        @Test
+        @DisplayName("BR-518-1 範囲は、下限 50 円・上限 99,999,999 円で、決済の domain の範囲と同じ")
+        void returnsStandardRange() {
+            // 操作：範囲を求める
+            var range = paymentApi.amountRange();
+
+            // 確認：下限 50 円、上限 99,999,999 円で、domain の範囲と同じ
+            assertThat(range).isEqualTo(new AmountRange(Money.of(50), Money.of(99_999_999)));
+            assertThat(range.min()).isEqualTo(PaymentAmountRange.STANDARD.min());
+            assertThat(range.max()).isEqualTo(PaymentAmountRange.STANDARD.max());
+        }
+    }
+
+    @Nested
+    @DisplayName("トランザクションの前提")
+    class TransactionPrecondition {
+
+        @Test
+        @DisplayName("支払の作成は、トランザクションの外から呼ぶと失敗する")
+        void createFailsOutsideTransaction() {
+            // 準備：支払のない注文
+            var orderId = UUID.randomUUID();
+
+            // 操作と確認：トランザクションの外で作ると失敗する
+            assertThatThrownBy(() -> paymentApi.create(new OrderId(orderId), AMOUNT, ORDERED_AT))
+                    .isInstanceOf(IllegalTransactionStateException.class);
+
+            // 確認：支払の行を作っていない
+            assertThat(dsl.fetchCount(PAYMENT_, PAYMENT_.ORDER_ID.eq(orderId))).isZero();
+        }
+
+        @Test
+        @DisplayName("支払の取消は、トランザクションの外から呼ぶと失敗する")
+        void cancelFailsOutsideTransaction() {
+            // 準備：未払いの支払
+            var orderId = payments.created(ORDERED_AT);
+
+            // 操作と確認：トランザクションの外で取り消すと失敗する
+            assertThatThrownBy(() -> paymentApi.cancel(new OrderId(orderId))).isInstanceOf(IllegalTransactionStateException.class);
+
+            // 確認：支払は未払いのまま
+            assertThat(payments.statusOf(orderId)).isEqualTo(PaymentSummary.Status.UNPAID);
+        }
+
+        @Test
+        @DisplayName("支払画面の URL は、トランザクションの中から呼ぶと失敗する")
+        void pageUrlFailsInsideTransaction() {
+            // 準備：未払いの支払
+            var orderId = payments.created(ORDERED_AT);
+
+            // 操作と確認：トランザクションの中で URL を求めると失敗する
+            assertThatThrownBy(() -> transactionTemplate.execute(status -> paymentApi.pageUrl(new OrderId(orderId))))
+                    .isInstanceOf(IllegalTransactionStateException.class);
+
+            // 確認：決済サービスで画面を作らない
+            assertThat(gateway.openedPages()).isZero();
+        }
+
+        @Test
+        @DisplayName("売上確定は、トランザクションの中から呼ぶと失敗する")
+        void captureFailsInsideTransaction() {
+            // 準備：与信済みの支払
+            var orderId = payments.authorized(ORDERED_AT);
+
+            // 操作と確認：トランザクションの中で売上を確定すると失敗する
+            assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> paymentApi.capture(new OrderId(orderId))))
+                    .isInstanceOf(IllegalTransactionStateException.class);
+
+            // 確認：決済サービスの売上確定を呼ばず、支払は与信済みのまま
+            assertThat(gateway.captureCallsOf(orderId)).isZero();
+            assertThat(payments.statusOf(orderId)).isEqualTo(PaymentSummary.Status.AUTHORIZED);
         }
     }
 
@@ -416,7 +593,7 @@ class PaymentApiTest {
      * @return イベント
      */
     private List<PaymentAuthorized> authorizedEvents(UUID orderId) {
-        return events.stream(PaymentAuthorized.class).filter(event -> event.orderId().equals(orderId)).toList();
+        return events.stream(PaymentAuthorized.class).filter(event -> event.orderId().equals(new OrderId(orderId))).toList();
     }
 
     /**
@@ -427,6 +604,15 @@ class PaymentApiTest {
      * @return イベント
      */
     private List<PaymentExpired> expiredEvents(UUID orderId) {
-        return events.stream(PaymentExpired.class).filter(event -> event.orderId().equals(orderId)).toList();
+        return events.stream(PaymentExpired.class).filter(event -> event.orderId().equals(new OrderId(orderId))).toList();
+    }
+
+    /**
+     * 支払を、トランザクションの中で作る（作成は呼んだ側のトランザクションに加わる）。
+     *
+     * @param orderId 注文 ID
+     */
+    private void create(UUID orderId) {
+        transactionTemplate.executeWithoutResult(status -> paymentApi.create(new OrderId(orderId), AMOUNT, ORDERED_AT));
     }
 }

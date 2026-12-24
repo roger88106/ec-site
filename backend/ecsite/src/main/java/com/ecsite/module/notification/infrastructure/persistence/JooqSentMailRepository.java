@@ -1,5 +1,6 @@
 package com.ecsite.module.notification.infrastructure.persistence;
 
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.module.notification.application.port.SentMailRepository;
 import lombok.RequiredArgsConstructor;
 import org.jooq.DSLContext;
@@ -34,10 +35,10 @@ class JooqSentMailRepository implements SentMailRepository {
      * @return 記録したら true。すでに記録があれば false
      */
     @Override
-    public boolean recordIfAbsent(UUID orderId, Kind kind, String recipient, Instant sentAt) {
+    public boolean recordIfAbsent(OrderId orderId, Kind kind, String recipient, Instant sentAt) {
         return dsl.insertInto(SENT_MAIL)
                 .set(SENT_MAIL.ID, UUID.randomUUID())
-                .set(SENT_MAIL.ORDER_ID, orderId)
+                .set(SENT_MAIL.ORDER_ID, orderId.value())
                 .set(SENT_MAIL.KIND, kind.name())
                 .set(SENT_MAIL.RECIPIENT, recipient)
                 .set(SENT_MAIL.SENT_AT, sentAt)

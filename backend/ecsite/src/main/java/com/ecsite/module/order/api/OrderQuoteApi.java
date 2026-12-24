@@ -1,19 +1,18 @@
 package com.ecsite.module.order.api;
 
+import com.ecsite.common.conversion.EnumConversion;
+import com.ecsite.common.model.id.CartId;
+import com.ecsite.common.model.id.MemberId;
 import com.ecsite.module.order.api.model.CartQuote;
 import com.ecsite.module.order.application.checkout.CheckoutQueryService;
 import com.ecsite.module.order.application.model.view.CartQuoteView;
-import com.ecsite.module.order.domain.quote.Amounts;
 import com.ecsite.module.order.domain.quote.QuoteItem;
-import com.ecsite.module.order.domain.quote.TaxAmount;
 import com.ecsite.module.order.domain.quote.UnpurchasableReason;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * カートの見積もりの API
@@ -36,7 +35,7 @@ public class OrderQuoteApi {
      * @param requester リクエストした会員の ID（ログインしていなければ null）
      * @return 見積もり。カートがない、または持ち主でなければ空
      */
-    public Optional<CartQuote> quoteCart(@NonNull UUID cartId, @Nullable UUID requester) {
+    public Optional<CartQuote> quoteCart(CartId cartId, @Nullable MemberId requester) {
         return checkoutQueryService.quoteCart(cartId, requester).map(OrderQuoteApi::toCartQuote);
     }
 
@@ -48,7 +47,7 @@ public class OrderQuoteApi {
         return new CartQuote(
                 view.cartId(),
                 quote.items().stream().map(OrderQuoteApi::toItem).toList(),
-                toAmounts(quote.amounts()),
+                OrderApiConversions.toAmounts(quote.amounts()),
                 quote.orderable());
     }
 
@@ -62,7 +61,7 @@ public class OrderQuoteApi {
                 variant.variantId(),
                 variant.productId(),
                 variant.productName(),
-                variant.axisValues().stream().map(axis -> new CartQuote.AxisValue(axis.name(), axis.value())).toList(),
+                variant.axisValues().stream().map(OrderApiConversions::toAxisValue).toList(),
                 variant.imageUrl(),
                 variant.priceExclTax(),
                 item.unitPriceInclTax(),
@@ -75,29 +74,6 @@ public class OrderQuoteApi {
      * 購入できない理由を、公開する型に変換する。
      */
     static CartQuote.UnpurchasableReason toReason(UnpurchasableReason reason) {
-        return switch (reason) {
-            case NOT_SHOWN -> CartQuote.UnpurchasableReason.NOT_SHOWN;
-            case SALES_SUSPENDED -> CartQuote.UnpurchasableReason.SALES_SUSPENDED;
-            case OUT_OF_STOCK -> CartQuote.UnpurchasableReason.OUT_OF_STOCK;
-            case INSUFFICIENT_STOCK -> CartQuote.UnpurchasableReason.INSUFFICIENT_STOCK;
-        };
-    }
-
-    /**
-     * 金額の内訳を、公開する型に変換する。
-     */
-    private static CartQuote.Amounts toAmounts(Amounts amounts) {
-        return new CartQuote.Amounts(
-                amounts.itemsTotal(),
-                amounts.shippingFee(),
-                amounts.total(),
-                amounts.taxes().stream().map(OrderQuoteApi::toTaxAmount).toList());
-    }
-
-    /**
-     * 消費税額を、公開する型に変換する。
-     */
-    private static CartQuote.TaxAmount toTaxAmount(TaxAmount tax) {
-        return new CartQuote.TaxAmount(tax.ratePercent(), tax.taxableAmount(), tax.taxAmount());
+        return EnumConversion.byName(reason, CartQuote.UnpurchasableReason.class);
     }
 }

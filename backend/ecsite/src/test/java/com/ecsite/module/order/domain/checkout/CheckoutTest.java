@@ -1,22 +1,28 @@
 package com.ecsite.module.order.domain.checkout;
 
+import com.ecsite.common.model.id.CartId;
+import com.ecsite.common.model.id.MemberId;
+import com.ecsite.common.model.id.OrderId;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * 注文手続きの単体テスト
  *
- * <p>支払待ちの注文を確認済みとみなすかの判定（{@link Checkout#acknowledges}）、引当の期限、カートの変化と持ち主の判定を
- * 確認する。注文のときに拒否することは {@code PlaceOrderPendingConfirmationApiTest} などの統合テストが確認する。
+ * <p>支払待ちの注文を確認済みとみなすかの判定（{@link Checkout#acknowledges}）、引当の期限（作成の日時より後であること
+ * を含む）、カートの変化と持ち主の判定を確認する。注文のときに拒否することは {@code PlaceOrderPendingConfirmationApiTest}
+ * などの統合テストが確認する。
  */
 class CheckoutTest {
 
@@ -37,12 +43,12 @@ class CheckoutTest {
     /**
      * 支払待ちの注文 A の ID
      */
-    private static final UUID ORDER_A = UUID.randomUUID();
+    private static final OrderId ORDER_A = new OrderId(UUID.randomUUID());
 
     /**
      * 支払待ちの注文 B の ID
      */
-    private static final UUID ORDER_B = UUID.randomUUID();
+    private static final OrderId ORDER_B = new OrderId(UUID.randomUUID());
 
     // ============================== テスト ==============================
 
@@ -128,7 +134,7 @@ class CheckoutTest {
     class Expiry {
 
         @Test
-        @DisplayName("AC-82 注文手続きの期限は、始めた時刻に有効時間を足した時刻")
+        @DisplayName("AC-82 注文手続きの期限は、始めた時刻に有効時間を加えた時刻")
         void expiresAfterTtl() {
             // 操作：注文手続きを始める
             var checkout = start(Set.of());
@@ -145,6 +151,51 @@ class CheckoutTest {
 
             // 確認：作成の時刻が開始の時刻
             assertThat(checkout.createdAt()).isEqualTo(NOW);
+        }
+
+        @Test
+        @DisplayName("引当の期限が作成の日時の 1 マイクロ秒後の注文手続きは、作れる")
+        void acceptsExpiryJustAfterCreation() {
+            // 準備：作成の日時の 1 マイクロ秒後の期限
+            var expiresAt = NOW.plus(1, ChronoUnit.MICROS);
+
+            // 操作：注文手続きを作る
+            var checkout = checkoutExpiringAt(expiresAt);
+
+            // 確認：渡した期限のまま
+            assertThat(checkout.expiresAt()).isEqualTo(expiresAt);
+        }
+
+        @Test
+        @DisplayName("引当の期限が作成の日時と同じ注文手続きは、作れず、メッセージに日時が出ない")
+        void rejectsExpiryAtCreation() {
+            // 操作と確認：例外になり、メッセージに日時がない
+            assertThatThrownBy(() -> checkoutExpiringAt(NOW))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageNotContaining(NOW.toString());
+        }
+
+        @Test
+        @DisplayName("引当の期限が作成の日時の 1 マイクロ秒前の注文手続きは、作れず、メッセージに日時が出ない")
+        void rejectsExpiryBeforeCreation() {
+            // 準備：作成の日時の 1 マイクロ秒前の期限
+            var expiresAt = NOW.minus(1, ChronoUnit.MICROS);
+
+            // 操作と確認：例外になり、メッセージに日時がない
+            assertThatThrownBy(() -> checkoutExpiringAt(expiresAt))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageNotContaining(NOW.toString())
+                    .hasMessageNotContaining(expiresAt.toString());
+        }
+
+        /**
+         * 作成の日時が {@link #NOW} で、指定の期限の注文手続きを、コンストラクターで作る。
+         *
+         * @param expiresAt 引当の期限
+         * @return 注文手続き
+         */
+        private Checkout checkoutExpiringAt(Instant expiresAt) {
+            return new Checkout(new CheckoutId(UUID.randomUUID()), new MemberId(UUID.randomUUID()), new CartId(UUID.randomUUID()), 1, expiresAt, NOW, Set.of());
         }
     }
 
@@ -181,8 +232,8 @@ class CheckoutTest {
         @DisplayName("AC-406-17 始めた会員は、注文手続きの持ち主")
         void starterIsOwner() {
             // 準備：会員が始めた注文手続き
-            var memberId = UUID.randomUUID();
-            var checkout = Checkout.start(UUID.randomUUID(), memberId, UUID.randomUUID(), 1, NOW, TTL, Set.of());
+            var memberId = new MemberId(UUID.randomUUID());
+            var checkout = Checkout.start(new CheckoutId(UUID.randomUUID()), memberId, new CartId(UUID.randomUUID()), 1, NOW, TTL, Set.of());
 
             // 操作と確認：始めた会員は持ち主
             assertThat(checkout.isOwnedBy(memberId)).isTrue();
@@ -195,7 +246,7 @@ class CheckoutTest {
             var checkout = start(Set.of());
 
             // 操作と確認：他の会員は持ち主でない
-            assertThat(checkout.isOwnedBy(UUID.randomUUID())).isFalse();
+            assertThat(checkout.isOwnedBy(new MemberId(UUID.randomUUID()))).isFalse();
         }
     }
 
@@ -207,8 +258,8 @@ class CheckoutTest {
      * @param acknowledgedOrderIds 確認した支払待ちの注文の ID
      * @return 始めた注文手続き
      */
-    private static Checkout start(Set<UUID> acknowledgedOrderIds) {
-        return Checkout.start(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 1, NOW, TTL, acknowledgedOrderIds);
+    private static Checkout start(Set<OrderId> acknowledgedOrderIds) {
+        return Checkout.start(new CheckoutId(UUID.randomUUID()), new MemberId(UUID.randomUUID()), new CartId(UUID.randomUUID()), 1, NOW, TTL, acknowledgedOrderIds);
     }
 
     /**
@@ -218,6 +269,6 @@ class CheckoutTest {
      * @return 始めた注文手続き
      */
     private static Checkout startWithCartVersion(long cartVersion) {
-        return Checkout.start(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), cartVersion, NOW, TTL, Set.of());
+        return Checkout.start(new CheckoutId(UUID.randomUUID()), new MemberId(UUID.randomUUID()), new CartId(UUID.randomUUID()), cartVersion, NOW, TTL, Set.of());
     }
 }

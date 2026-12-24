@@ -1,8 +1,10 @@
 package com.ecsite.module.reporting.infrastructure.persistence;
 
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.jooq.reporting.tables.records.StatusHistoryRecord;
 import com.ecsite.module.reporting.domain.sales.Basis;
 import com.ecsite.module.reporting.domain.sales.ReportPeriod;
+import com.ecsite.module.reporting.domain.sales.SalesScope;
 import com.ecsite.support.RestoreFailures;
 import org.jooq.impl.DSL;
 import org.junit.jupiter.api.DisplayName;
@@ -48,10 +50,10 @@ class ReportRestoreFailureTest {
                             DSL.field("amount", BigDecimal.class), DSL.field("orders", Integer.class))
                     .values("13", (short) 30, value, BigDecimal.ONE, 1);
             var repository = new JooqReportQueryRepository(new RestoreFailures().with("sales_order", row).dsl());
-            var period = ReportPeriod.of(LocalDate.EPOCH, LocalDate.EPOCH);
+            var period = new ReportPeriod(LocalDate.EPOCH, LocalDate.EPOCH);
 
             // 操作と確認：読むと失敗し、例外の出力に値が出ない
-            assertValueIsHidden(() -> repository.segmentSales(period, Basis.ORDER, null, false, false), value);
+            assertValueIsHidden(() -> repository.segmentSales(period, Basis.ORDER, new SalesScope(null, false, false)), value, IllegalArgumentException.class);
         }
     }
 
@@ -92,6 +94,7 @@ class ReportRestoreFailureTest {
      */
     private void assertHistoryHides(Consumer<StatusHistoryRecord> breaking) {
         var history = RECORDS.newRecord(STATUS_HISTORY);
+        history.setOrderId(UUID.randomUUID());
         history.setKind("ORDER_STATUS");
         history.setToStatus("ACCEPTED");
         history.setOccurredAt(Instant.EPOCH);
@@ -99,6 +102,6 @@ class ReportRestoreFailureTest {
         var dsl = new RestoreFailures().with("status_history", history).dsl();
         var repository = new JooqReportOrderRepository(dsl, JsonMapper.builder().build(), Clock.systemUTC());
 
-        assertValueIsHidden(() -> repository.history(UUID.randomUUID()), value);
+        assertValueIsHidden(() -> repository.history(new OrderId(UUID.randomUUID())), value, IllegalArgumentException.class);
     }
 }

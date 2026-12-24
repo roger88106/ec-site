@@ -1,18 +1,17 @@
 package com.ecsite.module.catalog.infrastructure.persistence;
 
+import com.ecsite.common.model.id.TaxCategoryId;
 import com.ecsite.common.paging.PageRequest;
 import com.ecsite.common.paging.PageResult;
 import com.ecsite.module.catalog.application.model.view.StoreProductSummaryView;
 import com.ecsite.module.catalog.application.port.ProductSearch;
 import lombok.RequiredArgsConstructor;
-import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 import static com.ecsite.jooq.catalog.Tables.PRODUCT;
 
@@ -27,14 +26,9 @@ import static com.ecsite.jooq.catalog.Tables.PRODUCT;
 class PostgresProductSearch implements ProductSearch {
 
     /**
-     * jOOQ DSL Context
+     * 店舗の商品を 1 ページずつ取得する共通の処理
      */
-    private final DSLContext dsl;
-
-    /**
-     * C 側の一覧・検索の 1 ページ分の商品の組み立て
-     */
-    private final StoreProductSummaries storeProductSummaries;
+    private final StoreProductPages storeProductPages;
 
     /**
      * キーワードで商品を探す。
@@ -47,29 +41,11 @@ class PostgresProductSearch implements ProductSearch {
      */
     @Override
     public PageResult<StoreProductSummaryView> search(String keyword, PageRequest request, Instant now,
-                                                  Map<UUID, BigDecimal> rates) {
-        // 有効な税率がひとつもなければ、どの商品も税込価格を出せない（表示できない）
-        if (rates.isEmpty()) {
-            return PageResult.of(List.of(), request, 0);
-        }
-        var priceInclTax = PriceInclTaxField.of(rates);
+                                                  Map<TaxCategoryId, BigDecimal> rates) {
         var pattern = LikePatterns.contains(keyword);
-        // 表示条件は一覧と同じ部品を使う（検索だけに非公開の商品が出る事故を防ぐ）
-        var condition = ProductVisibility.visibleAt(now)
-                .and(priceInclTax.isNotNull())
-                .and(PRODUCT.NAME.likeIgnoreCase(pattern, LikePatterns.ESCAPE)
-                        .or(PRODUCT.DESCRIPTION.likeIgnoreCase(pattern, LikePatterns.ESCAPE)));
-
-        var rows = dsl.select(PRODUCT.ID, PRODUCT.NAME, priceInclTax, PRODUCT.PRICE_EXCL_TAX)
-                .from(PRODUCT)
-                .where(condition)
-                .orderBy(PRODUCT.FIRST_SHOWN_AT.desc(), PRODUCT.ID)
-                .limit(request.size())
-                .offset(request.offset())
-                .fetch();
-
-        var items = storeProductSummaries.of(rows, priceInclTax);
-
-        return PageResult.of(items, request, dsl.fetchCount(PRODUCT, condition));
+        return storeProductPages.find(request, now, rates,
+                priceInclTax -> PRODUCT.NAME.likeIgnoreCase(pattern, LikePatterns.ESCAPE)
+                        .or(PRODUCT.DESCRIPTION.likeIgnoreCase(pattern, LikePatterns.ESCAPE)),
+                priceInclTax -> List.of(PRODUCT.FIRST_SHOWN_AT.desc(), PRODUCT.ID));
     }
 }

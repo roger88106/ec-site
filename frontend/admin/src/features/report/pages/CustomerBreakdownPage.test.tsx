@@ -37,6 +37,14 @@ const BREAKDOWN: CustomerBreakdownReport = {
   shippingExcluded: false,
 }
 
+/** 東京都、20 代、男性だけがある、注文件数が 1,000 以上の集計 */
+const MANY_ORDERS: CustomerBreakdownReport = {
+  prefectures: [{ prefectureCode: '13', prefectureName: '東京都', amount: 52000, orders: 12345 }],
+  ageGroups: [{ ageGroup: 'TWENTIES', amount: 21000, orders: 23456 }],
+  genders: [{ gender: 'MALE', amount: 40000, orders: 34567 }],
+  shippingExcluded: false,
+}
+
 /**
  * 地域・年齢層・性別の API に応答する。
  *
@@ -78,6 +86,19 @@ describe('地域・年齢層・性別', () => {
     const tokyo = getRow('東京都', sectionOf('都道府県'))
     expect(within(tokyo).getByRole('cell', { name: '52,000 円' })).toBeInTheDocument()
     expect(within(tokyo).getByRole('cell', { name: '12' })).toBeInTheDocument()
+  })
+
+  test('AC-683-7 都道府県・年齢層・性別の表の注文件数が 1,000 以上のとき、3 桁ごとに区切って表示する', async () => {
+    serveBreakdown(MANY_ORDERS)
+    renderApp('/reports/customer-breakdown?from=2026-09-01&to=2026-09-30')
+
+    await screen.findByRole('region', { name: '都道府県ごとの売上額' })
+    const prefecture = getRow('東京都', sectionOf('都道府県'))
+    expect(within(prefecture).getByRole('cell', { name: '12,345' })).toBeInTheDocument()
+    const ageGroup = getRow('20 代', sectionOf('年齢層'))
+    expect(within(ageGroup).getByRole('cell', { name: '23,456' })).toBeInTheDocument()
+    const gender = getRow('男性', sectionOf('性別'))
+    expect(within(gender).getByRole('cell', { name: '34,567' })).toBeInTheDocument()
   })
 
   test('AC-206、208、219 年齢層と性別は、すべての区分（不明を含む）を出す', async () => {
@@ -129,6 +150,27 @@ describe('地域・年齢層・性別', () => {
         '性別,女性,41000,9',
         '性別,その他,2000,1',
         '性別,不明,4000,1',
+        '',
+      ].join('\r\n'),
+    )
+  })
+
+  test('AC-683-8 CSV の注文件数が 1,000 以上のとき、区切らない', async () => {
+    serveBreakdown(MANY_ORDERS)
+    const recorder = recordDownloads()
+    const { user } = renderApp('/reports/customer-breakdown?from=2026-09-01&to=2026-09-30')
+    await screen.findByRole('region', { name: '都道府県ごとの売上額' })
+
+    await user.click(screen.getByRole('button', { name: 'CSV で取り出す' }))
+
+    const downloads = await recorder.downloads()
+    expect(downloads).toHaveLength(1)
+    expect(downloads[0].text).toBe(
+      [
+        '\uFEFF分け方,区分,売上額,注文件数',
+        '都道府県,東京都,52000,12345',
+        '年齢層,20 代,21000,23456',
+        '性別,男性,40000,34567',
         '',
       ].join('\r\n'),
     )

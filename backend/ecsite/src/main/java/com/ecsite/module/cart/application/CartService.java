@@ -2,7 +2,9 @@ package com.ecsite.module.cart.application;
 
 import com.ecsite.common.error.CommonErrorCode;
 import com.ecsite.common.error.exception.BusinessException;
-import com.ecsite.common.error.exception.SystemException;
+import com.ecsite.common.model.id.CartId;
+import com.ecsite.common.model.id.MemberId;
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.cart.application.model.CartContentsView;
 import com.ecsite.module.cart.application.model.MergedCart;
 import com.ecsite.module.cart.application.port.CartRepository;
@@ -11,18 +13,17 @@ import com.ecsite.module.cart.application.port.StockDirectory;
 import com.ecsite.module.cart.domain.Cart;
 import com.ecsite.module.cart.domain.CartErrorCode;
 import com.ecsite.module.cart.event.CartChanged;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * カートのサービス
@@ -66,7 +67,7 @@ public class CartService {
      * @return 消した件数
      */
     @Transactional
-    public int deleteExpired(@NonNull Instant expiredBefore, int limit) {
+    public int deleteExpired(Instant expiredBefore, int limit) {
         return cartRepository.deleteUpdatedBefore(Cart.lastUpdateExpiredBefore(expiredBefore), limit);
     }
 
@@ -76,12 +77,9 @@ public class CartService {
      * @return カート ID
      */
     @Transactional
-    public UUID createCart() {
-        var cart = Cart.create(UUID.randomUUID(), clock.instant());
-        // 会員を持たないカートは、会員ごとの一意制約に当たらないので、保存されないのは想定外
-        if (!cartRepository.create(cart)) {
-            throw SystemException.of("カートを作れない", null);
-        }
+    public CartId createCart() {
+        var cart = Cart.create(CartId.newId(), clock.instant());
+        cartRepository.create(cart);
         return cart.id();
     }
 
@@ -102,7 +100,7 @@ public class CartService {
      * @throws BusinessException 読み込んだ後に他で変更された（{@code CONCURRENT_MODIFICATION}）
      */
     @Transactional
-    public void addItem(@NonNull UUID cartId, @Nullable UUID requester, @NonNull UUID variantId, int quantity) {
+    public void addItem(CartId cartId, @Nullable MemberId requester, VariantId variantId, int quantity) {
         change(cartId, requester, (cart, now) -> {
             // 選べるバリアントかの確認
             if (!catalogDirectory.isSelectable(variantId)) {
@@ -130,7 +128,7 @@ public class CartService {
      * @throws BusinessException 読み込んだ後に他で変更された（{@code CONCURRENT_MODIFICATION}）
      */
     @Transactional
-    public void changeQuantity(@NonNull UUID cartId, @Nullable UUID requester, @NonNull UUID variantId, int quantity) {
+    public void changeQuantity(CartId cartId, @Nullable MemberId requester, VariantId variantId, int quantity) {
         change(cartId, requester, (cart, now) -> {
             // 今の数量より増やすときだけ、在庫を確認する（減らす操作は、在庫が減っていても受け付ける）
             var current = cart.quantityOf(variantId, now);
@@ -154,7 +152,7 @@ public class CartService {
      * @throws BusinessException 読み込んだ後に他で変更された（{@code CONCURRENT_MODIFICATION}）
      */
     @Transactional
-    public void removeItem(@NonNull UUID cartId, @Nullable UUID requester, @NonNull UUID variantId) {
+    public void removeItem(CartId cartId, @Nullable MemberId requester, VariantId variantId) {
         change(cartId, requester, (cart, now) -> cart.remove(variantId, now));
     }
 
@@ -167,7 +165,7 @@ public class CartService {
      * @return カートの中身。カートがなければ空
      */
     @Transactional(readOnly = true)
-    public Optional<CartContentsView> findContents(@NonNull UUID cartId) {
+    public Optional<CartContentsView> findContents(CartId cartId) {
         var now = clock.instant();
         return cartRepository.findById(cartId).map(cart -> toView(cart, now));
     }
@@ -175,20 +173,33 @@ public class CartService {
     /**
      * 指定したバリアントの品目を、数量によらず行ごとカートから除く。
      *
-     * <p>カートがなければ何もしない。持ち主は確認しない。
+     * <p>入れた日時が指定した時刻より後の品目は除かない。カートがなければ何もしない。持ち主は確認しない。
+     * 呼んだ側のトランザクションに加わる（トランザクションの外から呼ぶと例外）。
      *
      * @param cartId     カート ID
      * @param variantIds 除くバリアントの ID
+     * @param addedUntil 除く品目を入れた日時の上限
      * @throws BusinessException 読み込んだ後に他で変更された（{@code CONCURRENT_MODIFICATION}）
      */
-    @Transactional
-    public void removeItems(@NonNull UUID cartId, @NonNull Collection<UUID> variantIds) {
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void removeItems(CartId cartId, Collection<VariantId> variantIds, Instant addedUntil) {
         var now = clock.instant();
         cartRepository.findById(cartId).ifPresent(cart -> {
             var version = cart.version();
-            cart.removeAll(variantIds, now);
+            cart.removeAll(variantIds, addedUntil, now);
             saveIfChanged(cart, version, now);
         });
+    }
+
+    /**
+     * 会員のカートの ID を返す（作らない）。
+     *
+     * @param memberId 会員 ID
+     * @return カート ID。会員のカートがなければ空
+     */
+    @Transactional(readOnly = true)
+    public Optional<CartId> findMemberCartId(MemberId memberId) {
+        return cartRepository.findIdByMemberId(memberId);
     }
 
     /**
@@ -200,20 +211,14 @@ public class CartService {
      * @return カート ID
      */
     @Transactional
-    public UUID memberCartId(@NonNull UUID memberId) {
+    public CartId memberCartId(MemberId memberId) {
         // 既存のカートの検索
         var existing = cartRepository.findIdByMemberId(memberId);
         if (existing.isPresent()) {
             return existing.get();
         }
-        // カートの作成
-        var cart = Cart.createForMember(UUID.randomUUID(), memberId, clock.instant());
-        if (cartRepository.create(cart)) {
-            return cart.id();
-        }
-        // 同じ会員の初回のリクエストが同時に来ると、会員ごとの一意制約で 1 つだけ作られる。作れなかったときは、先に作られたカートを読み直す
-        return cartRepository.findIdByMemberId(memberId)
-                .orElseThrow(() -> SystemException.of("会員のカートを作れない", null));
+        // カートの作成 ※同じ会員の初回のリクエストが同時に来ても、会員ごとの一意制約で 1 つだけ作られ、全てがそのカートの ID を受け取る
+        return cartRepository.createForMemberOrGetId(Cart.createForMember(CartId.newId(), memberId, clock.instant()));
     }
 
     /**
@@ -231,7 +236,7 @@ public class CartService {
      * @throws BusinessException 読み込んだ後に他で変更された（{@code CONCURRENT_MODIFICATION}）
      */
     @Transactional
-    public MergedCart merge(@NonNull UUID memberId, @NonNull UUID sourceCartId) {
+    public MergedCart merge(MemberId memberId, CartId sourceCartId) {
         // 移す元の取得 ※会員のカートは移す元にできない（ないカートと同じく NOT_FOUND にする）
         var source = load(sourceCartId);
         if (source.memberId().isPresent()) {
@@ -259,7 +264,7 @@ public class CartService {
      * @param requester リクエストした会員の ID（ログインしていなければ null）
      * @param change    変更（カートと現在時刻を受け取る）
      */
-    private void change(UUID cartId, @Nullable UUID requester, CartChange change) {
+    private void change(CartId cartId, @Nullable MemberId requester, CartChange change) {
         var now = clock.instant();
         var cart = load(cartId);
         // 会員のカートは持ち主だけが変えられる。ほかの人には、ないカートと同じく NOT_FOUND にする
@@ -276,7 +281,7 @@ public class CartService {
      *
      * <p>なければ {@code NOT_FOUND}。
      */
-    private Cart load(UUID cartId) {
+    private Cart load(CartId cartId) {
         return cartRepository.findById(cartId).orElseThrow(() -> BusinessException.of(CommonErrorCode.NOT_FOUND));
     }
 
@@ -286,14 +291,14 @@ public class CartService {
     private void saveIfChanged(Cart cart, long versionBefore, Instant now) {
         if (cart.version() != versionBefore) {
             cartRepository.save(cart);
-            eventPublisher.publishEvent(CartChanged.of(now, cart.id()));
+            eventPublisher.publishEvent(CartChanged.of(now, cart.id(), cart.version()));
         }
     }
 
     /**
      * 数量が販売可能数を超えないことを確認する。
      */
-    private void verifyStock(UUID variantId, int quantity) {
+    private void verifyStock(VariantId variantId, int quantity) {
         if (quantity > stockDirectory.sellableQuantity(variantId)) {
             throw BusinessException.of(CartErrorCode.QUANTITY_EXCEEDS_STOCK);
         }

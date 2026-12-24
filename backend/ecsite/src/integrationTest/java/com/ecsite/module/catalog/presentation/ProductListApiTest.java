@@ -9,23 +9,26 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * B 側の商品一覧の受け入れテスト
+ * 管理画面の商品一覧の受け入れテスト
  *
  * <p>登録日時の新しい順を確認するため、商品を 1 つ登録するごとに時計を 1 分進める（{@link CatalogTestData#draft}）。
  * 他のテストの商品が見えないよう、一覧はテストごとに作るカテゴリで絞る。テストごとにロールバックする。
@@ -35,6 +38,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @IntegrationTest
 @Transactional
 class ProductListApiTest {
+
+    /**
+     * 1 ページの件数の下限（仕様の値。統合テストから見える本番の定数がないため、ここに書く）
+     */
+    private static final int PAGE_SIZE_MIN = 1;
+
+    /**
+     * 1 ページの件数の上限（仕様の値。統合テストから見える本番の定数がないため、ここに書く）
+     */
+    private static final int PAGE_SIZE_MAX = 100;
 
     // ============================== 定数 ==============================
 
@@ -209,6 +222,21 @@ class ProductListApiTest {
         }
 
         @Test
+        @DisplayName("DC-501-4 商品品番とバリアント品番の両方が一致し、複数のバリアントが一致しても、商品は 1 回だけ返る")
+        void returnsProductOnceWhenProductAndVariantsMatch() throws Exception {
+            // 準備：商品品番と 2 つのバリアント品番が、全て ABC で始まる商品と、始まらない商品
+            var abc = catalog.draftWithAxes("ABC-001", taxCategoryId, "商品 1", List.of("色"), scope)
+                    .variantCoded("ABC-001-R", "赤").variantCoded("ABC-001-B", "青").id.toString();
+            catalog.draft("DEF-001", taxCategoryId, "商品 2", scope);
+
+            // 操作と確認：商品が 1 回だけ返り、件数も 1
+            listInScope("code", "ABC")
+                    .andExpect(jsonPath("$.items", hasSize(1)))
+                    .andExpect(jsonPath("$.items[*].id", contains(abc)))
+                    .andExpect(jsonPath("$.totalItems").value(1));
+        }
+
+        @Test
         @DisplayName("AC-48 品番の英小文字は英大文字として比べる")
         void treatsLowerCaseAsUpperCase() throws Exception {
             // 準備：商品品番とバリアント品番が ABC で始まる商品と、前方一致しない商品
@@ -234,6 +262,31 @@ class ProductListApiTest {
             listInScope("code", code)
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.totalItems").value(0));
+        }
+    }
+
+    @Nested
+    @DisplayName("空白だけの条件")
+    class BlankFilters {
+
+        @ParameterizedTest(name = "{0}の条件が「{1}」")
+        @CsvSource(delimiter = '|', textBlock = """
+                code | ' '
+                code | '   '
+                name | ' '
+                name | '   '
+                """)
+        @DisplayName("空白だけの品番・商品名の条件は無視し、絞り込まずに全件を返す（今の振る舞いを固定する）")
+        void ignoresBlankCondition(String name, String blank) throws Exception {
+            // 準備：品番も商品名も異なる商品 2 つ
+            var first = catalog.draft("A-001", taxCategoryId, "商品 1", scope).id.toString();
+            var second = catalog.draft("B-001", taxCategoryId, "商品 2", scope).id.toString();
+
+            // 操作と確認：空白だけの条件を指定しても、2 つの商品が全て返る
+            listInScope(name, blank)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[*].id", containsInAnyOrder(first, second)))
+                    .andExpect(jsonPath("$.totalItems").value(2));
         }
     }
 
@@ -389,25 +442,31 @@ class ProductListApiTest {
         @Test
         @DisplayName("1 ページの件数が 100 を超えれば 400")
         void rejectsTooLargePageSize() throws Exception {
-            // 操作と確認：101 件は、リクエストの誤りで拒否される
-            mockMvc.perform(get(BASE).param("size", "101"))
+            // 操作と確認：101 件は、400 で拒否される
+            mockMvc.perform(get(BASE).param("size", String.valueOf(PAGE_SIZE_MAX + 1)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
         }
 
-        @ParameterizedTest(name = "「{0}」")
-        @ValueSource(ints = {1, 100})
-        @DisplayName("1 ページの件数が範囲の端なら取得できる")
-        void acceptsPageSizeAtBoundary(int size) throws Exception {
+        @Test
+        @DisplayName("1 ページの件数が下限の 1 なら取得できる")
+        void acceptsPageSizeAtMinimum() throws Exception {
             // 操作と確認：取得できる
-            mockMvc.perform(get(BASE).param("size", String.valueOf(size))).andExpect(status().isOk());
+            mockMvc.perform(get(BASE).param("size", String.valueOf(PAGE_SIZE_MIN))).andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("1 ページの件数が上限の 100 なら取得できる")
+        void acceptsPageSizeAtMaximum() throws Exception {
+            // 操作と確認：取得できる
+            mockMvc.perform(get(BASE).param("size", String.valueOf(PAGE_SIZE_MAX))).andExpect(status().isOk());
         }
 
         @Test
         @DisplayName("1 ページの件数が 0 なら 400")
         void rejectsZeroPageSize() throws Exception {
-            // 操作と確認：リクエストの誤りで拒否される
-            mockMvc.perform(get(BASE).param("size", "0"))
+            // 操作と確認：400 で拒否される
+            mockMvc.perform(get(BASE).param("size", String.valueOf(PAGE_SIZE_MIN - 1)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
         }
@@ -422,7 +481,7 @@ class ProductListApiTest {
         @Test
         @DisplayName("ページの番号が 0 なら 400")
         void rejectsZeroPage() throws Exception {
-            // 操作と確認：リクエストの誤りで拒否される
+            // 操作と確認：400 で拒否される
             mockMvc.perform(get(BASE).param("page", "0"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
@@ -433,34 +492,44 @@ class ProductListApiTest {
     @DisplayName("絞り込みの条件の文字数")
     class FilterLengths {
 
+        /**
+         * 品番の条件の上限の文字数（仕様の値。統合テストから見える本番の定数がないため、ここに書く）
+         */
+        private static final int CODE_MAX_LENGTH = 32;
+
+        /**
+         * 商品名の条件の上限の文字数（仕様の値。統合テストから見える本番の定数がないため、ここに書く）
+         */
+        private static final int NAME_MAX_LENGTH = 200;
+
         @Test
-        @DisplayName("品番の条件は 32 文字まで指定できる")
-        void acceptsCodeUpToMaximum() throws Exception {
+        @DisplayName("品番の条件は上限の 32 文字まで指定できる")
+        void acceptsCodeAtMaximum() throws Exception {
             // 操作と確認：取得できる
-            mockMvc.perform(get(BASE).param("code", "A".repeat(32))).andExpect(status().isOk());
+            mockMvc.perform(get(BASE).param("code", "A".repeat(CODE_MAX_LENGTH))).andExpect(status().isOk());
         }
 
         @Test
-        @DisplayName("品番の条件が 33 文字なら 400")
-        void rejectsCodeOverMaximum() throws Exception {
-            // 操作と確認：リクエストの誤りで拒否される
-            mockMvc.perform(get(BASE).param("code", "A".repeat(33)))
+        @DisplayName("品番の条件が上限の 32 文字より多い 33 文字なら 400")
+        void rejectsCodeAboveMaximum() throws Exception {
+            // 操作と確認：400 で拒否される
+            mockMvc.perform(get(BASE).param("code", "A".repeat(CODE_MAX_LENGTH + 1)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
         }
 
         @Test
-        @DisplayName("商品名の条件は 200 文字まで指定できる")
-        void acceptsNameUpToMaximum() throws Exception {
+        @DisplayName("商品名の条件は上限の 200 文字まで指定できる")
+        void acceptsNameAtMaximum() throws Exception {
             // 操作と確認：取得できる
-            mockMvc.perform(get(BASE).param("name", "あ".repeat(200))).andExpect(status().isOk());
+            mockMvc.perform(get(BASE).param("name", "あ".repeat(NAME_MAX_LENGTH))).andExpect(status().isOk());
         }
 
         @Test
-        @DisplayName("商品名の条件が 201 文字なら 400")
-        void rejectsNameOverMaximum() throws Exception {
-            // 操作と確認：リクエストの誤りで拒否される
-            mockMvc.perform(get(BASE).param("name", "あ".repeat(201)))
+        @DisplayName("商品名の条件が上限の 200 文字より多い 201 文字なら 400")
+        void rejectsNameAboveMaximum() throws Exception {
+            // 操作と確認：400 で拒否される
+            mockMvc.perform(get(BASE).param("name", "あ".repeat(NAME_MAX_LENGTH + 1)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errorCode").value("INVALID_REQUEST"));
         }

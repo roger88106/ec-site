@@ -1,25 +1,19 @@
 package com.ecsite.architecture;
 
-import com.ecsite.contract.Contracts;
 import com.ecsite.support.ProductionClasses;
+import com.ecsite.support.RuleTables;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,13 +49,6 @@ class PackageSizeTest {
     private static final int GUIDELINE_CLASSES_PER_PACKAGE = 10;
 
     /**
-     * バックエンドの書き方
-     *
-     * <p>Gradle が system property で渡すリポジトリのルートから読む。
-     */
-    private static final Path RULES_BACKEND_CODING = Contracts.path("docs/05-開発規則/backend-coding.md");
-
-    /**
      * バックエンドの書き方で、パッケージの大きさの表がある節の見出しの名前
      *
      * <p>見出しの番号は問わない。
@@ -69,18 +56,9 @@ class PackageSizeTest {
     private static final String PACKAGE_SIZE_TITLE = "パッケージの大きさ";
 
     /**
-     * パッケージの大きさの表がある節の見出しの行
-     *
-     * <p>{@code ### } の後に、あれば番号、続けて見出しの名前が付く。
+     * パッケージの大きさの表の見出しの行の列
      */
-    private static final Pattern PACKAGE_SIZE_HEADING = Pattern.compile("^### (?:[\\d.]+\\s+)?" + PACKAGE_SIZE_TITLE + "\\s*$");
-
-    /**
-     * パッケージの大きさの表の行
-     *
-     * <p>1 列目がバッククォートで囲んだパッケージの名前。
-     */
-    private static final Pattern TABLE_ROW = Pattern.compile("^\\|\\s*`([^`]+)`\\s*\\|.*$");
+    private static final List<String> PACKAGE_SIZE_HEADER = List.of("パッケージ", "分けない理由");
 
     // ============================== テスト ==============================
 
@@ -102,9 +80,9 @@ class PackageSizeTest {
 
         @Test
         @DisplayName("目安を超えるパッケージは、バックエンドの書き方の「パッケージの大きさ」の表の行と、パッケージが一致する")
-        void oversizedPackagesMatchTable() throws IOException {
+        void oversizedPackagesMatchTable() {
             // 準備：文書の表のパッケージ
-            Set<String> table = oversizedTable(Files.readAllLines(RULES_BACKEND_CODING, StandardCharsets.UTF_8));
+            Set<String> table = oversizedTable(RuleTables.backendCodingLines());
             ProductionClasses.requireNotEmpty(table, "バックエンドの書き方の「パッケージの大きさ」の表の行");
 
             // 操作と確認：本番のクラスの数と比べて、食い違いがない
@@ -208,7 +186,7 @@ class PackageSizeTest {
      */
     private static List<String> oversizedMismatches(Map<String, Long> countByPackage, Set<String> table) {
         Map<String, Long> counted = countByPackage.entrySet().stream()
-                .collect(Collectors.toMap(entry -> tableName(entry.getKey()), Map.Entry::getValue));
+                .collect(Collectors.toMap(entry -> RuleTables.tableName(entry.getKey()), Map.Entry::getValue));
         Set<String> names = new TreeSet<>(table);
         counted.forEach((name, count) -> {
             if (count > GUIDELINE_CLASSES_PER_PACKAGE) {
@@ -229,50 +207,16 @@ class PackageSizeTest {
     }
 
     /**
-     * パッケージの名前を、表に書く形にする。
-     *
-     * @param packageName パッケージの名前
-     * @return {@code com.ecsite.} と、モジュールの {@code module.} を除いた名前
-     */
-    private static String tableName(String packageName) {
-        String name = packageName.startsWith("com.ecsite.") ? packageName.substring("com.ecsite.".length()) : packageName;
-        return name.startsWith("module.") ? name.substring("module.".length()) : name;
-    }
-
-    /**
      * バックエンドの書き方の「パッケージの大きさ」の、目安を超えるパッケージの表を読む。
      *
-     * <p>見出しの名前で節を探し、見出しの後の最初の表だけを読む。表の行のうち、1 列目がバッククォートで囲んだパッケージの名前の行を読み、
-     * 表の後の行（本文や 2 つ目の表）は読まない。
+     * <p>見出しの名前で節を探し、見出しの行が一致する最初の表だけを読む。1 列目がバッククォートで囲んだパッケージの名前でない行は、失敗にする。
      *
      * @param lines 文書の行
      * @return 表のパッケージの名前
      */
     private static Set<String> oversizedTable(List<String> lines) {
-        Set<String> table = new TreeSet<>();
-        boolean afterHeading = false;
-        boolean inTable = false;
-        for (String line : lines) {
-            if (line.startsWith("#")) {
-                if (inTable) {
-                    break;
-                }
-                afterHeading = PACKAGE_SIZE_HEADING.matcher(line).matches();
-                continue;
-            }
-            if (!afterHeading) {
-                continue;
-            }
-            if (line.startsWith("|")) {
-                inTable = true;
-                Matcher row = TABLE_ROW.matcher(line);
-                if (row.matches()) {
-                    table.add(row.group(1));
-                }
-            } else if (inTable) {
-                break;
-            }
-        }
-        return table;
+        return RuleTables.read(lines, PACKAGE_SIZE_TITLE, PACKAGE_SIZE_HEADER, 1).stream()
+                .map(row -> row.get(0))
+                .collect(Collectors.toCollection(TreeSet::new));
     }
 }

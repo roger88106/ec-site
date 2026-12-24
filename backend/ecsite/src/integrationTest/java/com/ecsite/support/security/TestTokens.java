@@ -1,5 +1,6 @@
 package com.ecsite.support.security;
 
+import com.ecsite.common.model.id.OperatorId;
 import com.ecsite.common.model.value.Operator;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -9,6 +10,7 @@ import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
@@ -25,7 +27,7 @@ import java.util.UUID;
  * テスト用の access token
  *
  * <p>IdP（Keycloak）を起動せず、realm ごとのテストの鍵で署名した token を作る。バックエンドは、
- * {@link TestSecurityConfig} が差し替えた公開鍵で署名を確認し、本番と同じ issuer・audience・有効期限・権限の処理を通す。
+ * {@link TestSecurityConfig} が差し替えた公開鍵で署名を確認し、本番と同じ issuer・audience・有効期限・subject・権限の処理を通す。
  * token の中身は Keycloak が発行するものに合わせる（権限は {@code resource_access.ec-admin-api.roles}）。
  * <pre>{@code
  * mockMvc.perform(get("/api/admin/products").with(TestTokens.operator("product:read").bearer()))
@@ -67,7 +69,7 @@ public final class TestTokens {
      *
      * <p>{@link #operator} の token の運営者。氏名は「姓 名」。テストのデータを運営者の操作として作るときに使う。
      */
-    public static final Operator OPERATOR = new Operator(OPERATOR_SUBJECT, "管理 花子");
+    public static final Operator OPERATOR = new Operator(new OperatorId(OPERATOR_SUBJECT), "管理 花子");
 
     /**
      * 既定の会員の IdP のアカウントの ID
@@ -240,7 +242,8 @@ public final class TestTokens {
         private String issuer;
         private String audience;
         private RSAKey key;
-        private UUID subject;
+        @Nullable
+        private String subject;
         private String familyName;
         private String givenName;
         private String email;
@@ -254,7 +257,7 @@ public final class TestTokens {
             this.issuer = issuer;
             this.audience = audience;
             this.key = key;
-            this.subject = subject;
+            this.subject = subject.toString();
             this.familyName = familyName;
             this.givenName = givenName;
         }
@@ -266,7 +269,28 @@ public final class TestTokens {
          * @return this
          */
         public Builder subject(UUID subject) {
+            this.subject = subject.toString();
+            return this;
+        }
+
+        /**
+         * アカウントの ID（{@code sub}）に、UUID に限らない任意の文字列を設定する。
+         *
+         * @param subject {@code sub} に載せる文字列（空の文字列や空白だけの値を作るため）
+         * @return this
+         */
+        public Builder subject(String subject) {
             this.subject = subject;
+            return this;
+        }
+
+        /**
+         * アカウントの ID（{@code sub}）を載せない。
+         *
+         * @return this
+         */
+        public Builder withoutSubject() {
+            this.subject = null;
             return this;
         }
 
@@ -391,7 +415,7 @@ public final class TestTokens {
             var claims = new JWTClaimsSet.Builder()
                     .issuer(issuer)
                     .audience(audience)
-                    .subject(subject.toString())
+                    .subject(subject)
                     .issueTime(Date.from(issuedAt))
                     .expirationTime(Date.from(expiresAt))
                     .claim("typ", "Bearer")

@@ -5,6 +5,7 @@ import { Input } from '@ec-site/shared/ui/input'
 import { Controller, FormProvider, useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { Link, useNavigate } from 'react-router'
 import { useTranslations } from 'use-intl'
+import { fieldErrors } from '@/api/errors'
 import { setServerFieldErrors } from '@/api/formErrors'
 import { schemas } from '@/api/generated/constraints'
 import { useApiMutation } from '@/api/useApiMutation'
@@ -38,8 +39,15 @@ type Values = ProductFieldsValues & {
   axes: { name: string }[]
 }
 
-/** サーバーの入力検証のエラーを、項目の下に出す欄 */
-const FIELD_NAMES = [...PRODUCT_FIELD_NAMES, 'productCode', 'axes'] as const
+/**
+ * サーバーの入力検証のエラーを、フォームの状態に設定する項目
+ *
+ * 入力欄として登録していない `axes`（軸の配列）は含めない。
+ */
+const FIELD_NAMES = [...PRODUCT_FIELD_NAMES, 'productCode'] as const
+
+/** 項目の下にエラーを出していて、フォームの下には重ねて出さない項目 */
+const SHOWN_FIELD_NAMES = [...FIELD_NAMES, 'axes'] as const
 
 /**
  * 商品の登録
@@ -137,7 +145,7 @@ export function ProductCreatePage() {
                   </Button>
                 </div>
               ))}
-              <FieldError errors={[form.formState.errors.axes]} />
+              <FieldError errors={fieldErrors(mutation.error).filter((item) => item.field === 'axes')} />
               <div>
                 <Button
                   disabled={axes.fields.length >= MAX_AXES}
@@ -152,7 +160,7 @@ export function ProductCreatePage() {
             </CardContent>
           </Card>
 
-          <ErrorMessage error={mutation.error} shownFields={FIELD_NAMES} />
+          <ErrorMessage error={mutation.error} shownFields={SHOWN_FIELD_NAMES} />
           <Button disabled={mutation.isPending || !filled} type="submit">
             {tApp('register') /* 登録 */}
           </Button>

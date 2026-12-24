@@ -1,6 +1,7 @@
 package com.ecsite.module.order.presentation;
 
 import com.ecsite.module.order.application.payment.OrderPayments;
+import com.ecsite.module.order.support.CheckoutStartFixture;
 import com.ecsite.support.MutableClock;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.data.OrderTestData;
@@ -23,8 +24,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-import static com.ecsite.module.order.presentation.CheckoutStartFixture.RESERVATION_TTL;
-import static com.ecsite.module.order.presentation.CheckoutStartFixture.expectConfirmationRequired;
+import static com.ecsite.module.order.support.CheckoutStartFixture.RESERVATION_TTL;
+import static com.ecsite.module.order.support.CheckoutStartFixture.expectConfirmationRequired;
 import static com.ecsite.support.data.OrderTestData.startCheckoutRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -39,7 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * 支払待ちの注文があるときの、注文手続きの開始の確認の受け入れテスト
  *
  * <p>会員に支払待ちの注文があるとき、開始が確認を求めること、確認した一覧を送れば始められること、
- * 支払待ちの注文がなくなれば確認が要らなくなることを確認する。支払待ちの注文の上限は
+ * 支払待ちの注文がなくなれば確認が必要なくなることを確認する。支払待ちの注文の上限は
  * {@link CheckoutPendingOrderLimitApiTest}、注文の時点の確認は {@code PlaceOrderPendingConfirmationApiTest} が確認する。
  *
  * <p>テストごとにロールバックする。

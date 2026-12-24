@@ -80,7 +80,7 @@ public class MockPaymentGateway implements PaymentGateway {
     @Override
     public PaymentPage openPage(PageRequest request) {
         var id = PAGE_ID_PREFIX + UUID.randomUUID();
-        pages.put(id, new Page(request.orderId(), request.amount(), request.returnUrl(), PageStatus.OPEN, null));
+        pages.put(id, new Page(request.orderId().value(), request.amount(), request.returnUrl(), PageStatus.OPEN, null));
         return new PaymentPage(id, properties.baseUrl() + "/mock-payment/" + id);
     }
 
@@ -126,10 +126,20 @@ public class MockPaymentGateway implements PaymentGateway {
 
     /**
      * {@inheritDoc}
+     *
+     * <p>mock は与信の期限切れを持たないので、売上を確定した与信は売上確定済み、それ以外は売上を確定していないとする。
+     */
+    @Override
+    public CaptureState fetchCaptureState(String authorizationRef) {
+        return capturedAuthorizations.contains(authorizationRef) ? CaptureState.CAPTURED : CaptureState.NOT_CAPTURED;
+    }
+
+    /**
+     * {@inheritDoc}
      */
     @Override
     public void refund(RefundRequest request) {
-        // mock は返金を受け付けるだけ（冪等キーが同じでも、何度でも受け付ける）
+        // mock は返金を受け付けるだけ（同じ注文でも、何度でも受け付ける）
     }
 
 // ============================== 支払画面の操作 ==============================

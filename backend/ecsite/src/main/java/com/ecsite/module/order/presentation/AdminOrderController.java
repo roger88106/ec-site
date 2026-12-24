@@ -7,12 +7,12 @@ import com.ecsite.api.admin.model.OrderStatus;
 import com.ecsite.api.admin.model.OrderSummaryPage;
 import com.ecsite.api.admin.model.ShipOrderRequest;
 import com.ecsite.api.admin.model.Shipment;
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.paging.PageRequest;
 import com.ecsite.common.security.CurrentOperator;
-import com.ecsite.module.order.application.OrderCancellationService;
+import com.ecsite.module.order.application.OrderCancellationCommandService;
 import com.ecsite.module.order.application.OrderPaymentGatewayService;
 import com.ecsite.module.order.application.OrderQueryService;
-import com.ecsite.module.order.application.model.view.OrderSummaryView;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -25,7 +25,7 @@ import java.util.UUID;
 /**
  * 管理の注文のコントローラー
  *
- * <p>B 側の API のうち、admin.yaml のタグ order の操作を受ける。
+ * <p>管理 API のうち、admin.yaml のタグ order の操作を受ける。
  */
 @RestController
 @RequiredArgsConstructor
@@ -34,7 +34,7 @@ class AdminOrderController implements OrderApi {
     /**
      * キャンセルのサービス
      */
-    private final OrderCancellationService orderCancellationService;
+    private final OrderCancellationCommandService orderCancellationCommandService;
 
     /**
      * 注文の照会のサービス
@@ -80,9 +80,7 @@ class AdminOrderController implements OrderApi {
                 status == null ? null : mapper.toDomainStatus(status),
                 orderedFrom, orderedTo, Boolean.TRUE.equals(authorizationExpiring), Boolean.TRUE.equals(returned),
                 PageRequest.of(page, size));
-        var orderIds = result.items().stream().map(OrderSummaryView::id).toList();
-        return ResponseEntity.ok(mapper.toOrderSummaryPage(result, orderQueryService.findPayments(orderIds),
-                orderQueryService.findShipments(orderIds)));
+        return ResponseEntity.ok(mapper.toOrderSummaryPage(result));
     }
 
     /**
@@ -93,7 +91,7 @@ class AdminOrderController implements OrderApi {
      */
     @Override
     public ResponseEntity<OrderDetail> getOrder(UUID orderId) {
-        return ResponseEntity.ok(mapper.toOrderDetail(orderQueryService.get(orderId)));
+        return ResponseEntity.ok(mapper.toOrderDetail(orderQueryService.get(new OrderId(orderId))));
     }
 
     /**
@@ -105,7 +103,7 @@ class AdminOrderController implements OrderApi {
      */
     @Override
     public ResponseEntity<Shipment> shipOrder(UUID orderId, ShipOrderRequest request) {
-        var shipment = paymentGatewayService.ship(orderId, mapper.toDomainCarrier(request.getCarrier()),
+        var shipment = paymentGatewayService.ship(new OrderId(orderId), mapper.toDomainCarrier(request.getCarrier()),
                 request.getTrackingNumber());
         return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toShipment(shipment));
     }
@@ -120,7 +118,7 @@ class AdminOrderController implements OrderApi {
      */
     @Override
     public ResponseEntity<Void> approveOrderCancellation(UUID orderId) {
-        orderCancellationService.approve(orderId, currentOperator.require());
+        orderCancellationCommandService.approve(new OrderId(orderId), currentOperator.require());
         return ResponseEntity.noContent().build();
     }
 
@@ -132,7 +130,7 @@ class AdminOrderController implements OrderApi {
      */
     @Override
     public ResponseEntity<Void> rejectOrderCancellation(UUID orderId) {
-        orderCancellationService.reject(orderId, currentOperator.require());
+        orderCancellationCommandService.reject(new OrderId(orderId), currentOperator.require());
         return ResponseEntity.noContent().build();
     }
 
@@ -147,7 +145,7 @@ class AdminOrderController implements OrderApi {
      */
     @Override
     public ResponseEntity<Void> cancelOrder(UUID orderId, CancelOrderRequest request) {
-        orderCancellationService.cancel(orderId, request.getReason(), request.getRestock(), currentOperator.require());
+        orderCancellationCommandService.cancel(new OrderId(orderId), request.getReason(), request.getRestock(), currentOperator.require());
         return ResponseEntity.noContent().build();
     }
 }

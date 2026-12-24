@@ -1,5 +1,6 @@
 package com.ecsite.module.order.domain.order;
 
+import com.ecsite.common.conversion.EnumConversion;
 import com.ecsite.module.order.event.OrderStatusChanged;
 
 /**
@@ -40,17 +41,20 @@ public enum OrderStatus {
     ;
 
     /**
+     * 支払待ちかを返す。
+     *
+     * @return 「支払待ち」なら true
+     */
+    public boolean isAwaitingPayment() {
+        return this == PENDING_PAYMENT;
+    }
+
+    /**
      * 注文の状態を、イベントの状態にする。
      *
      * @return イベントの状態
      */
     public OrderStatusChanged.Status toEventStatus() {
-        return switch (this) {
-            case PENDING_PAYMENT -> OrderStatusChanged.Status.PENDING_PAYMENT;
-            case ACCEPTED -> OrderStatusChanged.Status.ACCEPTED;
-            case CANCELLATION_REQUESTED -> OrderStatusChanged.Status.CANCELLATION_REQUESTED;
-            case CANCELLED -> OrderStatusChanged.Status.CANCELLED;
-            case SHIPPED -> OrderStatusChanged.Status.SHIPPED;
-        };
+        return EnumConversion.byName(this, OrderStatusChanged.Status.class);
     }
 }

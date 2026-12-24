@@ -1,8 +1,15 @@
 package com.ecsite.support.data;
 
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.module.order.application.payment.OrderPayments;
+import com.ecsite.module.payment.application.PaymentCommandService;
+import com.ecsite.module.payment.application.PaymentProperties;
+import com.ecsite.module.payment.application.PaymentQueryService;
+import com.ecsite.module.payment.application.model.view.PayablePaymentView;
+import com.ecsite.module.payment.application.port.PaymentGateway;
 import com.ecsite.module.payment.event.PaymentAuthorized;
 import com.ecsite.module.payment.infrastructure.mock.TestPaymentGateway;
+import com.ecsite.support.async.AsyncEvents;
 import com.ecsite.support.http.TestJson;
 import com.ecsite.support.security.TestSecurityConfig;
 import com.jayway.jsonpath.JsonPath;
@@ -28,12 +35,13 @@ import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * 注文のテストデータ
  *
- * <p>統合テストで、C 側の API でカートに入れて注文し、mock の決済サービスで支払う。
+ * <p>統合テストで、店舗 API でカートに入れて注文し、mock の決済サービスで支払う。
  * 既定の会員（{@link TestSecurityConfig}）として、会員のカートで注文する。
  * 商品と在庫は、呼ぶ側が先に用意する。
  */
@@ -88,7 +96,7 @@ public class OrderTestData {
     /**
      * Spring のコンテキスト
      *
-     * <p>注文の支払の結果を反映するために使う。
+     * <p>支払画面を HTTP を通らずに開くことと、注文の支払の結果を反映することに使う。
      */
     private final ApplicationContext applicationContext;
 
@@ -111,7 +119,7 @@ public class OrderTestData {
      *
      * @param mockMvc            MockMvc
      * @param gateway            mock の決済サービス
-     * @param applicationContext Spring のコンテキスト（注文の支払の結果を反映するために使う）
+     * @param applicationContext Spring のコンテキスト（支払画面を開き、注文の支払の結果を反映するために使う）
      */
     public OrderTestData(MockMvc mockMvc, TestPaymentGateway gateway, ApplicationContext applicationContext) {
         this(mockMvc, gateway, applicationContext, request -> request);
@@ -124,7 +132,7 @@ public class OrderTestData {
      *
      * @param mockMvc            MockMvc
      * @param gateway            mock の決済サービス
-     * @param applicationContext Spring のコンテキスト（注文の支払の結果を反映するために使う）
+     * @param applicationContext Spring のコンテキスト（支払画面を開き、注文の支払の結果を反映するために使う）
      * @param member             会員の token などを付ける後処理
      */
     public OrderTestData(MockMvc mockMvc, TestPaymentGateway gateway, ApplicationContext applicationContext,
@@ -163,6 +171,17 @@ public class OrderTestData {
         var body = mockMvc.perform(get("/api/store/me/cart").with(requester)).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
         return TestJson.uuid(body, "$.cartId");
+    }
+
+    /**
+     * 会員のカートの品目のバリアント ID を読む。
+     *
+     * @return バリアント ID の一覧（入れた順）
+     */
+    public List<String> cartVariantIds() throws Exception {
+        var body = mockMvc.perform(get("/api/store/carts/" + cart()).with(member)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.items[*].variantId");
     }
 
     /**
@@ -288,6 +307,46 @@ public class OrderTestData {
     }
 
     /**
+     * 決まったお届け先で注文し、支払って「受付」になるのを待つ（コミットするテストで使う）。
+     *
+     * <p>支払うと、与信の成功のリスナーが非同期で注文を受け付け直す。終わる前に出荷やキャンセルをすると、
+     * 楽観ロックで衝突することがあるため、リスナーが終わるまで待つ。
+     * ロールバックするテストでは待てない（イベントがコミットされない）ので、{@link #placeOrder(UUID, int)} を使う。
+     *
+     * @param variantId バリアント ID
+     * @param quantity  数量
+     * @return 注文 ID
+     */
+    public UUID acceptedOrder(UUID variantId, int quantity) throws Exception {
+        var orderId = placeOrder(variantId, quantity);
+        applicationContext.getBean(AsyncEvents.class).awaitHandled(paymentAuthorized(orderId));
+        return orderId;
+    }
+
+    /**
+     * 運営者として注文をキャンセルし、204 を確認する。
+     *
+     * @param orderId 注文 ID
+     * @param body    キャンセルのリクエストの本文（例：{@code {"reason": "理由"}}）
+     */
+    public void cancelByOperator(UUID orderId, String body) throws Exception {
+        mockMvc.perform(put("/api/admin/orders/" + orderId + "/cancel")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNoContent());
+    }
+
+    /**
+     * 管理 API で、注文の支払の状態（{@code $.payment.status}）を読む。
+     *
+     * @param orderId 注文 ID
+     * @return 支払の状態
+     */
+    public String paymentStatus(UUID orderId) throws Exception {
+        return JsonPath.read(mockMvc.perform(get("/api/admin/orders/" + orderId)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.payment.status");
+    }
+
+    /**
      * 注文する（支払わない）。
      *
      * <p>注文は「支払待ち」で、カートは変わらない。
@@ -337,21 +396,46 @@ public class OrderTestData {
     /**
      * 注文の支払画面を開く。
      *
+     * <p>ロールバックするテストでは、トランザクションの外で呼ぶ前提のメソッド（{@code NEVER}）を本番の経路で呼べない。
+     * そのため、HTTP を通らずに同じ状態を作る。
+     * 支払画面の URL を求める処理（{@code PaymentGatewayService.pageUrl}）の中身を、テストのトランザクションの中で順に呼ぶ。
+     * 会員と支払待ちの確認は写さない。エンドポイント自身（その確認を含む）は {@code OrderPaymentApiTest} で確認する。
+     *
      * @param orderId 注文 ID
      * @return 支払画面 ID
      */
-    public String openPaymentPage(UUID orderId) throws Exception {
-        var body = mockMvc.perform(post("/api/store/orders/" + orderId + "/payment-page").with(member))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String url = JsonPath.read(body, "$.url");
+    public String openPaymentPage(UUID orderId) {
+        var payable = applicationContext.getBean(PaymentQueryService.class).findPayable(new OrderId(orderId)).orElseThrow();
+        var url = payable.page() != null ? payable.page().url() : openNewPage(orderId, payable);
         return url.substring(url.lastIndexOf('/') + 1);
+    }
+
+    /**
+     * 決済サービスに支払画面を作らせ、支払に記録する。
+     *
+     * @param orderId 注文 ID
+     * @param payable 支払える支払
+     * @return 支払画面の URL
+     */
+    private String openNewPage(UUID orderId, PayablePaymentView payable) {
+        var id = new OrderId(orderId);
+        var properties = applicationContext.getBean(PaymentProperties.class);
+        var opened = gateway.openPage(
+                new PaymentGateway.PageRequest(payable.id(), id, payable.amount(), properties.returnUrlOf(id)));
+        var used = applicationContext.getBean(PaymentCommandService.class).recordPage(id, opened).orElseThrow();
+        if (!used.id().equals(opened.id())) {
+            gateway.closePage(opened.id());
+        }
+        return used.url();
     }
 
     /**
      * 支払画面を開いて支払い、注文を「受付」にする。
      *
-     * <p>与信の成功のイベントはコミットの後に届くので、ロールバックするテストでは届かない。
-     * そのため、リスナーと同じ処理をここで呼ぶ（冪等なので、コミットするテストで後からイベントが届いても変わらない）。
+     * <p>受付にする処理（与信の成功のリスナー）と、注文した品目をカートから除く処理（支払待ちから受付への遷移のリスナー）は、
+     * 別のリスナーで、どちらもイベントがコミットの後に届くので、ロールバックするテストでは届かない。
+     * そのため、ロールバックするテストでは、補助が両方の処理を呼ぶ（冪等なので、後からイベントが届いても変わらない）。
+     * コミットするテストでは、受付だけを呼び、カートから除く処理はリスナーの完了を待つ。
      *
      * @param orderId 注文 ID
      */
@@ -360,6 +444,42 @@ public class OrderTestData {
         paidPageIds.put(orderId, pageId);
         gateway.pay(pageId);
         OrderPayments.accept(applicationContext, orderId);
+    }
+
+    /**
+     * 会員として、注文のキャンセルを申請し、204 を確認する（理由は付けない）。
+     *
+     * @param orderId 注文 ID
+     */
+    public void requestCancellation(UUID orderId) throws Exception {
+        requestCancellation(orderId, null);
+    }
+
+    /**
+     * 会員として、理由を付けて注文のキャンセルを申請し、204 を確認する。
+     *
+     * <p>申請の時刻はサーバーの時計で決まるので、引数に取らない。
+     *
+     * @param orderId 注文 ID
+     * @param reason  申請の理由（{@code null} なら理由を付けない）
+     */
+    public void requestCancellation(UUID orderId, String reason) throws Exception {
+        requestCancellation(orderId, member, reason);
+    }
+
+    /**
+     * 指定した要求者で、理由を付けて注文のキャンセルを申請し、204 を確認する。
+     *
+     * @param orderId   注文 ID
+     * @param requester token などを付ける後処理
+     * @param reason    申請の理由（{@code null} なら理由を付けない）
+     */
+    public void requestCancellation(UUID orderId, RequestPostProcessor requester, String reason) throws Exception {
+        var body = reason == null ? "{}" : """
+                {"reason": "%s"}""".formatted(reason);
+        mockMvc.perform(put("/api/store/orders/" + orderId + "/cancellation-request").with(requester)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNoContent());
     }
 
     /**
@@ -415,7 +535,7 @@ public class OrderTestData {
      * @return イベントの条件
      */
     public static Predicate<Object> paymentAuthorized(UUID orderId) {
-        return event -> event instanceof PaymentAuthorized authorized && authorized.orderId().equals(orderId);
+        return event -> event instanceof PaymentAuthorized authorized && authorized.orderId().equals(new OrderId(orderId));
     }
 
     /**
@@ -439,9 +559,19 @@ public class OrderTestData {
      */
     public static String orderBody(long expectedTotal, String name) {
         return """
-                {"expectedTotal": %d, "shippingAddress": {"name": "%s", "postalCode": "%s",
+                {"expectedTotal": %d, "shippingAddress": {"name": %s, "postalCode": "%s",
                  "prefectureCode": "%s", "municipalityCode": "%s", "address": "%s", "phone": "%s"}}"""
-                .formatted(expectedTotal, name, POSTAL_CODE, PREFECTURE_CODE, MUNICIPALITY_CODE, ADDRESS, PHONE);
+                .formatted(expectedTotal, jsonString(name), POSTAL_CODE, PREFECTURE_CODE, MUNICIPALITY_CODE, ADDRESS, PHONE);
+    }
+
+    /**
+     * 文字列を JSON の文字列にする（引用符と円記号をエスケープする）。
+     *
+     * @param value 値
+     * @return 引用符で囲んだ JSON の文字列
+     */
+    private static String jsonString(String value) {
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
     /**

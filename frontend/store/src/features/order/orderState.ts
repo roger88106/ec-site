@@ -81,15 +81,15 @@ export function paymentState(
   return order.actions.pay ? 'PAYABLE' : 'CLOSING'
 }
 
-/** 注文の画面に、支払の欄（見出しを含む）を出すかを判定する（支払待ちのときだけ出す） */
+/** 注文の画面に、支払の欄を出すかを判定する（支払待ちのときだけ出す）。失敗の文を残すときの見出しは、呼ぶ側のパネルが出す */
 export function showsPaymentSection(state: PaymentState): boolean {
   return state !== 'NONE'
 }
 
 /**
- * 注文の画面に、キャンセルの欄（見出しを含む）を出すかを判定する。
+ * 注文の画面に、キャンセルの欄を出すかを判定する。
  *
- * 支払待ちと出荷済みの注文、申請も結果もない注文では出さない。
+ * 支払待ちと出荷済みの注文、申請も結果もない注文では出さない。失敗の文を残すときの見出しは、呼ぶ側のパネルが出す。
  *
  * @param state キャンセルの状況
  * @returns 出すなら true

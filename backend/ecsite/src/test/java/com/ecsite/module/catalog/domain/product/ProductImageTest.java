@@ -1,10 +1,16 @@
 package com.ecsite.module.catalog.domain.product;
 
 import com.ecsite.common.error.CommonErrorCode;
+import com.ecsite.common.model.id.AssetId;
+import com.ecsite.common.model.id.ProductId;
+import com.ecsite.common.model.id.TaxCategoryId;
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.catalog.domain.ProductErrorCode;
 import com.ecsite.module.catalog.domain.product.vo.PriceExclTax;
 import com.ecsite.module.catalog.domain.product.vo.ProductCode;
+import com.ecsite.module.catalog.domain.product.vo.ProductImageId;
 import com.ecsite.module.catalog.domain.product.vo.PublicationPeriod;
+import com.ecsite.module.catalog.domain.product.vo.PublicationStatus;
 import com.ecsite.module.catalog.domain.product.vo.VariantCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -44,7 +50,7 @@ class ProductImageTest {
      *
      * <p>税モジュールの ID なので、存在しなくてよい。
      */
-    private static final UUID TAX_CATEGORY_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final TaxCategoryId TAX_CATEGORY_ID = new TaxCategoryId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
 
     /**
      * 1 商品あたりの画像の上限（枚）
@@ -54,22 +60,22 @@ class ProductImageTest {
     /**
      * 復元する 1 枚目の画像の ID
      */
-    private static final UUID FIRST_IMAGE_ID = UUID.fromString("00000000-0000-0000-0000-000000004001");
+    private static final ProductImageId FIRST_IMAGE_ID = new ProductImageId(UUID.fromString("00000000-0000-0000-0000-000000004001"));
 
     /**
      * 復元する 1 枚目の画像のアセット ID
      */
-    private static final UUID FIRST_ASSET_ID = UUID.fromString("00000000-0000-0000-0000-000000005001");
+    private static final AssetId FIRST_ASSET_ID = new AssetId(UUID.fromString("00000000-0000-0000-0000-000000005001"));
 
     /**
      * 復元する 2 枚目の画像の ID
      */
-    private static final UUID SECOND_IMAGE_ID = UUID.fromString("00000000-0000-0000-0000-000000004002");
+    private static final ProductImageId SECOND_IMAGE_ID = new ProductImageId(UUID.fromString("00000000-0000-0000-0000-000000004002"));
 
     /**
      * 復元する 2 枚目の画像のアセット ID
      */
-    private static final UUID SECOND_ASSET_ID = UUID.fromString("00000000-0000-0000-0000-000000005002");
+    private static final AssetId SECOND_ASSET_ID = new AssetId(UUID.fromString("00000000-0000-0000-0000-000000005002"));
 
     /**
      * 商品の生成
@@ -87,12 +93,12 @@ class ProductImageTest {
         void appendsToEnd() {
             // 準備：画像のない商品
             var product = productWithVariant();
-            var first = UUID.randomUUID();
-            var second = UUID.randomUUID();
+            var first = new ProductImageId(UUID.randomUUID());
+            var second = new ProductImageId(UUID.randomUUID());
 
             // 操作：2 枚加える
-            product.addImage(first, UUID.randomUUID());
-            product.addImage(second, UUID.randomUUID());
+            product.addImage(first, new AssetId(UUID.randomUUID()));
+            product.addImage(second, new AssetId(UUID.randomUUID()));
 
             // 確認：加えた順に並ぶ
             assertThat(product.images()).extracting(ProductImage::id).containsExactly(first, second);
@@ -103,12 +109,12 @@ class ProductImageTest {
         void keepsAssetIds() {
             // 準備：画像のない商品
             var product = productWithVariant();
-            var firstAsset = UUID.randomUUID();
-            var secondAsset = UUID.randomUUID();
+            var firstAsset = new AssetId(UUID.randomUUID());
+            var secondAsset = new AssetId(UUID.randomUUID());
 
             // 操作：2 枚加える
-            product.addImage(UUID.randomUUID(), firstAsset);
-            product.addImage(UUID.randomUUID(), secondAsset);
+            product.addImage(new ProductImageId(UUID.randomUUID()), firstAsset);
+            product.addImage(new ProductImageId(UUID.randomUUID()), secondAsset);
 
             // 確認：並びの順にアセット ID を持つ
             assertThat(product.images()).extracting(ProductImage::assetId).containsExactly(firstAsset, secondAsset);
@@ -119,11 +125,11 @@ class ProductImageTest {
         void firstImageIsRepresentative() {
             // 準備：画像のない商品
             var product = productWithVariant();
-            var first = UUID.randomUUID();
+            var first = new ProductImageId(UUID.randomUUID());
 
             // 操作：2 枚加える
-            product.addImage(first, UUID.randomUUID());
-            product.addImage(UUID.randomUUID(), UUID.randomUUID());
+            product.addImage(first, new AssetId(UUID.randomUUID()));
+            product.addImage(new ProductImageId(UUID.randomUUID()), new AssetId(UUID.randomUUID()));
 
             // 確認：先頭が最初に加えた画像
             assertThat(product.images()).first().extracting(ProductImage::id).isEqualTo(first);
@@ -156,7 +162,7 @@ class ProductImageTest {
             var product = productWithImages(imageIds(MAX_IMAGES));
 
             // 操作と確認：業務のエラー TOO_MANY_PRODUCT_IMAGES で拒否される
-            assertBusinessError(() -> product.addImage(UUID.randomUUID(), UUID.randomUUID()),
+            assertBusinessError(() -> product.addImage(new ProductImageId(UUID.randomUUID()), new AssetId(UUID.randomUUID())),
                     ProductErrorCode.TOO_MANY_PRODUCT_IMAGES);
         }
 
@@ -167,7 +173,7 @@ class ProductImageTest {
             var product = productWithImages(imageIds(MAX_IMAGES));
 
             // 操作と確認（前提）：21 枚目が拒否される
-            assertBusinessError(() -> product.addImage(UUID.randomUUID(), UUID.randomUUID()),
+            assertBusinessError(() -> product.addImage(new ProductImageId(UUID.randomUUID()), new AssetId(UUID.randomUUID())),
                     ProductErrorCode.TOO_MANY_PRODUCT_IMAGES);
 
             // 確認：20 枚のまま
@@ -259,7 +265,7 @@ class ProductImageTest {
             var product = productWithImages(ids);
 
             // 操作と確認：知らない ID を混ぜると、業務のエラー INVALID_IMAGE_ORDER で拒否される
-            assertBusinessError(() -> product.reorderImages(List.of(ids.getFirst(), ids.get(1), UUID.randomUUID())),
+            assertBusinessError(() -> product.reorderImages(List.of(ids.getFirst(), ids.get(1), new ProductImageId(UUID.randomUUID()))),
                     ProductErrorCode.INVALID_IMAGE_ORDER);
         }
     }
@@ -300,6 +306,35 @@ class ProductImageTest {
         }
 
         @Test
+        @DisplayName("AC-38 2 つのバリアントの片方に画像を指定しても、もう片方の画像・販売停止・表示順は変わらない")
+        void keepsOtherVariantWhenSettingImage() {
+            // 準備：軸が 1 つで 2 つのバリアントを持ち、画像が 2 枚ある商品。もう片方は販売停止にしておく
+            var imageIds = imageIds(2);
+            var product = factory.create(new ProductId(UUID.randomUUID()), ProductCode.of("ABC-001"), "T シャツ", "", TAX_CATEGORY_ID,
+                    PriceExclTax.of(1000), Set.of(), List.of("色"));
+            var targetId = new VariantId(UUID.randomUUID());
+            var otherId = new VariantId(UUID.randomUUID());
+            product.addVariant(targetId, VariantCode.of("ABC-001-WH"), List.of("白"), NOW);
+            product.addVariant(otherId, VariantCode.of("ABC-001-BK"), List.of("黒"), NOW);
+            imageIds.forEach(imageId -> product.addImage(imageId, new AssetId(UUID.randomUUID())));
+            product.suspendVariant(otherId);
+            var otherDisplayOrder = product.variants().get(1).displayOrder();
+
+            // 操作：1 つ目のバリアントに 2 枚目の画像を指定する
+            product.setVariantImage(targetId, imageIds.get(1));
+
+            // 確認：指定したバリアントだけ画像を持ち、もう片方の画像・販売停止・表示順は指定の前のまま
+            var target = product.variants().get(0);
+            var other = product.variants().get(1);
+            assertThat(target.id()).isEqualTo(targetId);
+            assertThat(target.imageId()).isEqualTo(imageIds.get(1));
+            assertThat(other.id()).isEqualTo(otherId);
+            assertThat(other.imageId()).isNull();
+            assertThat(other.salesSuspended()).isTrue();
+            assertThat(other.displayOrder()).isEqualTo(otherDisplayOrder);
+        }
+
+        @Test
         @DisplayName("AC-38 その商品にない画像は、バリアントに指定できない")
         void rejectsForeignImage() {
             // 準備：1 枚の画像を持つ商品
@@ -307,7 +342,7 @@ class ProductImageTest {
             var variantId = product.variants().getFirst().id();
 
             // 操作と確認：ほかの画像は、業務のエラー INVALID_VARIANT_IMAGE で拒否される
-            assertBusinessError(() -> product.setVariantImage(variantId, UUID.randomUUID()),
+            assertBusinessError(() -> product.setVariantImage(variantId, new ProductImageId(UUID.randomUUID())),
                     ProductErrorCode.INVALID_VARIANT_IMAGE);
         }
 
@@ -319,7 +354,7 @@ class ProductImageTest {
             var product = productWithImages(ids);
 
             // 操作と確認：知らないバリアントは、業務のエラー NOT_FOUND で拒否される
-            assertBusinessError(() -> product.setVariantImage(UUID.randomUUID(), ids.getFirst()), CommonErrorCode.NOT_FOUND);
+            assertBusinessError(() -> product.setVariantImage(new VariantId(UUID.randomUUID()), ids.getFirst()), CommonErrorCode.NOT_FOUND);
         }
     }
 
@@ -361,8 +396,8 @@ class ProductImageTest {
         void returnsReleasedAssetId() {
             // 準備：アセットを指定した画像を持つ商品
             var product = productWithVariant();
-            var imageId = UUID.randomUUID();
-            var assetId = UUID.randomUUID();
+            var imageId = new ProductImageId(UUID.randomUUID());
+            var assetId = new AssetId(UUID.randomUUID());
             product.addImage(imageId, assetId);
 
             // 操作：画像を削除する
@@ -387,7 +422,7 @@ class ProductImageTest {
         }
 
         @Test
-        @DisplayName("C 側に表示されたことのある商品の画像も削除できる")
+        @DisplayName("店舗に表示されたことのある商品の画像も削除できる")
         void deletesImageOfShownProduct() {
             // 準備：今日公開して表示された、1 枚の画像を持つ商品
             var ids = imageIds(1);
@@ -405,7 +440,7 @@ class ProductImageTest {
             var product = productWithImages(imageIds(1));
 
             // 操作と確認：業務のエラー NOT_FOUND で拒否される
-            assertBusinessError(() -> product.deleteImage(UUID.randomUUID()), CommonErrorCode.NOT_FOUND);
+            assertBusinessError(() -> product.deleteImage(new ProductImageId(UUID.randomUUID())), CommonErrorCode.NOT_FOUND);
         }
     }
 
@@ -425,7 +460,7 @@ class ProductImageTest {
             var restored = factory.restore(snapshot);
 
             // 確認：画像は並び順どおりで、バリアントは 2 枚目を指す
-            assertThat(restored.images()).containsExactly(
+            assertThat(restored.images()).usingRecursiveFieldByFieldElementComparator().containsExactly(
                     new ProductImage(FIRST_IMAGE_ID, FIRST_ASSET_ID, 1), new ProductImage(SECOND_IMAGE_ID, SECOND_ASSET_ID, 2));
             assertThat(restored.variants().getFirst().imageId()).isEqualTo(SECOND_IMAGE_ID);
         }
@@ -439,8 +474,8 @@ class ProductImageTest {
      * @param count 枚数
      * @return 画像 ID（実行ごとに作る）
      */
-    private static List<UUID> imageIds(int count) {
-        return Stream.generate(UUID::randomUUID).limit(count).toList();
+    private static List<ProductImageId> imageIds(int count) {
+        return Stream.generate(() -> new ProductImageId(UUID.randomUUID())).limit(count).toList();
     }
 
     /**
@@ -451,9 +486,9 @@ class ProductImageTest {
      * @return 非公開の商品
      */
     private Product productWithVariant() {
-        var product = factory.create(ProductCode.of("ABC-001"), "T シャツ", "", TAX_CATEGORY_ID, PriceExclTax.of(1000),
+        var product = factory.create(new ProductId(UUID.randomUUID()), ProductCode.of("ABC-001"), "T シャツ", "", TAX_CATEGORY_ID, PriceExclTax.of(1000),
                 Set.of(), List.of());
-        product.addVariant(VariantCode.of("ABC-001"), List.of(), NOW);
+        product.addVariant(new VariantId(UUID.randomUUID()), VariantCode.of("ABC-001"), List.of(), NOW);
         product.pullEvents();
         return product;
     }
@@ -466,9 +501,9 @@ class ProductImageTest {
      * @param imageIds 画像 ID（並びの順）
      * @return 非公開の商品
      */
-    private Product productWithImages(List<UUID> imageIds) {
+    private Product productWithImages(List<ProductImageId> imageIds) {
         var product = productWithVariant();
-        imageIds.forEach(imageId -> product.addImage(imageId, UUID.randomUUID()));
+        imageIds.forEach(imageId -> product.addImage(imageId, new AssetId(UUID.randomUUID())));
         return product;
     }
 
@@ -479,10 +514,10 @@ class ProductImageTest {
      * @param variantImageId バリアントに指定する画像の ID
      * @return 商品のスナップショット
      */
-    private static Product.Snapshot snapshotWithImages(List<ProductImage> images, UUID variantImageId) {
-        var variant = new Variant(UUID.fromString("00000000-0000-0000-0000-000000003001"), VariantCode.of("ABC-001"), List.of(), 1,
+    private static Product.Snapshot snapshotWithImages(List<ProductImage> images, ProductImageId variantImageId) {
+        var variant = new Variant(new VariantId(UUID.fromString("00000000-0000-0000-0000-000000003001")), VariantCode.of("ABC-001"), List.of(), 1,
                 false, variantImageId);
-        return new Product.Snapshot(UUID.fromString("00000000-0000-0000-0000-000000002001"), ProductCode.of("ABC-001"), "T シャツ",
+        return new Product.Snapshot(new ProductId(UUID.fromString("00000000-0000-0000-0000-000000002001")), ProductCode.of("ABC-001"), "T シャツ",
                 "", TAX_CATEGORY_ID, PriceExclTax.of(1000), Set.of(), List.of(), PublicationStatus.UNPUBLISHED, null,
                 PublicationPeriod.UNLIMITED, images, List.of(variant), 0);
     }

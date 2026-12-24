@@ -9,7 +9,7 @@ import { useApiMutation } from '@/api/useApiMutation'
 import { ErrorMessage } from '@/components/ErrorMessage'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { CodeInput } from '@/features/product/components/CodeInput'
-import { useVersionedForm } from '@/hooks/useVersionedForm'
+import { type Refetch, useVersionedForm } from '@/hooks/useVersionedForm'
 
 /**
  * 入力欄の値
@@ -18,8 +18,12 @@ import { useVersionedForm } from '@/hooks/useVersionedForm'
  */
 type Values = { variantCode: string; axisValues: { value: string }[] }
 
-/** サーバーの入力検証のエラーを、項目の下に出す欄 */
-const FIELD_NAMES = ['variantCode', 'axisValues'] as const
+/**
+ * サーバーの入力検証のエラーを、フォームの状態に設定する項目
+ *
+ * 入力欄として登録していない `axisValues`（軸の値の配列）は含めない。`axisValues` のエラーは、フォームの下の `ErrorMessage` に出る。
+ */
+const FIELD_NAMES = ['variantCode'] as const
 
 /** 空の入力を作る（軸の値の欄は、商品の軸の数だけ作る）。 */
 function emptyValues(product: ProductDetail): Values {
@@ -31,7 +35,7 @@ function emptyValues(product: ProductDetail): Values {
  *
  * 品番の英小文字は大文字にする。送るバージョンは hooks/useVersionedForm で扱う（管理画面の構成の「フォーム」）。
  */
-export function AddVariantForm({ product, refetch }: { product: ProductDetail; refetch: () => Promise<unknown> }) {
+export function AddVariantForm({ product, refetch }: { product: ProductDetail; refetch: Refetch<ProductDetail> }) {
   const { form, baseVersion, reloadAfter } = useVersionedForm(product, emptyValues, refetch)
   const t = useTranslations('product.variants')
   const mutation = useApiMutation('post', '/products/{productId}/variants', {
@@ -90,7 +94,7 @@ export function AddVariantForm({ product, refetch }: { product: ProductDetail; r
           {t('add') /* バリアントを追加 */}
         </Button>
       </div>
-      <ErrorMessage error={mutation.error} onReload={() => reloadAfter(mutation)} shownFields={['variantCode']} />
+      <ErrorMessage error={mutation.error} onReload={() => reloadAfter(mutation)} shownFields={FIELD_NAMES} />
     </form>
   )
 }

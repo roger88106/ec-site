@@ -1,5 +1,6 @@
 package com.ecsite.module.order;
 
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.module.inventory.domain.stock.port.StockItemRepository;
 import com.ecsite.module.order.application.payment.OrderPayments;
 import com.ecsite.module.order.event.OrderShipped;
@@ -120,7 +121,7 @@ class OrderStatusChangedEventTest {
         variantId = product.variantIds.getFirst();
         inventory.stock(variantId, product.id, 10);
         orders = new OrderTestData(mockMvc, gateway, applicationContext);
-        shipping = new ShippingTestData(mockMvc, mockCarrier);
+        shipping = new ShippingTestData(mockMvc, mockCarrier, applicationContext);
         // 商品の準備で時計が進むので、注文の前に戻す
         clock.setInstant(NOW);
     }
@@ -139,7 +140,7 @@ class OrderStatusChangedEventTest {
             at(1);
             orders.pay(orderId);
             at(2);
-            requestCancellation(orderId);
+            orders.requestCancellation(orderId);
             at(3);
             mockMvc.perform(put("/api/admin/orders/" + orderId + "/cancellation-request/reject")).andExpect(status().isNoContent());
             at(4);
@@ -172,7 +173,7 @@ class OrderStatusChangedEventTest {
                             {"reason": "返送", "restock": false}""")).andExpect(status().isNoContent());
 
             // 確認：この注文の出荷のイベントが 1 つだけ
-            assertThat(events.stream(OrderShipped.class)).extracting(OrderShipped::orderId).containsExactly(orderId);
+            assertThat(events.stream(OrderShipped.class)).extracting(OrderShipped::orderId).containsExactly(new OrderId(orderId));
         }
     }
 
@@ -185,7 +186,7 @@ class OrderStatusChangedEventTest {
         void emitsOnApproval() throws Exception {
             // 準備：受付の注文で、キャンセルを申請する
             var orderId = orders.placeOrder(variantId, 1);
-            requestCancellation(orderId);
+            orders.requestCancellation(orderId);
 
             // 操作：申請を承認する
             mockMvc.perform(put("/api/admin/orders/" + orderId + "/cancellation-request/approve")).andExpect(status().isNoContent());
@@ -248,8 +249,8 @@ class OrderStatusChangedEventTest {
 
             // 操作：与信の成功を重ねて反映し、キャンセルを 2 回申請する
             OrderPayments.accept(applicationContext, orderId);
-            requestCancellation(orderId);
-            requestCancellation(orderId);
+            orders.requestCancellation(orderId);
+            orders.requestCancellation(orderId);
 
             // 確認：成立、受付、申請中の 3 つだけ
             assertThat(events.stream(OrderStatusChanged.class)).extracting(OrderStatusChanged::to)
@@ -279,26 +280,16 @@ class OrderStatusChangedEventTest {
                 .extracting(OrderStatusChanged::orderId, OrderStatusChanged::from, OrderStatusChanged::to,
                         OrderStatusChanged::occurredAt, OrderStatusChanged::cancellationKind, OrderStatusChanged::restocked)
                 .containsExactly(
-                        tuple(orderId, null, Status.PENDING_PAYMENT, NOW, null, null),
-                        tuple(orderId, Status.PENDING_PAYMENT, Status.ACCEPTED, minutes(1), null, null),
-                        tuple(orderId, Status.ACCEPTED, Status.CANCELLATION_REQUESTED, minutes(2), null, null),
-                        tuple(orderId, Status.CANCELLATION_REQUESTED, Status.ACCEPTED, minutes(3), null, null),
-                        tuple(orderId, Status.ACCEPTED, Status.SHIPPED, minutes(4), null, null),
-                        tuple(orderId, Status.SHIPPED, Status.CANCELLED, minutes(5), CancellationKind.OPERATOR, false));
+                        tuple(new OrderId(orderId), null, Status.PENDING_PAYMENT, NOW, null, null),
+                        tuple(new OrderId(orderId), Status.PENDING_PAYMENT, Status.ACCEPTED, minutes(1), null, null),
+                        tuple(new OrderId(orderId), Status.ACCEPTED, Status.CANCELLATION_REQUESTED, minutes(2), null, null),
+                        tuple(new OrderId(orderId), Status.CANCELLATION_REQUESTED, Status.ACCEPTED, minutes(3), null, null),
+                        tuple(new OrderId(orderId), Status.ACCEPTED, Status.SHIPPED, minutes(4), null, null),
+                        tuple(new OrderId(orderId), Status.SHIPPED, Status.CANCELLED, minutes(5), CancellationKind.OPERATOR, false));
         assertThat(events.stream(OrderStatusChanged.class).map(OrderStatusChanged::eventId).distinct()).hasSize(6);
     }
 
     // ============================== 準備の補助 ==============================
-
-    /**
-     * 既定の会員として、キャンセルを申請し、204 を確認する。
-     *
-     * @param orderId 注文 ID
-     */
-    private void requestCancellation(UUID orderId) throws Exception {
-        mockMvc.perform(put("/api/store/orders/" + orderId + "/cancellation-request")
-                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isNoContent());
-    }
 
     /**
      * 時計を NOW の指定の分の後にする。

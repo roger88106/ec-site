@@ -1,18 +1,19 @@
 package com.ecsite.module.payment.application;
 
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.module.payment.application.model.view.AuthorizationDeadlineView;
 import com.ecsite.module.payment.application.model.view.AwaitingAuthorizationPaymentView;
+import com.ecsite.module.payment.application.model.view.CaptureReconcileView;
 import com.ecsite.module.payment.application.model.view.PastDeadlinePaymentView;
 import com.ecsite.module.payment.application.model.view.PayablePaymentView;
-import com.ecsite.module.payment.application.model.view.PaymentCaptureView;
 import com.ecsite.module.payment.application.model.view.PaymentSummaryView;
 import com.ecsite.module.payment.application.port.PaymentGateway;
 import com.ecsite.module.payment.application.port.PaymentQueryRepository;
 import com.ecsite.module.payment.domain.payment.Payment;
+import com.ecsite.module.payment.domain.payment.PaymentId;
 import com.ecsite.module.payment.domain.payment.PaymentPage;
 import com.ecsite.module.payment.domain.payment.PaymentStatus;
 import com.ecsite.module.payment.domain.payment.port.PaymentRepository;
-import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,7 +24,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
@@ -60,7 +60,7 @@ public class PaymentQueryService {
      * @param orderIds 注文 ID
      * @return 支払の状態。支払のない注文は含まない
      */
-    public List<PaymentSummaryView> findSummaries(@NonNull Collection<UUID> orderIds) {
+    public List<PaymentSummaryView> findSummaries(Collection<OrderId> orderIds) {
         return queryRepository.findSummaries(orderIds);
     }
 
@@ -70,7 +70,7 @@ public class PaymentQueryService {
      * @param orderIds 注文 ID
      * @return 与信期限。与信を受けていない注文は含まない
      */
-    public List<AuthorizationDeadlineView> findAuthorizationDeadlines(@NonNull Collection<UUID> orderIds) {
+    public List<AuthorizationDeadlineView> findAuthorizationDeadlines(Collection<OrderId> orderIds) {
         var term = properties.authorizationTerm();
         var now = clock.instant();
         // 期限と近いかの判定は、支払の集約に任せる
@@ -88,7 +88,7 @@ public class PaymentQueryService {
      *
      * @return 注文 ID
      */
-    public List<UUID> findExpiringOrderIds() {
+    public List<OrderId> findExpiringOrderIds() {
         var latest = properties.authorizationTerm().latestExpiringAuthorizedAt(clock.instant());
         return queryRepository.findOrderIdsAuthorizedUntil(latest);
     }
@@ -99,7 +99,7 @@ public class PaymentQueryService {
      * @param orderId 注文 ID
      * @return 支払。支払えなければ空
      */
-    public Optional<PayablePaymentView> findPayable(@NonNull UUID orderId) {
+    public Optional<PayablePaymentView> findPayable(OrderId orderId) {
         var now = clock.instant();
         return paymentRepository.findByOrderId(orderId)
                 .filter(payment -> payment.isPayable(now))
@@ -112,7 +112,7 @@ public class PaymentQueryService {
      * @param orderIds 注文 ID
      * @return 支払える注文 ID
      */
-    public Set<UUID> findPayableOrderIds(@NonNull Collection<UUID> orderIds) {
+    public Set<OrderId> findPayableOrderIds(Collection<OrderId> orderIds) {
         var now = clock.instant();
         return paymentRepository.findByOrderIds(orderIds).stream()
                 .filter(payment -> payment.isPayable(now))
@@ -121,15 +121,16 @@ public class PaymentQueryService {
     }
 
     /**
-     * 売上確定に使う、注文の支払を取得する。
+     * 売上確定の結果が分からない支払を、売上確定を求めた時刻・支払 ID の順に取得する。
      *
-     * @param orderId 注文 ID
-     * @return 支払。なければ空
+     * <p>状態が与信済みで、売上確定を求めてから決済の設定
+     * {@code ecsite.payment.capture-reconcile-delay} の時間が過ぎた支払。
+     *
+     * @param limit 取得する数の上限
+     * @return 支払
      */
-    public Optional<PaymentCaptureView> findForCapture(@NonNull UUID orderId) {
-        return paymentRepository.findByOrderId(orderId)
-                .map(payment -> new PaymentCaptureView(payment.id(), payment.status(), payment.authorizationRef(),
-                        payment.amount()));
+    public List<CaptureReconcileView> findForCaptureReconcile(int limit) {
+        return queryRepository.findCaptureRequestedUntil(clock.instant().minus(properties.captureReconcileDelay()), limit);
     }
 
     /**
@@ -146,30 +147,27 @@ public class PaymentQueryService {
     }
 
     /**
-     * 期限を過ぎた未払いの支払を、期限の古い順に取得する。
+     * 期限を過ぎた未払いの支払を、期限・支払 ID の順に取得する。
      *
-     * <p>与信の反映を待つ支払は除く。
+     * <p>与信の反映を待つ支払は除く。支払（集約）に復元しないので、行が支払の不変条件を満たさなくても失敗しない。
      *
      * @param limit 取得する数の上限
      * @return 支払
      */
     public List<PastDeadlinePaymentView> findPastDeadline(int limit) {
-        return paymentRepository.findUnpaidPastDeadline(clock.instant(), limit).stream()
-                .map(payment -> new PastDeadlinePaymentView(payment.id(), payment.page().orElse(null)))
-                .toList();
+        return queryRepository.findUnpaidPastDeadline(clock.instant(), limit);
     }
 
     /**
-     * 与信の反映を待つ支払を、待ち始めた時刻の古い順に取得する。
+     * 与信の反映を待つ支払を、待ち始めた時刻・支払 ID の順に取得する。
+     *
+     * <p>支払（集約）に復元しないので、行が支払の不変条件を満たさなくても失敗しない。
      *
      * @param limit 取得する数の上限
      * @return 支払
      */
     public List<AwaitingAuthorizationPaymentView> findAwaitingAuthorization(int limit) {
-        return paymentRepository.findUnpaidAwaitingAuthorization(limit).stream()
-                .map(payment -> new AwaitingAuthorizationPaymentView(payment.id(),
-                        payment.page().map(PaymentPage::id).orElse(null)))
-                .toList();
+        return queryRepository.findUnpaidAwaitingAuthorization(limit);
     }
 
     /**
@@ -178,10 +176,23 @@ public class PaymentQueryService {
      * @param paymentId 支払 ID
      * @return 与信の参照。与信の取消待ちでなければ空（取消済みなど）
      */
-    public Optional<String> findAuthorizationToVoid(@NonNull UUID paymentId) {
+    public Optional<String> findAuthorizationToVoid(PaymentId paymentId) {
         return paymentRepository.findById(paymentId)
                 .filter(payment -> payment.status() == PaymentStatus.VOID_PENDING)
                 .map(Payment::authorizationRef);
+    }
+
+    /**
+     * 決済サービスで閉じる支払画面の ID を返す。
+     *
+     * @param paymentId 支払 ID
+     * @return 支払画面 ID。支払なし以外の状態、または支払画面がなければ空
+     */
+    public Optional<String> findPageToClose(PaymentId paymentId) {
+        return paymentRepository.findById(paymentId)
+                .filter(payment -> payment.status() == PaymentStatus.NOT_PAID)
+                .flatMap(Payment::page)
+                .map(PaymentPage::id);
     }
 
     /**
@@ -190,7 +201,7 @@ public class PaymentQueryService {
      * @param paymentId 支払 ID
      * @return 返金のリクエスト。返金待ちでなければ空（返金済みなど）
      */
-    public Optional<PaymentGateway.RefundRequest> findRefundRequest(@NonNull UUID paymentId) {
+    public Optional<PaymentGateway.RefundRequest> findRefundRequest(PaymentId paymentId) {
         return paymentRepository.findById(paymentId)
                 .filter(payment -> payment.status() == PaymentStatus.REFUND_PENDING)
                 .map(payment -> new PaymentGateway.RefundRequest(

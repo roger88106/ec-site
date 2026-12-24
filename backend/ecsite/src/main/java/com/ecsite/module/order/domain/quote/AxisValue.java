@@ -1,5 +1,6 @@
 package com.ecsite.module.order.domain.quote;
 
+import lombok.NonNull;
 import org.jmolecules.ddd.annotation.ValueObject;
 
 /**
@@ -11,5 +12,5 @@ import org.jmolecules.ddd.annotation.ValueObject;
  * @param value 軸の値
  */
 @ValueObject
-public record AxisValue(String name, String value) {
+public record AxisValue(@NonNull String name, @NonNull String value) {
 }

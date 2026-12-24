@@ -5,6 +5,7 @@ import com.ecsite.support.MutableClock;
 import com.ecsite.support.async.AsyncEvents;
 import com.ecsite.support.config.IntegrationTest;
 import com.ecsite.support.config.TestClockConfig;
+import com.ecsite.support.config.TestcontainersConfig;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,6 +18,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.modulith.events.core.EventPublicationRegistry;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
@@ -33,8 +35,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>イベントはコミットの後に非同期で処理されるので、処理の記録ができるのを待つ。
  * 処理を終えた時刻はアプリの時計で決まるので、時計を決めてから発行する。
+ *
+ * <p>他のテストのイベントの記録を処理しないよう、専用のデータベースを使う。
  */
 @IntegrationTest
+@TestPropertySource(properties = TestcontainersConfig.DATABASE_PROPERTY + "=event_cleanup_job_test")
 class EventCleanupJobTest {
 
     // ============================== 定数 ==============================
@@ -106,6 +111,12 @@ class EventCleanupJobTest {
     EventPublicationRegistry registry;
 
     /**
+     * イベントの記録（消す件数の上限を指定して消す）
+     */
+    @Autowired
+    EventPublicationRecords records;
+
+    /**
      * 非同期のリスナーを待つ補助
      */
     @Autowired
@@ -118,7 +129,7 @@ class EventCleanupJobTest {
 
     @BeforeEach
     void setUp() {
-        publications = new EventPublications(dsl, transactionTemplate, eventPublisher, registry, asyncEvents, clock);
+        publications = new EventPublications(dsl, transactionTemplate, eventPublisher, registry, records, asyncEvents, clock);
     }
 
     // ============================== テスト ==============================
@@ -227,6 +238,22 @@ class EventCleanupJobTest {
         // 確認：消す前に数えた件数（このテストのイベントを含むので 1 件以上）をログに出す
         assertThat(expectedDeleted).isPositive();
         assertThat(logs.messages(Level.INFO)).contains("処理の済んだイベントを消した：" + expectedDeleted + " 件");
+    }
+
+    @Test
+    @DisplayName("1 回に消す件数は、指定した上限までである（件数の上限を置かない 1 文で、文の実行のタイムアウトを超えないようにする）")
+    void deletesAtMostBatchSize() {
+        // 準備：NOW に処理を終えたイベントを 3 件
+        publish(new CleanupEvent(UUID.randomUUID(), false));
+        publish(new CleanupEvent(UUID.randomUUID(), false));
+        publish(new CleanupEvent(UUID.randomUUID(), false));
+
+        // 操作：保存期間を過ぎてから、上限 2 件で消す
+        clock.setInstant(CLEANUP_AT);
+        var deleted = records.deleteCompletedBefore(CLEANUP_AT.minus(RETENTION), 2);
+
+        // 確認：消す対象は 3 件以上あるが、消したのは上限の 2 件
+        assertThat(deleted).isEqualTo(2);
     }
 
     // ============================== 準備の補助 ==============================

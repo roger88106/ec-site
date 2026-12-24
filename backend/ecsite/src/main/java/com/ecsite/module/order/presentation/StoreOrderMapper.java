@@ -13,14 +13,19 @@ import com.ecsite.api.store.model.OrderLine;
 import com.ecsite.api.store.model.OrderStatus;
 import com.ecsite.api.store.model.OrderSummary;
 import com.ecsite.api.store.model.OrderSummaryPage;
+import com.ecsite.api.store.model.PaymentPage;
 import com.ecsite.api.store.model.PendingOrderList;
 import com.ecsite.api.store.model.PlaceOrderRequest;
 import com.ecsite.api.store.model.QuoteItem;
 import com.ecsite.api.store.model.Shipment;
 import com.ecsite.api.store.model.ShipmentStatus;
 import com.ecsite.api.store.model.ShippingAddress;
+import com.ecsite.api.store.model.StartCheckoutRequest;
 import com.ecsite.api.store.model.TaxAmount;
 import com.ecsite.api.store.model.UnpurchasableReason;
+import com.ecsite.common.conversion.EnumConversion;
+import com.ecsite.common.model.id.MemberId;
+import com.ecsite.common.model.id.OrderId;
 import com.ecsite.common.model.value.Money;
 import com.ecsite.common.paging.PageResult;
 import com.ecsite.common.presentation.ApiDateTimes;
@@ -29,15 +34,17 @@ import com.ecsite.common.security.AuthenticatedMember;
 import com.ecsite.module.order.application.model.command.PlaceOrderCommand;
 import com.ecsite.module.order.application.model.view.CheckoutView;
 import com.ecsite.module.order.application.model.view.OrderDetailView;
-import com.ecsite.module.order.application.model.view.OrderPayment;
+import com.ecsite.module.order.application.model.view.OrderListItemView;
 import com.ecsite.module.order.application.model.view.OrderShipment;
-import com.ecsite.module.order.application.model.view.OrderSummaryView;
+import com.ecsite.module.order.domain.checkout.CheckoutId;
 import com.ecsite.module.order.domain.quote.Quote;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
+import java.net.URI;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -56,11 +63,11 @@ class StoreOrderMapper {
      */
     Checkout toCheckout(CheckoutView view) {
         return new Checkout()
-                .id(view.id())
+                .id(view.id().value())
                 .items(toQuoteItems(view.quote()))
                 .amounts(toAmounts(view.quote().amounts()))
                 .expiresAt(ApiDateTimes.toOffsetDateTime(view.expiresAt()))
-                .orderId(view.orderId());
+                .orderId(view.orderId() == null ? null : view.orderId().value());
     }
 
     /**
@@ -72,11 +79,11 @@ class StoreOrderMapper {
      * @param member     token の会員（連絡先のメールアドレス、確認済みか、生年月日、性別）
      * @return 注文のコマンド
      */
-    PlaceOrderCommand toPlaceOrderCommand(UUID checkoutId, PlaceOrderRequest request, UUID memberId,
+    PlaceOrderCommand toPlaceOrderCommand(UUID checkoutId, PlaceOrderRequest request, MemberId memberId,
                                           AuthenticatedMember member) {
         var address = request.getShippingAddress();
         return new PlaceOrderCommand(
-                checkoutId,
+                new CheckoutId(checkoutId),
                 memberId,
                 member.email(),
                 member.emailVerified(),
@@ -89,6 +96,38 @@ class StoreOrderMapper {
                 Money.of(request.getExpectedTotal()),
                 member.birthdate(),
                 member.gender());
+    }
+
+    /**
+     * 確認した注文の ID に変換する。
+     *
+     * <p>本文も一覧もなければ空。
+     *
+     * @param request 開始のリクエスト。本文がなければ null
+     * @return 確認した注文の ID
+     */
+    Set<OrderId> toAcknowledgedOrderIds(@Nullable StartCheckoutRequest request) {
+        if (request == null || request.getAcknowledgedOrderIds() == null) {
+            return Set.of();
+        }
+        // API の契約では一覧の要素に null を指定できる（nullable）。null はどの注文とも一致しないので、除いてから識別子にする
+        var orderIds = new HashSet<OrderId>();
+        for (var orderId : request.getAcknowledgedOrderIds()) {
+            if (orderId != null) {
+                orderIds.add(new OrderId(orderId));
+            }
+        }
+        return orderIds;
+    }
+
+    /**
+     * 支払画面のレスポンスに変換する。
+     *
+     * @param url 支払画面の URL
+     * @return 支払画面のレスポンス
+     */
+    PaymentPage toPaymentPage(String url) {
+        return new PaymentPage().url(URI.create(url));
     }
 
     /**
@@ -114,7 +153,7 @@ class StoreOrderMapper {
         var payment = view.payment();
         var shipment = view.shipment();
         var response = new Order()
-                .id(view.id())
+                .id(view.id().value())
                 .orderNumber(view.orderNumber().value())
                 .orderedAt(ApiDateTimes.toOffsetDateTime(view.orderedAt()))
                 .status(toStatus(view.status()))
@@ -122,9 +161,7 @@ class StoreOrderMapper {
                 .amounts(toAmounts(view.amounts()))
                 .email(view.email())
                 .shippingAddress(toAddress(view.shippingAddress()))
-                .actions(new OrderActions()
-                        .requestCancellation(view.actions().cancellationRequestable())
-                        .pay(view.actions().payable()));
+                .actions(toActions(view.actions()));
         if (view.awaitingPayment() && payment != null) {
             response.paymentDeadline(ApiDateTimes.toOffsetDateTime(payment.deadline()));
         }
@@ -132,16 +169,11 @@ class StoreOrderMapper {
             response.cancellationRequest(toCancellationRequest(view.cancellationRequest()));
         }
         if (view.cancellation() != null) {
-            response.cancellation(new Cancellation()
-                    .cancelledAt(ApiDateTimes.toOffsetDateTime(view.cancellation().cancelledAt()))
-                    .kind(toKind(view.cancellation().kind())));
+            response.cancellation(toCancellation(view.cancellation()));
         }
         // 出荷はキャンセルの後も返す（画面は注文の状態で出し分ける）
         if (shipment != null) {
-            response.shipment(new Shipment()
-                    .carrier(toCarrier(shipment.carrier()))
-                    .trackingNumber(shipment.trackingNumber())
-                    .status(toShipmentStatus(shipment.status())));
+            response.shipment(toShipment(shipment));
         }
         return response;
     }
@@ -173,19 +205,59 @@ class StoreOrderMapper {
     /**
      * 自分の注文の一覧のレスポンスに変換する。
      *
-     * @param page      注文の一覧
-     * @param payments  注文 ID → 支払
-     * @param shipments 注文 ID → 出荷
+     * @param page 注文の一覧
      * @return 注文の一覧のレスポンス
      */
-    OrderSummaryPage toOrderSummaryPage(PageResult<OrderSummaryView> page, Map<UUID, OrderPayment> payments,
-                                        Map<UUID, OrderShipment> shipments) {
+    OrderSummaryPage toOrderSummaryPage(PageResult<OrderListItemView> page) {
         return new OrderSummaryPage()
                 .page(page.page())
                 .size(page.size())
                 .totalItems(page.totalItems())
                 .totalPages(page.totalPages())
-                .items(page.items().stream().map(view -> toSummary(view, payments.get(view.id()), shipments.get(view.id()))).toList());
+                .items(page.items().stream().map(StoreOrderMapper::toSummary).toList());
+    }
+
+    /**
+     * 注文の状態。
+     */
+    static OrderStatus toStatus(com.ecsite.module.order.domain.order.OrderStatus status) {
+        return EnumConversion.byName(status, OrderStatus.class);
+    }
+
+    /**
+     * キャンセルの種類。
+     */
+    static CancellationKind toKind(com.ecsite.module.order.domain.order.vo.CancellationKind kind) {
+        return EnumConversion.byName(kind, CancellationKind.class);
+    }
+
+    /**
+     * 配送業者。
+     */
+    static Carrier toCarrier(com.ecsite.module.order.domain.order.Carrier carrier) {
+        return EnumConversion.byName(carrier, Carrier.class);
+    }
+
+    /**
+     * 配送状態。
+     */
+    static ShipmentStatus toShipmentStatus(OrderShipment.Status status) {
+        return EnumConversion.byName(status, ShipmentStatus.class);
+    }
+
+    /**
+     * 買えない理由。
+     */
+    static UnpurchasableReason toReason(com.ecsite.module.order.domain.quote.UnpurchasableReason reason) {
+        return EnumConversion.byName(reason, UnpurchasableReason.class);
+    }
+
+    /**
+     * キャンセルの申請の結果。
+     */
+    static CancellationRequest.ResultEnum toResult(
+            com.ecsite.module.order.domain.order.vo.CancellationRequest.Result result) {
+        return EnumConversion.byName(result, CancellationRequest.ResultEnum.class);
     }
 
 // ============================== プライベートメソッド ==============================
@@ -198,8 +270,8 @@ class StoreOrderMapper {
     private static QuoteItem toQuoteItem(com.ecsite.module.order.domain.quote.QuoteItem item) {
         var variant = item.variant();
         return new QuoteItem()
-                .variantId(variant.variantId())
-                .productId(variant.productId())
+                .variantId(variant.variantId().value())
+                .productId(variant.productId().value())
                 .productName(variant.productName())
                 .axisValues(variant.axisValues().stream().map(StoreOrderMapper::toAxisValue).toList())
                 .imageUrl(variant.imageUrl())
@@ -262,6 +334,34 @@ class StoreOrderMapper {
     }
 
     /**
+     * 画面の操作の可否。
+     */
+    private static OrderActions toActions(OrderDetailView.Actions actions) {
+        return new OrderActions()
+                .requestCancellation(actions.cancellationRequestable())
+                .pay(actions.payable());
+    }
+
+    /**
+     * キャンセル。
+     */
+    private static Cancellation toCancellation(com.ecsite.module.order.domain.order.vo.Cancellation cancellation) {
+        return new Cancellation()
+                .cancelledAt(ApiDateTimes.toOffsetDateTime(cancellation.cancelledAt()))
+                .kind(toKind(cancellation.kind()));
+    }
+
+    /**
+     * 出荷。
+     */
+    private static Shipment toShipment(OrderShipment shipment) {
+        return new Shipment()
+                .carrier(toCarrier(shipment.carrier()))
+                .trackingNumber(shipment.trackingNumber())
+                .status(toShipmentStatus(shipment.status()));
+    }
+
+    /**
      * 軸の名前と値。
      */
     private static AxisValue toAxisValue(com.ecsite.module.order.domain.quote.AxisValue axis) {
@@ -275,91 +375,22 @@ class StoreOrderMapper {
      *
      * <p>支払の期限は支払待ちのときだけ、配送状態は出荷したときだけ返す。
      */
-    private static OrderSummary toSummary(OrderSummaryView view, @Nullable OrderPayment payment,
-                                          @Nullable OrderShipment shipment) {
+    private static OrderSummary toSummary(OrderListItemView item) {
+        var view = item.order();
+        var payment = item.payment();
+        var shipment = item.shipment();
         var summary = new OrderSummary()
-                .id(view.id())
+                .id(view.id().value())
                 .orderNumber(view.orderNumber())
                 .orderedAt(ApiDateTimes.toOffsetDateTime(view.orderedAt()))
                 .totalAmount(view.total().yen())
                 .status(toStatus(view.status()));
-        if (view.status() == com.ecsite.module.order.domain.order.OrderStatus.PENDING_PAYMENT && payment != null) {
+        if (item.awaitingPayment() && payment != null) {
             summary.paymentDeadline(ApiDateTimes.toOffsetDateTime(payment.deadline()));
         }
         if (shipment != null) {
             summary.shipmentStatus(toShipmentStatus(shipment.status()));
         }
         return summary;
-    }
-
-    /**
-     * 注文の状態。
-     */
-    private static OrderStatus toStatus(com.ecsite.module.order.domain.order.OrderStatus status) {
-        return switch (status) {
-            case PENDING_PAYMENT -> OrderStatus.PENDING_PAYMENT;
-            case ACCEPTED -> OrderStatus.ACCEPTED;
-            case CANCELLATION_REQUESTED -> OrderStatus.CANCELLATION_REQUESTED;
-            case CANCELLED -> OrderStatus.CANCELLED;
-            case SHIPPED -> OrderStatus.SHIPPED;
-        };
-    }
-
-    /**
-     * キャンセルの種類。
-     */
-    private static CancellationKind toKind(com.ecsite.module.order.domain.order.vo.CancellationKind kind) {
-        return switch (kind) {
-            case REQUEST_APPROVED -> CancellationKind.REQUEST_APPROVED;
-            case OPERATOR -> CancellationKind.OPERATOR;
-            case PAYMENT_EXPIRED -> CancellationKind.PAYMENT_EXPIRED;
-        };
-    }
-
-    /**
-     * 配送業者。
-     */
-    private static Carrier toCarrier(com.ecsite.module.order.domain.order.Carrier carrier) {
-        return switch (carrier) {
-            case YAMATO -> Carrier.YAMATO;
-            case SAGAWA -> Carrier.SAGAWA;
-            case JAPAN_POST -> Carrier.JAPAN_POST;
-        };
-    }
-
-    /**
-     * 配送状態。
-     */
-    private static ShipmentStatus toShipmentStatus(OrderShipment.Status status) {
-        return switch (status) {
-            case SHIPPED -> ShipmentStatus.SHIPPED;
-            case IN_TRANSIT -> ShipmentStatus.IN_TRANSIT;
-            case DELIVERED -> ShipmentStatus.DELIVERED;
-            case RETURNED -> ShipmentStatus.RETURNED;
-        };
-    }
-
-    /**
-     * 買えない理由。
-     */
-    private static UnpurchasableReason toReason(com.ecsite.module.order.domain.quote.UnpurchasableReason reason) {
-        return switch (reason) {
-            case NOT_SHOWN -> UnpurchasableReason.NOT_SHOWN;
-            case SALES_SUSPENDED -> UnpurchasableReason.SALES_SUSPENDED;
-            case OUT_OF_STOCK -> UnpurchasableReason.OUT_OF_STOCK;
-            case INSUFFICIENT_STOCK -> UnpurchasableReason.INSUFFICIENT_STOCK;
-        };
-    }
-
-    /**
-     * キャンセルの申請の結果。
-     */
-    private static CancellationRequest.ResultEnum toResult(
-            com.ecsite.module.order.domain.order.vo.CancellationRequest.Result result) {
-        return switch (result) {
-            case PENDING -> CancellationRequest.ResultEnum.PENDING;
-            case APPROVED -> CancellationRequest.ResultEnum.APPROVED;
-            case REJECTED -> CancellationRequest.ResultEnum.REJECTED;
-        };
     }
 }

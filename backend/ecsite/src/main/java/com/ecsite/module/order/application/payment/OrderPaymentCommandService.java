@@ -1,0 +1,47 @@
+package com.ecsite.module.order.application.payment;
+
+import com.ecsite.common.model.id.OrderId;
+import com.ecsite.module.order.domain.order.port.OrderRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+
+/**
+ * 注文の支払の結果のサービス
+ *
+ * <p>与信の成功を注文に反映する。注文を行ロックしてから変えるので、何度呼んでも結果は同じ。
+ * 支払の期限切れは、キャンセルのサービスが反映する。
+ */
+@Service
+@Transactional
+@RequiredArgsConstructor
+class OrderPaymentCommandService {
+
+    /**
+     * 注文リポジトリ
+     */
+    private final OrderRepository orderRepository;
+
+    /**
+     * 時計
+     */
+    private final Clock clock;
+
+    /**
+     * 与信の成功を受けて、支払待ちの注文を受付にする。
+     *
+     * <p>注文がない、または支払待ちでなければ何もしない。
+     *
+     * @param orderId 注文 ID
+     */
+    public void accept(OrderId orderId) {
+        var now = clock.instant();
+        orderRepository.lockById(orderId).ifPresent(order -> {
+            if (order.acceptPayment(now)) {
+                orderRepository.update(order);
+            }
+        });
+    }
+}

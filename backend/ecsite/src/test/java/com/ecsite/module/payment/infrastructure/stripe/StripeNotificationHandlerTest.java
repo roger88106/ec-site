@@ -7,6 +7,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 
 import java.io.IOException;
@@ -19,6 +21,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 import static com.ecsite.support.BusinessErrorAssertions.assertSystemError;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,6 +62,11 @@ class StripeNotificationHandlerTest {
      * 記録した期限切れの通知の、支払画面 ID
      */
     private static final String EXPIRED_SESSION_ID = "cs_test_a1zewRjUghE0UY9BsbiwwxGmd9XVfiSll2NRfTbJcHbzBjHVBYFqfbZO2N";
+
+    /**
+     * 記録した与信の成功の通知の、通知の ID（Event の ID）
+     */
+    private static final String EVENT_ID = "evt_1UQ8lsCajA2Qja1LGjfJQoOX";
 
     // ============================== 対象 ==============================
 
@@ -192,6 +200,40 @@ class StripeNotificationHandlerTest {
             assertSystemError(() -> handler.handle(payload, signature), CommonErrorCode.SYSTEM_ERROR);
             assertThat(receiver.received).isEmpty();
         }
+
+        @Test
+        @DisplayName("BR-17 PaymentIntent のない与信の成功の通知は、システムのエラーにし、何も渡さない")
+        void rejectsMissingPaymentIntent() {
+            // 準備：記録した与信の成功の通知の PaymentIntent を、null にしたもの
+            var payload = recorded("checkout-session-completed.json")
+                    .replace("\"payment_intent\": \"" + PAYMENT_INTENT_ID + "\"", "\"payment_intent\": null");
+            var signature = sign(payload, WEBHOOK_SECRET, NOW);
+
+            // 確認（前提）：PaymentIntent を、null に書き換えられている
+            assertThat(payload).contains("\"payment_intent\": null");
+
+            // 操作と確認：システムのエラーになる
+            var error = assertSystemError(() -> handler.handle(payload, signature), CommonErrorCode.SYSTEM_ERROR);
+
+            // 確認：例外のメッセージに、通知の ID と支払画面 ID がある
+            assertThat(error).hasMessageContaining(EVENT_ID).hasMessageContaining(SESSION_ID);
+
+            // 確認：何も渡さない
+            assertThat(receiver.received).isEmpty();
+        }
+
+        @Test
+        @DisplayName("BR-17 署名は合うが本文が JSON でない通知は、署名の不正として扱わずに失敗にし、何も渡さない")
+        void failsOnNonJsonPayload() {
+            // 準備：JSON でない本文を、正しい鍵で署名した通知
+            var payload = "not json";
+            var signature = sign(payload, WEBHOOK_SECRET, NOW);
+
+            // 操作と確認：署名の不正とは別の例外になり、何も渡さない
+            assertThatThrownBy(() -> handler.handle(payload, signature))
+                    .isNotInstanceOf(InvalidStripeNotificationException.class);
+            assertThat(receiver.received).isEmpty();
+        }
     }
 
     @Nested
@@ -230,6 +272,56 @@ class StripeNotificationHandlerTest {
 
             // 操作と確認：拒否し、何も渡さない
             assertRejected(payload, signature);
+        }
+
+        /**
+         * 形式が不正な署名ヘッダーについて、ケース名と値の組を返す。
+         *
+         * @return テストの入力（ケース名とヘッダーの値）
+         */
+        static Stream<Arguments> malformedSignatures() {
+            return Stream.of(
+                    Arguments.of("時刻が数字でない", "t=abc,v1=dummy"),
+                    Arguments.of("時刻が空", "t=,v1=dummy"),
+                    Arguments.of("時刻が long の範囲の外", "t=9223372036854775808,v1=dummy"),
+                    Arguments.of("時刻に = がない", "t,v1=dummy"),
+                    Arguments.of("署名に = がない", "t=" + NOW.getEpochSecond() + ",v1"));
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @MethodSource("malformedSignatures")
+        @DisplayName("BR-17 署名のヘッダーの形式が不正な通知は拒否する")
+        void rejectsMalformedSignature(String name, String signature) {
+            // 準備：記録しておいた、与信が成功した通知
+            var payload = recorded("checkout-session-completed.json");
+
+            // 操作と確認：拒否し、何も渡さない
+            assertRejected(payload, signature);
+        }
+
+        @Test
+        @DisplayName("BR-17 署名が合わない通知は、本文が JSON でなくても、署名を確認できない通知として拒否する")
+        void rejectsNonJsonPayloadWithWrongSecret() {
+            // 準備：JSON でない本文を、別の鍵で署名した通知
+            var payload = "not json";
+            var signature = sign(payload, "whsec_other", NOW);
+
+            // 操作と確認：拒否し、何も渡さない
+            assertRejected(payload, signature);
+        }
+
+        @Test
+        @DisplayName("BR-17 署名のヘッダーの形式が不正なとき、ログに出る例外のメッセージに受け取った値を含めない")
+        void hidesMalformedSignatureValue() {
+            // 準備：時刻の部分に、他の文には現れない目印の文字列を入れた署名のヘッダー
+            var payload = recorded("checkout-session-completed.json");
+            var marker = "leaked-marker-7f3a";
+            var signature = "t=" + marker + ",v1=dummy";
+
+            // 操作と確認：拒否し、例外のメッセージに目印がない
+            assertThatThrownBy(() -> handler.handle(payload, signature))
+                    .isInstanceOf(InvalidStripeNotificationException.class)
+                    .hasMessageNotContaining(marker);
         }
 
         @Test

@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 地域の店舗 API のコントローラー
  *
- * <p>store.yaml のタグ region の操作を、店舗モジュールを通さずに地域モジュールで受ける。
+ * <p>店舗 API のうち、store.yaml のタグ region の操作を受ける。店舗モジュールを通さず、地域モジュールで受ける。
  */
 @RestController
 @RequiredArgsConstructor

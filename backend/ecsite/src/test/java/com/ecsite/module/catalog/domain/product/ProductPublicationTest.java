@@ -1,9 +1,13 @@
 package com.ecsite.module.catalog.domain.product;
 
+import com.ecsite.common.model.id.ProductId;
+import com.ecsite.common.model.id.TaxCategoryId;
+import com.ecsite.common.model.id.VariantId;
 import com.ecsite.module.catalog.domain.ProductErrorCode;
 import com.ecsite.module.catalog.domain.product.vo.PriceExclTax;
 import com.ecsite.module.catalog.domain.product.vo.ProductCode;
 import com.ecsite.module.catalog.domain.product.vo.PublicationPeriod;
+import com.ecsite.module.catalog.domain.product.vo.PublicationStatus;
 import com.ecsite.module.catalog.domain.product.vo.VariantCode;
 import com.ecsite.module.catalog.event.ProductDeleted;
 import com.ecsite.module.catalog.event.ProductDiscontinued;
@@ -58,7 +62,7 @@ class ProductPublicationTest {
      *
      * <p>税モジュールの ID なので、存在しなくてよい。
      */
-    private static final UUID TAX_CATEGORY_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final TaxCategoryId TAX_CATEGORY_ID = new TaxCategoryId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
 
     /**
      * 商品の生成
@@ -82,19 +86,6 @@ class ProductPublicationTest {
 
             // 確認：公開
             assertThat(product.status()).isEqualTo(PublicationStatus.PUBLISHED);
-        }
-
-        @Test
-        @DisplayName("AC-29 公開すると、C 側に表示される")
-        void becomesVisible() {
-            // 準備：バリアントを持つ非公開の商品
-            var product = productWithVariant();
-
-            // 操作：公開する
-            product.publish(NOW);
-
-            // 確認：公開した時刻に表示される
-            assertThat(product.isVisibleAt(NOW)).isTrue();
         }
 
         @Test
@@ -147,6 +138,22 @@ class ProductPublicationTest {
         }
 
         @Test
+        @DisplayName("AC-31 公開を拒否された商品は、商品・バリアント・状態・バージョンが変わらず、イベントも登録されない")
+        void changesNothingWhenPublishRejected() {
+            // 準備：バリアントのない商品（公開は拒否される）と、拒否される前の状態の写し
+            var product = productWithoutVariant();
+            var before = product.toSnapshot();
+
+            // 操作と確認（前提）：公開が拒否される
+            assertBusinessError(() -> product.publish(NOW), ProductErrorCode.PRODUCT_HAS_NO_VARIANTS);
+
+            // 確認：商品・バリアント・状態・バージョンが拒否の前と同じで、イベントがない
+            assertThat(product.toSnapshot()).usingRecursiveComparison().isEqualTo(before);
+            assertThat(product.toSnapshot().version()).isEqualTo(before.version());
+            assertThat(product.pullEvents()).isEmpty();
+        }
+
+        @Test
         @DisplayName("公開中の商品を公開しても、初回表示日時は変わらない")
         void keepsFirstShownAtWhenAlreadyPublished() {
             // 準備：公開中の商品
@@ -174,6 +181,43 @@ class ProductPublicationTest {
             // 確認：イベントがない
             assertThat(product.pullEvents()).isEmpty();
         }
+
+        @Test
+        @DisplayName("非公開の商品を公開にすると、変わったので true を返す")
+        void returnsTrueWhenChanged() {
+            // 準備：バリアントを持つ非公開の商品
+            var product = productWithVariant();
+
+            // 操作：公開する
+            var result = product.publish(NOW);
+
+            // 確認：変わった
+            assertThat(result).isTrue();
+        }
+
+        @Test
+        @DisplayName("公開中の商品を公開にしても、変わらないので false を返す")
+        void returnsFalseWhenAlreadyPublished() {
+            // 準備：公開中の商品
+            var product = publishedProduct();
+
+            // 操作：翌日にもう一度公開する
+            var result = product.publish(NOW.plus(ONE_DAY));
+
+            // 確認：変わらない
+            assertThat(result).isFalse();
+        }
+
+        @Test
+        @DisplayName("バリアントのない販売終了の商品を公開にすると、PRODUCT_HAS_NO_VARIANTS でなく PRODUCT_DISCONTINUED で拒否される")
+        void rejectsPublishingDiscontinuedWithoutVariants() {
+            // 準備：バリアントのない、販売終了の商品
+            var product = productWithoutVariant();
+            product.discontinue(NOW);
+
+            // 操作と確認：業務のエラー PRODUCT_DISCONTINUED で拒否される
+            assertBusinessError(() -> product.publish(NOW), ProductErrorCode.PRODUCT_DISCONTINUED);
+        }
     }
 
     @Nested
@@ -191,19 +235,6 @@ class ProductPublicationTest {
 
             // 確認：非公開
             assertThat(product.status()).isEqualTo(PublicationStatus.UNPUBLISHED);
-        }
-
-        @Test
-        @DisplayName("AC-30 非公開にすると、C 側に表示されない")
-        void becomesInvisible() {
-            // 準備：公開中の商品
-            var product = publishedProduct();
-
-            // 操作：翌日に非公開にする
-            product.unpublish(NOW.plus(ONE_DAY));
-
-            // 確認：非公開にした時刻に表示されない
-            assertThat(product.isVisibleAt(NOW.plus(ONE_DAY))).isFalse();
         }
 
         @Test
@@ -231,6 +262,32 @@ class ProductPublicationTest {
             // 確認：イベントがない
             assertThat(product.pullEvents()).isEmpty();
         }
+
+        @Test
+        @DisplayName("公開中の商品を非公開にすると、変わったので true を返す")
+        void returnsTrueWhenChanged() {
+            // 準備：公開中の商品
+            var product = publishedProduct();
+
+            // 操作：翌日に非公開にする
+            var result = product.unpublish(NOW.plus(ONE_DAY));
+
+            // 確認：変わった
+            assertThat(result).isTrue();
+        }
+
+        @Test
+        @DisplayName("非公開の商品を非公開にしても、変わらないので false を返す")
+        void returnsFalseWhenAlreadyUnpublished() {
+            // 準備：非公開の商品
+            var product = productWithVariant();
+
+            // 操作：非公開にする
+            var result = product.unpublish(NOW);
+
+            // 確認：変わらない
+            assertThat(result).isFalse();
+        }
     }
 
     @Nested
@@ -248,19 +305,6 @@ class ProductPublicationTest {
 
             // 確認：販売終了
             assertThat(product.status()).isEqualTo(PublicationStatus.DISCONTINUED);
-        }
-
-        @Test
-        @DisplayName("AC-32 販売終了の商品は、C 側に表示されない")
-        void becomesInvisible() {
-            // 準備：公開中の商品
-            var product = publishedProduct();
-
-            // 操作：販売終了にする
-            product.discontinue(NOW);
-
-            // 確認：表示されない
-            assertThat(product.isVisibleAt(NOW)).isFalse();
         }
 
         @Test
@@ -325,6 +369,46 @@ class ProductPublicationTest {
             // 確認：イベントがない
             assertThat(product.pullEvents()).isEmpty();
         }
+
+        @Test
+        @DisplayName("公開中の商品を販売終了にすると、変わったので true を返す")
+        void returnsTrueWhenPublishedChanged() {
+            // 準備：公開中の商品
+            var product = publishedProduct();
+
+            // 操作：販売終了にする
+            var result = product.discontinue(NOW);
+
+            // 確認：変わった
+            assertThat(result).isTrue();
+        }
+
+        @Test
+        @DisplayName("非公開の商品を販売終了にすると、変わったので true を返す")
+        void returnsTrueWhenUnpublishedChanged() {
+            // 準備：非公開の商品
+            var product = productWithVariant();
+
+            // 操作：販売終了にする
+            var result = product.discontinue(NOW);
+
+            // 確認：変わった
+            assertThat(result).isTrue();
+        }
+
+        @Test
+        @DisplayName("販売終了の商品を販売終了にしても、変わらないので false を返す")
+        void returnsFalseWhenAlreadyDiscontinued() {
+            // 準備：販売終了の商品
+            var product = productWithVariant();
+            product.discontinue(NOW);
+
+            // 操作：もう一度販売終了にする
+            var result = product.discontinue(NOW);
+
+            // 確認：変わらない
+            assertThat(result).isFalse();
+        }
     }
 
     @Nested
@@ -357,32 +441,6 @@ class ProductPublicationTest {
 
             // 確認：初回表示日時が公開開始日時
             assertThat(product.firstShownAt()).isEqualTo(TOMORROW);
-        }
-
-        @Test
-        @DisplayName("公開開始日時が未来なら、公開しても開始日時までは表示されない")
-        void isInvisibleUntilPublishStart() {
-            // 準備：公開開始日時が明日の商品
-            var product = productWithPeriod(PublicationPeriod.of(TOMORROW, null));
-
-            // 操作：今日公開する
-            product.publish(NOW);
-
-            // 確認：今日は表示されない
-            assertThat(product.isVisibleAt(NOW)).isFalse();
-        }
-
-        @Test
-        @DisplayName("公開開始日時が未来の商品を公開すると、公開開始日時から表示される")
-        void isVisibleFromPublishStart() {
-            // 準備：公開開始日時が明日の商品
-            var product = productWithPeriod(PublicationPeriod.of(TOMORROW, null));
-
-            // 操作：今日公開する
-            product.publish(NOW);
-
-            // 確認：公開開始日時には表示される
-            assertThat(product.isVisibleAt(TOMORROW)).isTrue();
         }
 
         @Test
@@ -533,48 +591,6 @@ class ProductPublicationTest {
         }
 
         @Test
-        @DisplayName("AC-35 公開中でも、開始日時より前は C 側に表示されない")
-        void isInvisibleBeforeStart() {
-            // 準備：明日から 2 日後までの期間で公開した商品
-            var product = publishedWithin(TOMORROW, NOW.plus(ONE_DAY.multipliedBy(2)));
-
-            // 操作と確認：開始日時の 1 秒前は表示されない
-            assertThat(product.isVisibleAt(TOMORROW.minusSeconds(1))).isFalse();
-        }
-
-        @Test
-        @DisplayName("AC-35 開始日時ちょうどから C 側に表示される")
-        void isVisibleFromStart() {
-            // 準備：明日から 2 日後までの期間で公開した商品
-            var product = publishedWithin(TOMORROW, NOW.plus(ONE_DAY.multipliedBy(2)));
-
-            // 操作と確認：開始日時に表示される
-            assertThat(product.isVisibleAt(TOMORROW)).isTrue();
-        }
-
-        @Test
-        @DisplayName("AC-35 終了日時の直前まで C 側に表示される")
-        void isVisibleUntilJustBeforeEnd() {
-            // 準備：明日から 2 日後までの期間で公開した商品
-            var end = NOW.plus(ONE_DAY.multipliedBy(2));
-            var product = publishedWithin(TOMORROW, end);
-
-            // 操作と確認：終了日時の 1 秒前は表示される
-            assertThat(product.isVisibleAt(end.minusSeconds(1))).isTrue();
-        }
-
-        @Test
-        @DisplayName("AC-35 公開中でも、終了日時ちょうどから C 側に表示されない")
-        void isInvisibleFromEnd() {
-            // 準備：明日から 2 日後までの期間で公開した商品
-            var end = NOW.plus(ONE_DAY.multipliedBy(2));
-            var product = publishedWithin(TOMORROW, end);
-
-            // 操作と確認：終了日時に表示されない
-            assertThat(product.isVisibleAt(end)).isFalse();
-        }
-
-        @Test
         @DisplayName("公開中に開始日時を別の未来に変えると、初回表示日時は新しい開始日時になる")
         void recalculatesScheduledFirstShownAt() {
             // 準備：公開開始日時が明日で、今日公開した商品
@@ -666,7 +682,7 @@ class ProductPublicationTest {
     class Delete {
 
         @Test
-        @DisplayName("AC-33 C 側に一度も表示されていない商品を削除すると、削除のイベントが登録される")
+        @DisplayName("AC-33 店舗に一度も表示されていない商品を削除すると、削除のイベントが登録される")
         void deletesNeverShownProduct() {
             // 準備：非公開の商品
             var product = productWithVariant();
@@ -704,6 +720,22 @@ class ProductPublicationTest {
         }
 
         @Test
+        @DisplayName("AC-33 削除を拒否された商品は、商品・バリアント・状態・バージョンが変わらず、イベントも登録されない")
+        void changesNothingWhenDeleteRejected() {
+            // 準備：今日公開して表示された商品（削除は拒否される）と、拒否される前の状態の写し
+            var product = publishedProduct();
+            var before = product.toSnapshot();
+
+            // 操作と確認（前提）：削除が拒否される
+            assertBusinessError(() -> product.delete(NOW), ProductErrorCode.PRODUCT_ALREADY_SHOWN);
+
+            // 確認：商品・バリアント・状態・バージョンが拒否の前と同じで、イベントがない
+            assertThat(product.toSnapshot()).usingRecursiveComparison().isEqualTo(before);
+            assertThat(product.toSnapshot().version()).isEqualTo(before.version());
+            assertThat(product.pullEvents()).isEmpty();
+        }
+
+        @Test
         @DisplayName("AC-33 初回表示日時が未来（表示予定）の商品は削除できる")
         void deletesScheduledProduct() {
             // 準備：公開開始日時が明日で、今日公開した商品
@@ -735,7 +767,7 @@ class ProductPublicationTest {
      * @return 非公開の商品
      */
     private Product productWithoutVariant() {
-        return factory.create(ProductCode.of("ABC-001"), "T シャツ", "", TAX_CATEGORY_ID, PriceExclTax.of(1000),
+        return factory.create(new ProductId(UUID.randomUUID()), ProductCode.of("ABC-001"), "T シャツ", "", TAX_CATEGORY_ID, PriceExclTax.of(1000),
                 Set.of(), List.of());
     }
 
@@ -748,7 +780,7 @@ class ProductPublicationTest {
      */
     private Product productWithVariant() {
         var product = productWithoutVariant();
-        product.addVariant(VariantCode.of("ABC-001"), List.of(), NOW);
+        product.addVariant(new VariantId(UUID.randomUUID()), VariantCode.of("ABC-001"), List.of(), NOW);
         product.pullEvents();
         return product;
     }
@@ -776,20 +808,6 @@ class ProductPublicationTest {
         var product = productWithVariant();
         product.publish(NOW);
         product.pullEvents();
-        return product;
-    }
-
-    /**
-     * 公開期間を設定してから、今日公開した商品を作る。
-     *
-     * @param start 公開開始日時
-     * @param end   公開終了日時
-     * @return 公開中の商品
-     */
-    private Product publishedWithin(Instant start, Instant end) {
-        var product = productWithVariant();
-        product.changePublicationPeriod(PublicationPeriod.of(start, end), NOW);
-        product.publish(NOW);
         return product;
     }
 }

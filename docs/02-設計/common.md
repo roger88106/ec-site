@@ -21,6 +21,8 @@
 | `common/model/base/` | 集約とドメインイベントの基底、識別子の型の interface（`EntityId`）と、集約が登録したイベントを発行するクラス |
 | `common/model/id/` | 2 つ以上のモジュールが使う識別子の型（会員、商品、注文など） |
 | `common/model/value/` | 規則を持つ共通の値（金額、文字の項目、業務の日付、操作した運営者）。業務の日付の時間帯（日本時間）は 1 か所で決める |
+| `common/conversion/` | 列挙を、同じ名前の定数を持つ別の列挙に変換するクラス |
+| `common/validation/` | API の契約の文字数の制約（`maxLength` など）を、code point で数えて検証するクラス |
 | `common/paging/` | ページ指定と一覧の結果 |
 | `common/event/` | 外部サービスを呼ぶイベントのリスナーのアノテーション |
 | `common/persistence/` | DB の制約の違反の変換、DB の競合の判定、advisory lock、識別子の一覧から UUID の一覧への変換 |

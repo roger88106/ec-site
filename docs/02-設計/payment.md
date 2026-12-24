@@ -87,12 +87,12 @@ Stripe の API のバージョンは、`stripe-java` のものに固定される
 | 画面の期限 | 作ってから 31 分（Stripe の最短の 30 分に、時計のずれの余裕を加える） |
 | タイムアウトと再試行 | 上限は[環境変数](../06-手順書/environment.md)の「バックエンド」。通信の失敗は、`stripe-java` が 2 回まで再試行する。冪等キーは `stripe-java` が呼び出しごとに作り、その呼び出しの再試行には同じキーを付ける |
 | 支払の方法 | Session では指定しない。ダッシュボードの設定で、カードだけを有効にする ※3 |
-| 通知のエンドポイント | `POST /api/webhooks/stripe`。認証は付けず、署名で確認する。署名が合わない・古い通知は 400 で拒否する ※4 |
+| 通知のエンドポイント | `POST /api/webhooks/stripe`。認証は付けず、署名で確認する。署名を確認できない通知は 400 で拒否する ※4 |
 | 秘密の値 | `STRIPE_SECRET_KEY`、`STRIPE_WEBHOOK_SECRET`（[環境変数](../06-手順書/environment.md)） |
 
 ※3：Session では支払の方法を指定できない（Stripe の API が受け付けない）。カードで払うウォレット（Apple Pay、Google Pay、Link）は有効にしない。
 
-※4：署名は、ヘッダー `Stripe-Signature` と鍵 `STRIPE_WEBHOOK_SECRET` で確認する。応答の規則は [API の規約](../05-開発規則/api-conventions.md)の「OpenAPI の外のエンドポイント」にある。
+※4：署名は、ヘッダー `Stripe-Signature` と鍵 `STRIPE_WEBHOOK_SECRET` で確認する。本文がないとき、ヘッダーがないとき、ヘッダーの形式が不正なとき、署名が合わないとき、署名が古いときは、「署名を確認できない通知」とする。応答の規則は [API の規約](../05-開発規則/api-conventions.md)の「OpenAPI の外のエンドポイント」にある。
 
 通知の種類と、支払への反映：
 

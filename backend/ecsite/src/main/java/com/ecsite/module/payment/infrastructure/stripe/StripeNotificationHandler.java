@@ -71,11 +71,15 @@ class StripeNotificationHandler {
      * @param payload         通知の本文（受け取ったまま。署名は本文のバイト列に対して付いている）
      * @param signatureHeader ヘッダー {@code Stripe-Signature}
      * @throws InvalidStripeNotificationException 署名がないとき
+     * @throws InvalidStripeNotificationException 署名のヘッダーの形式が不正なとき
      * @throws InvalidStripeNotificationException 署名が合わないとき
      * @throws InvalidStripeNotificationException 署名が古いとき
      */
     void handle(String payload, @Nullable String signatureHeader) {
-        var event = verify(payload, signatureHeader);
+        verify(payload, signatureHeader);
+        // 署名は確認済みなので、確認しないメソッドで読む
+        // 読み取りの失敗が署名の不正として扱われないように、署名を確認する try ブロックの外で読む
+        var event = Webhook.constructEventWithoutVerification(payload);
         switch (event.getType()) {
             case SESSION_COMPLETED -> {
                 var session = session(event);
@@ -94,16 +98,20 @@ class StripeNotificationHandler {
 // ============================== プライベート ==============================
 
     /**
-     * 署名を確認して、通知を読む。
+     * 署名を確認する。
      */
-    private Event verify(String payload, @Nullable String signatureHeader) {
+    private void verify(String payload, @Nullable String signatureHeader) {
         if (signatureHeader == null || signatureHeader.isBlank()) {
             throw new InvalidStripeNotificationException("署名のない Stripe の通知", null);
         }
         try {
-            return Webhook.constructEvent(payload, signatureHeader, webhookSecret, TOLERANCE_SECONDS, clock);
+            Webhook.Signature.verifyHeader(payload, signatureHeader, webhookSecret, TOLERANCE_SECONDS, clock);
         } catch (SignatureVerificationException e) {
             throw new InvalidStripeNotificationException("署名を確認できない Stripe の通知: " + e.getMessage(), e);
+        } catch (NumberFormatException | ArrayIndexOutOfBoundsException e) {
+            // ライブラリは、時刻が数字でないヘッダーと「=」のないヘッダーで、非検査例外を投げる
+            // 原因の例外のメッセージは受け取った文字列を含み、この例外のメッセージはログに出るので、原因のメッセージは入れない
+            throw new InvalidStripeNotificationException("署名のヘッダーの形式が不正な Stripe の通知", e);
         }
     }
 

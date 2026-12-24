@@ -92,7 +92,7 @@ Stripe の API のバージョンは、`stripe-java` のものに固定される
 
 ※3：Session では支払の方法を指定できない（Stripe の API が受け付けない）。カードで払うウォレット（Apple Pay、Google Pay、Link）は有効にしない。
 
-※4：署名は、ヘッダー `Stripe-Signature` と鍵 `STRIPE_WEBHOOK_SECRET` で確認する。ヘッダーがないとき、ヘッダーの形式が不正なとき、署名が合わないとき、署名が古いときは、「署名を確認できない通知」とする。応答の規則は [API の規約](../05-開発規則/api-conventions.md)の「OpenAPI の外のエンドポイント」にある。
+※4：署名は、ヘッダー `Stripe-Signature` と鍵 `STRIPE_WEBHOOK_SECRET` で確認する。本文がないとき、ヘッダーがないとき、ヘッダーの形式が不正なとき、署名が合わないとき、署名が古いときは、「署名を確認できない通知」とする。応答の規則は [API の規約](../05-開発規則/api-conventions.md)の「OpenAPI の外のエンドポイント」にある。
 
 通知の種類と、支払への反映：
 

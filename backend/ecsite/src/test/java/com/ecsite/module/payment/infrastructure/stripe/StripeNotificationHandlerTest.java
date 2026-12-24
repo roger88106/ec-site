@@ -300,6 +300,31 @@ class StripeNotificationHandlerTest {
         }
 
         @Test
+        @DisplayName("BR-17 署名が合わない通知は、本文が JSON でなくても、署名を確認できない通知として拒否する")
+        void rejectsNonJsonPayloadWithWrongSecret() {
+            // 準備：JSON でない本文を、別の鍵で署名した通知
+            var payload = "not json";
+            var signature = sign(payload, "whsec_other", NOW);
+
+            // 操作と確認：拒否し、何も渡さない
+            assertRejected(payload, signature);
+        }
+
+        @Test
+        @DisplayName("BR-17 署名のヘッダーの形式が不正なとき、ログに出る例外のメッセージに受け取った値を含めない")
+        void hidesMalformedSignatureValue() {
+            // 準備：時刻の部分に、他の文には現れない目印の文字列を入れた署名のヘッダー
+            var payload = recorded("checkout-session-completed.json");
+            var marker = "leaked-marker-7f3a";
+            var signature = "t=" + marker + ",v1=dummy";
+
+            // 操作と確認：拒否し、例外のメッセージに目印がない
+            assertThatThrownBy(() -> handler.handle(payload, signature))
+                    .isInstanceOf(InvalidStripeNotificationException.class)
+                    .hasMessageNotContaining(marker);
+        }
+
+        @Test
         @DisplayName("BR-17 5 分より前に署名した古い通知は拒否する（盗んだ通知の再送を防ぐ）")
         void rejectsStaleSignature() {
             // 準備：5 分より 1 秒古い署名の通知

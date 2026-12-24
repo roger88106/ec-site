@@ -95,4 +95,26 @@ class MockFlagOffAccessTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(content().string(""));
     }
+
+    /**
+     * 形式が不正な署名ヘッダーについて、ケース名と値の組を返す。
+     *
+     * @return テストの入力（ケース名とヘッダーの値）
+     */
+    static Stream<Arguments> malformedSignatures() {
+        return Stream.of(
+                Arguments.of("時刻が数字でない", "t=abc,v1=dummy"),
+                Arguments.of("時刻に = がない", "t,v1=dummy"));
+    }
+
+    @ParameterizedTest(name = "「{0}」")
+    @MethodSource("malformedSignatures")
+    @DisplayName("BR-17 署名のヘッダーの形式が不正な Stripe の通知には、本文のない 400 を返す")
+    void rejectsStripeWebhookWithMalformedSignature(String name, String signature) throws Exception {
+        // 操作と確認：形式が不正な署名のヘッダーと本文を送ると、本文のない 400 が返る
+        mockMvc.perform(post("/api/webhooks/stripe").contentType(MediaType.APPLICATION_JSON).content("{}")
+                        .header("Stripe-Signature", signature))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(""));
+    }
 }

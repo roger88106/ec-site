@@ -7,6 +7,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 
 import java.io.IOException;
@@ -19,6 +21,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 import static com.ecsite.support.BusinessErrorAssertions.assertSystemError;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -218,6 +221,19 @@ class StripeNotificationHandlerTest {
             // 確認：何も渡さない
             assertThat(receiver.received).isEmpty();
         }
+
+        @Test
+        @DisplayName("BR-17 署名は合うが本文が JSON でない通知は、署名の不正として扱わずに失敗にし、何も渡さない")
+        void failsOnNonJsonPayload() {
+            // 準備：JSON でない本文を、正しい鍵で署名した通知
+            var payload = "not json";
+            var signature = sign(payload, WEBHOOK_SECRET, NOW);
+
+            // 操作と確認：署名の不正とは別の例外になり、何も渡さない
+            assertThatThrownBy(() -> handler.handle(payload, signature))
+                    .isNotInstanceOf(InvalidStripeNotificationException.class);
+            assertThat(receiver.received).isEmpty();
+        }
     }
 
     @Nested
@@ -252,6 +268,31 @@ class StripeNotificationHandlerTest {
         @DisplayName("BR-17 署名のない通知は拒否する")
         void rejectsMissingSignature(String signature) {
             // 準備：記録した与信の成功の通知
+            var payload = recorded("checkout-session-completed.json");
+
+            // 操作と確認：拒否し、何も渡さない
+            assertRejected(payload, signature);
+        }
+
+        /**
+         * 形式が不正な署名ヘッダーについて、ケース名と値の組を返す。
+         *
+         * @return テストの入力（ケース名とヘッダーの値）
+         */
+        static Stream<Arguments> malformedSignatures() {
+            return Stream.of(
+                    Arguments.of("時刻が数字でない", "t=abc,v1=dummy"),
+                    Arguments.of("時刻が空", "t=,v1=dummy"),
+                    Arguments.of("時刻が long の範囲の外", "t=9223372036854775808,v1=dummy"),
+                    Arguments.of("時刻に = がない", "t,v1=dummy"),
+                    Arguments.of("署名に = がない", "t=" + NOW.getEpochSecond() + ",v1"));
+        }
+
+        @ParameterizedTest(name = "「{0}」")
+        @MethodSource("malformedSignatures")
+        @DisplayName("BR-17 署名のヘッダーの形式が不正な通知は拒否する")
+        void rejectsMalformedSignature(String name, String signature) {
+            // 準備：記録しておいた、与信が成功した通知
             var payload = recorded("checkout-session-completed.json");
 
             // 操作と確認：拒否し、何も渡さない

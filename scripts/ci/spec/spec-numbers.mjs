@@ -1,4 +1,4 @@
-// 本番のコード（コメントの外を含む）と、テスト・Error Prone の検査のコード・設定のファイル・script のコメントに、spec・plan・tasks の番号を書いた所がないことを確認する（コメントの書き方の「何を書くか」）。
+// 本番のコード（コメントの外を含む）と、テスト・Error Prone の検査・開発用ツールの各コード・設定のファイル・script のコメントに、spec・plan・tasks の番号を書いた所がないことを確認する（コメントの書き方の「何を書くか」）。
 //
 // 規則は言葉で書き、spec との対応はテストの名前（@DisplayName、test の名前）に書く。
 //
@@ -12,7 +12,7 @@
 //
 // 見る所：
 // - 本番のコード：行の全体を見る
-// - バックエンドのテスト、テストの補助、Error Prone の検査（src/test、src/integrationTest、src/testFixtures、src/errorprone の .java）：コメントだけを見る（@DisplayName などの文字列は見ない）
+// - バックエンドのテスト、テストの補助、Error Prone の検査、開発用のツール（src/test、src/integrationTest、src/testFixtures、src/errorprone、src/tools の .java）：コメントだけを見る（@DisplayName などの文字列は見ない）
 // - 設定のファイル（ルートの .ts・.mjs・.cjs、各パッケージ直下の *.config.ts・*.config.mjs、backend/ecsite/ の *.gradle.kts・*.versions.toml・gradle.properties）：コメントだけを見る
 //   - *.gradle.kts は Kotlin の書き方（入れ子のコメント、raw 文字列、文字列の埋め込み）、*.versions.toml は TOML の書き方（# のコメント、文字列の中の # は見ない）、
 //     gradle.properties は properties の書き方（行頭の # と ! だけがコメント。値の途中の # は見ない）で読む
@@ -113,14 +113,14 @@ export function isCommentOnlyTsFile(file) {
   return FRONTEND_TEST.test(file) || FRONTEND_TEST_SUPPORT.test(file) || E2E_FILE.test(file)
 }
 
-/** バックエンドのテスト、テストの補助、Error Prone の検査の置き場所。コメントだけを見る */
-const COMMENT_ONLY_JAVA_DIRS = ['backend/ecsite/src/test/', 'backend/ecsite/src/integrationTest/', 'backend/ecsite/src/testFixtures/', 'backend/ecsite/src/errorprone/']
+/** バックエンドのテスト、テストの補助、Error Prone の検査、開発用のツールの置き場所。コメントだけを見る */
+const COMMENT_ONLY_JAVA_DIRS = ['backend/ecsite/src/test/', 'backend/ecsite/src/integrationTest/', 'backend/ecsite/src/testFixtures/', 'backend/ecsite/src/errorprone/', 'backend/ecsite/src/tools/']
 
 /**
  * コメントだけを調べる Java のファイルかを返す。
  *
  * @param {string} file リポジトリのルートからのパス
- * @returns {boolean} バックエンドのテスト・テストの補助・Error Prone の検査の .java なら true
+ * @returns {boolean} バックエンドのテスト・テストの補助・Error Prone の検査・開発用のツールの .java なら true
  */
 export function isCommentOnlyJavaFile(file) {
   return COMMENT_ONLY_JAVA_DIRS.some((dir) => file.startsWith(dir)) && file.endsWith('.java')

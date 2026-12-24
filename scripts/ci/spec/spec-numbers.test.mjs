@@ -171,12 +171,14 @@ describe('本番のコードの spec の番号の検査', () => {
     assert.equal(isProductionFile('backend/ecsite/src/main/resources/db/migration/V1__init.sql'), false)
   })
 
-  test('バックエンドのテスト、テストの補助、Error Prone の検査の .java は、コメントだけを見る対象にする', () => {
+  test('バックエンドのテスト、テストの補助、Error Prone の検査、開発用のツールの .java は、コメントだけを見る対象にする', () => {
     assert.equal(isCommentOnlyJavaFile('backend/ecsite/src/test/java/com/ecsite/FooTest.java'), true)
     assert.equal(isCommentOnlyJavaFile('backend/ecsite/src/integrationTest/java/com/ecsite/FooIT.java'), true)
     assert.equal(isCommentOnlyJavaFile('backend/ecsite/src/testFixtures/java/com/ecsite/FooFixture.java'), true)
     assert.equal(isCommentOnlyJavaFile('backend/ecsite/src/errorprone/java/com/ecsite/FooCheck.java'), true)
     assert.equal(isProductionFile('backend/ecsite/src/errorprone/java/com/ecsite/FooCheck.java'), false)
+    assert.equal(isCommentOnlyJavaFile('backend/ecsite/src/tools/java/com/ecsite/FooTool.java'), true)
+    assert.equal(isProductionFile('backend/ecsite/src/tools/java/com/ecsite/FooTool.java'), false)
     assert.equal(isCommentOnlyJavaFile('backend/ecsite/src/main/java/com/ecsite/Foo.java'), false)
     assert.equal(isCommentOnlyJavaFile('backend/ecsite/src/test/resources/application.yml'), false)
     assert.equal(isProductionFile('backend/ecsite/src/test/java/com/ecsite/FooTest.java'), false)

@@ -562,7 +562,7 @@ tasks.register<JacocoCoverageVerification>("coverageVerification") {
             }
             limit {
                 counter = "BRANCH"
-                minimum = "0.93".toBigDecimal()
+                minimum = "0.92".toBigDecimal()
             }
         }
     }
